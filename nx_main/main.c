@@ -272,7 +272,7 @@ bool menuUpdate(void) {
 
     handleTouch(menu);
 #ifdef ENABLE_AUDIO
-    if(down&(HidNpadButton_A|HidNpadButton_B|HidNpadButton_X|HidNpadButton_AnyLeft|HidNpadButton_AnyRight|HidNpadButton_AnyUp|HidNpadButton_AnyDown|HidNpadButton_L|HidNpadButton_R))audio_click();
+    if(down&(HidNpadButton_A|HidNpadButton_B|HidNpadButton_X|HidNpadButton_AnyLeft|HidNpadButton_AnyRight|HidNpadButton_AnyUp|HidNpadButton_AnyDown|HidNpadButton_L|HidNpadButton_R|HidNpadButton_StickL|HidNpadButton_StickR))audio_click();
 #endif
 #ifdef __SWITCH2__
     if (menuPlazaSettings()) {
@@ -284,6 +284,14 @@ bool menuUpdate(void) {
         else if (down & HidNpadButton_AnyLeft) menuPlazaSettingChange(-1);
         else if (down & (HidNpadButton_AnyRight|HidNpadButton_A)) menuPlazaSettingChange(1);
         return 0;
+    }
+    /* Dedicated organization shortcuts, using real rising edges, not repeats. */
+    u64 clicks=padGetButtonsDown(&g_pad)&(HidNpadButton_StickL|HidNpadButton_StickR);
+    if(clicks && !menuIsMsgBoxOpen()) {
+        PlazaFolderShortcut action=plazaShortcutPick(
+            !!(clicks&HidNpadButton_StickL),!!(clicks&HidNpadButton_StickR),
+            !!(padGetButtons(&g_pad)&HidNpadButton_ZL));
+        if(action==PLAZA_SHORTCUT_NONE||menuPlazaQuickFolder(action))return 0;
     }
     if ((down & HidNpadButton_L) && !menuIsMsgBoxOpen()) { menuPlazaTab(false); return 0; }
     if ((down & HidNpadButton_R) && !menuIsMsgBoxOpen()) { menuPlazaTab(true); return 0; }

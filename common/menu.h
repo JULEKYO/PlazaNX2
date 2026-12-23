@@ -124,6 +124,7 @@ void menuHandleXButton(void);
 
 bool menuIsNetloaderActive(void);
 #ifdef __SWITCH2__
+#include "plaza_shortcuts.h"
 void menuPlazaStartup(void);
 void menuPlazaExit(void);
 bool menuPlazaGrid(void);
@@ -134,6 +135,7 @@ void menuPlazaCancel(void);
 void menuPlazaSettingMove(int direction);
 void menuPlazaSettingChange(int direction);
 void menuPlazaTouch(int x,int y,bool swipe,int direction);
+bool menuPlazaQuickFolder(PlazaFolderShortcut action);
 #endif
 
 #ifdef __cplusplus

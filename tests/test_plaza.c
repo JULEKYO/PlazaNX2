@@ -3,4 +3,33 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
-int main(void){PlazaPrefs p;plazaDefaults(&p);assert(p.columns==5&&p.volume==65);for(int c=4;c<=6;c++){p.columns=c;for(int n=0;n<100;n++){for(int k=0;k<n;k++){int s=plazaPageStart(&p,k,n),slot=k-s;PlazaRect r=plazaTile(&p,slot);assert(r.x>=0&&r.x+r.w<=1280&&r.y>=0&&r.y+r.h<=720);assert(plazaHit(&p,k,n,r.x+r.w/2,r.y+r.h/2)==k);assert(plazaMove(&p,k,n,0,1,0)<n);}if(n==0)assert(plazaHit(&p,0,0,100,150)==-1);}}char file[]="/tmp/plaza-prefs-XXXXXX";int fd=mkstemp(file);assert(fd>=0);close(fd);remove(file);plazaDefaults(&p);assert(plazaSave(file,&p));plazaChange(&p,2,1);assert(plazaSave(file,&p));PlazaPrefs q;assert(plazaLoad(file,&q)&&q.palette==1);FILE*f=fopen(file,"wb");fputs("bad",f);fclose(f);assert(plazaLoad(file,&q)&&q.palette==0);remove(file);char buf[256];snprintf(buf,sizeof buf,"%s.bak",file);remove(buf);puts("PASS: 4/5/6-column hit-testing, paging, empty lists, validated prefs and corrupt primary recovery");}
+#include <string.h>
+int main(void){
+ PlazaPrefs p;plazaDefaults(&p);assert(p.columns==5&&p.volume==65&&p.style==PLAZA_WIIU);
+ for(int style=0;style<PLAZA_STYLE_COUNT;style++)for(int rows=0;rows<=3;rows++)for(int c=4;c<=8;c++)for(int spacing=0;spacing<=2;spacing++)for(int names=0;names<=1;names++){
+ p.style=style;p.rows=rows;p.columns=c;p.spacing=spacing;p.names=names;
+ int cap=plazaCapacity(&p);assert(cap==c*plazaRows(&p));
+ for(int k=0;k<cap;k++){PlazaRect r=plazaTile(&p,k),ir=plazaIcon(&p,r);
+  assert(r.x>=0&&r.x+r.w<=1280&&r.y>=118&&r.y+r.h<=554);
+  assert(ir.w==ir.h&&ir.w>0&&ir.x>=r.x&&ir.x+ir.w<=r.x+r.w&&ir.y>=r.y&&ir.y+ir.h<=r.y+r.h);
+  if(k%c){PlazaRect prev=plazaTile(&p,k-1);assert(r.x>prev.x+prev.w&&r.y==prev.y&&r.w==prev.w&&r.h==prev.h);}
+  if(k>=c){PlazaRect prev=plazaTile(&p,k-c);assert(r.x==prev.x&&r.y>prev.y+prev.h);}
+  assert(plazaHit(&p,k,cap,r.x+r.w/2,r.y+r.h/2)==k);
+  assert(plazaMove(&p,k,cap,0,1,0)<cap);
+  assert(plazaPageStart(&p,k+cap,cap*2)==cap);
+  assert(plazaHit(&p,k+cap,cap*2,r.x+r.w/2,r.y+r.h/2)==k+cap);
+ }
+ assert(plazaHit(&p,0,0,100,150)==-1);
+ }
+ char file[]="/tmp/plaza-prefs-XXXXXX";int fd=mkstemp(file);assert(fd>=0);close(fd);remove(file);
+ plazaDefaults(&p);assert(plazaSave(file,&p));plazaChange(&p,0,1);p.dark=1;p.rows=3;p.columns=8;assert(plazaSave(file,&p));PlazaPrefs q;
+ assert(plazaLoad(file,&q)&&q.style==PLAZA_SWITCH&&q.dark==1&&q.rows==3&&q.columns==8);
+ FILE*f=fopen(file,"wb");fputs("bad",f);fclose(f);assert(plazaLoad(file,&q)&&q.style==PLAZA_WIIU);
+ /* PLZ1 v0.1.0 migration, preserving existing options. */
+ unsigned char old[14]={'P','L','Z','1',1,6,3,0,25,1};unsigned h=2166136261u;for(int i=0;i<10;i++){h^=old[i];h*=16777619u;}for(int i=0;i<4;i++)old[10+i]=(unsigned char)(h>>(8*i));
+ f=fopen(file,"wb");assert(f&&fwrite(old,1,sizeof old,f)==sizeof old);fclose(f);
+ assert(plazaLoad(file,&q)&&q.layout==1&&q.columns==6&&q.palette==3&&q.volume==25&&q.style==PLAZA_WIIU&&q.gloss==2);
+ assert(plazaSettingsFirst(0)==0&&plazaSettingsFirst(7)==0&&plazaSettingsFirst(13)==6);
+ remove(file);char buf[256];snprintf(buf,sizeof buf,"%s.bak",file);remove(buf);
+ puts("PASS: all themes/rows/columns/spacing, aligned icon hit-testing, paging, PLZ1 migration, PLZ2 recovery");
+}
