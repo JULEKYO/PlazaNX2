@@ -4,6 +4,11 @@
 #include "plaza.h"
 #include "plaza_org.h"
 #include "plaza_media.h"
+#ifdef __SWITCH2__
+#include "plaza_theme.h"
+#include "plaza_theme_image.h"
+#include "../switch2/vector_assets.h"
+#endif
 
 #ifndef __SWITCH__
 #include "switch/runtime/nxlink.h"
@@ -811,7 +816,8 @@ void menuUpdateNetloader(netloaderState *netloader_state) {
 /* PlazaNX2 layout on top of the original menu, launch, asset and GPU code. */
 static bool plazaSettingsOpen,plazaSaved=true;
 static unsigned plazaSettingRow;
-static uint8_t *plazaWallpaper;
+static PlazaThemeImage plazaWallpaper, plazaThemeImages[PLAZA_THEME_SLOTS];
+static unsigned plazaThemeGen=~0u;
 static color_t plazaText,plazaCard,plazaAccent,plazaBg;
 static void plazaColors(void){
     const color_t accents[]={MakeColor(47,165,204,255),MakeColor(111,107,223,255),MakeColor(38,171,126,255),MakeColor(220,99,137,255),themeCurrent.highlightColor};
@@ -826,20 +832,12 @@ static void plazaColors(void){
 }
 static void plazaRect(int x,int y,int w,int h,color_t c){if(w>0&&h>0)renderRect(x,y,x+w,y+h,c.abgr);}
 static void plazaRound(int x,int y,int w,int h,int radius,color_t c){
-    if(radius>h/2)radius=h/2;
-    if(radius>w/2)radius=w/2;
-    plazaRect(x,y+radius,w,h-2*radius,c);
-    for(int i=0;i<radius;){
-        int j=radius-i-1,inset=radius-(int)sqrt((double)(radius*radius-j*j)),end=i+1;
-        while(end<radius){int k=radius-end-1;if(radius-(int)sqrt((double)(radius*radius-k*k))!=inset)break;end++;}
-        plazaRect(x+inset,y+i,w-2*inset,end-i,c);plazaRect(x+inset,y+h-end,w-2*inset,end-i,c);i=end;
-    }
+    renderRoundedRect(x,y,w,h,radius,c.abgr);
 }
 static color_t plazaBlend(color_t a,color_t b,int t){return MakeColor((a.r*(255-t)+b.r*t)/255,(a.g*(255-t)+b.g*t)/255,(a.b*(255-t)+b.b*t)/255,255);}
 static void plazaGradient(int x,int y,int w,int h,color_t top,color_t bottom){
     if(w<=0||h<=0)return;
-    const int bands=h>200?64:h>80?24:12;
-    for(int i=0;i<bands;i++){int y0=h*i/bands,y1=h*(i+1)/bands;plazaRect(x,y+y0,w,y1-y0,plazaBlend(top,bottom,i*255/(bands-1)));}
+    renderSmoothGradient(x,y,w,h,top.abgr,bottom.abgr);
 }
 static int plazaRadius(void){
     switch(plazaPrefs.style){case PLAZA_SWITCH:return 3;case PLAZA_SWITCH2:return 16;case PLAZA_3DS:return 13;case PLAZA_WII:return 18;default:return 20;}
@@ -867,27 +865,41 @@ static void plazaCenter(u32 font,int x,int y,color_t col,const char *s){DrawText
 static void plazaSavePrefs(void){mkdir("sdmc:/config",0777);mkdir("sdmc:/config/plazanx2",0777);plazaSaved=plazaSave(PLAZA_PREFS_PATH,&plazaPrefs);}
 static bool plazaOrgPage,plazaChoosing;
 static unsigned plazaWallpaperGen=~0u;
+static bool plazaThemeHadBackground;
 static char plazaMoveFrom[PLAZA_ORG_PATH_MAX],plazaMovePath[PLAZA_ORG_PATH_MAX];
 static char plazaDest[64][PLAZA_ORG_PATH_MAX];static unsigned plazaDestCount,plazaDestIndex;
+static void plazaReleaseImage(PlazaThemeImage *img){if(img->pixels)FreeImageBuffer(img->pixels);*img=(PlazaThemeImage){0};}
 static void plazaReloadWallpaper(void){
-    unsigned gen=plazaMediaGeneration(PLAZA_MEDIA_WALLPAPER);if(gen==plazaWallpaperGen)return;plazaWallpaperGen=gen;
-    if(plazaWallpaper)FreeImageBuffer(plazaWallpaper);
-    plazaWallpaper=NULL;
-    char path[PLAZA_MEDIA_PATH_MAX];if(!plazaMediaPath(PLAZA_MEDIA_WALLPAPER,path,sizeof path))return;
-    FILE *f=fopen(path,"rb");if(!f)return;
-    long n=fseek(f,0,SEEK_END)==0?ftell(f):-1;
-    if(n>0&&n<=8*1024*1024&&fseek(f,0,SEEK_SET)==0){
-        uint8_t *raw=malloc((size_t)n),*out=malloc(1280*720*3);
-        if(raw&&out&&fread(raw,1,(size_t)n,f)==(size_t)n&&assetsLoadJpgFromMemory(raw,(size_t)n,out,IMAGE_MODE_RGB24,1280,720)){plazaWallpaper=out;out=NULL;}free(raw);free(out);
-    }fclose(f);
+    unsigned gen=plazaMediaGeneration(PLAZA_MEDIA_WALLPAPER);bool themed=plazaThemeImages[PLAZA_THEME_BG].pixels!=NULL;
+    if(gen==plazaWallpaperGen&&themed==plazaThemeHadBackground)return;
+    plazaWallpaperGen=gen;plazaThemeHadBackground=themed;
+    plazaReleaseImage(&plazaWallpaper);if(themed)return;
+    char path[PLAZA_MEDIA_PATH_MAX];if(plazaMediaPath(PLAZA_MEDIA_WALLPAPER,path,sizeof path))plazaThemeImageLoad(path,&plazaWallpaper,4096,3840u*2160u);
+}
+static void plazaReloadTheme(void){
+    unsigned gen=plazaThemeGeneration();if(gen==plazaThemeGen)return;plazaThemeGen=gen;
+    for(unsigned i=0;i<PLAZA_THEME_SLOTS;i++)plazaReleaseImage(&plazaThemeImages[i]);
+    char path[PLAZA_THEME_PATH_MAX];
+    for(unsigned i=0;i<PLAZA_THEME_SLOTS;i++)if(plazaThemePath(i,path,sizeof path)){
+        unsigned max=i==PLAZA_THEME_BG?4096:i>=PLAZA_THEME_SETTINGS?512:1024;
+        plazaThemeImageLoad(path,&plazaThemeImages[i],max,i==PLAZA_THEME_BG?3840u*2160u:max*max);
+    }
+    plazaReloadWallpaper();
+}
+static bool plazaDrawThemeImage(unsigned slot,int x,int y,int w,int h,bool cover){
+    PlazaThemeImage *img=&plazaThemeImages[slot];if(!img->pixels||w<=0||h<=0)return false;
+    /* Preserve source aspect ratio: contain icons, cover wallpaper/tile art. */
+    if(cover){renderImageCover(img->pixels,img->w,img->h,x,y,w,h,RenderImageFormat_Rgba32,0xffffffffu);}
+    else {int dw=w,dh=h;if((int64_t)w*img->h>(int64_t)h*img->w)dw=(int)((int64_t)h*img->w/img->h);else dh=(int)((int64_t)w*img->h/img->w);
+        drawImageScaled(x+(w-dw)/2,y+(h-dh)/2,dw,dh,img->pixels,img->w,img->h,IMAGE_MODE_RGBA32);}
+    return true;
 }
 void menuPlazaStartup(void){
     mkdir("sdmc:/config",0777);mkdir("sdmc:/config/plazanx2",0777);
     plazaLoad(PLAZA_PREFS_PATH,&plazaPrefs);plazaOrgLoad(PLAZA_ORG_CONFIG);plazaMediaInit("sdmc:/config/plazanx2");
-    plazaReloadWallpaper();
+    plazaThemeInit("sdmc:/config/plazanx2");plazaReloadTheme();
 }
-void menuPlazaExit(void){if(plazaWallpaper)FreeImageBuffer(plazaWallpaper);
-    plazaWallpaper=NULL;}
+void menuPlazaExit(void){plazaReleaseImage(&plazaWallpaper);for(unsigned i=0;i<PLAZA_THEME_SLOTS;i++)plazaReleaseImage(&plazaThemeImages[i]);}
 bool menuPlazaGrid(void){return hbmenu_state==HBMENU_DEFAULT&&plazaPrefs.layout==0;}
 bool menuPlazaSettings(void){return hbmenu_state==HBMENU_DEFAULT&&plazaSettingsOpen;}
 void menuPlazaToggle(void){if(hbmenu_state!=HBMENU_DEFAULT||menuIsMsgBoxOpen())return;plazaSettingsOpen=!plazaSettingsOpen;plazaChoosing=false;plazaOrgPage=false;plazaSettingRow=0;if(!plazaSettingsOpen)plazaSavePrefs();}
@@ -949,7 +961,17 @@ void menuPlazaSettingChange(int direction){
     if(plazaOrgPage){plazaFolderAction(plazaSettingRow);return;}
     if(plazaSettingRow<=9){plazaChange(&plazaPrefs,plazaSettingRow,direction);plazaSavePrefs();}
     else if(plazaSettingRow<=12){PlazaMediaKind kind=plazaSettingRow==10?PLAZA_MEDIA_WALLPAPER:plazaSettingRow==11?PLAZA_MEDIA_MUSIC:PLAZA_MEDIA_SFX;plazaSaved=plazaMediaCycle(kind,direction);if(kind==PLAZA_MEDIA_WALLPAPER&&!plazaPrefs.wallpaper){plazaPrefs.wallpaper=1;plazaSavePrefs();}plazaReloadWallpaper();}
-    else{plazaSaved=plazaMediaRefresh();plazaReloadWallpaper();}
+    else if(plazaSettingRow==13){plazaSaved=plazaMediaRefresh();plazaReloadWallpaper();}
+    else if(plazaSettingRow==14){plazaSaved=plazaThemeCycle(direction);plazaReloadTheme();}
+    else if(plazaSettingRow==15){
+        SwkbdConfig k;char name[96]={0};if(R_FAILED(swkbdCreate(&k,0))){plazaNotice("Keyboard not available.");return;}
+        swkbdConfigMakePresetDefault(&k);swkbdConfigSetHeaderText(&k,"New custom theme");swkbdConfigSetStringLenMax(&k,64);swkbdConfigSetStringLenMin(&k,1);
+        Result rc=swkbdShow(&k,name,sizeof name);swkbdClose(&k);
+        if(R_SUCCEEDED(rc)&&name[0]){plazaSaved=plazaThemeCreate(name);plazaReloadTheme();if(!plazaSaved)plazaNotice("Could not create theme. Use a unique name.");}
+    }else if(plazaSettingRow<16+PLAZA_THEME_SLOTS){
+        if(!strcmp(plazaThemeName(),"Built-in")){plazaNotice("Create or select a custom theme first.");return;}
+        plazaSaved=plazaThemeSlotCycle(plazaSettingRow-16,direction);plazaReloadTheme();
+    }else{plazaSaved=plazaThemeRefresh();plazaReloadTheme();}
 }
 void menuPlazaTouch(int x,int y,bool swipe,int direction){
     if(menuIsMsgBoxOpen()||hbmenu_state!=HBMENU_DEFAULT)return;
@@ -990,12 +1012,12 @@ static void plazaDrawSettings(void){
         for(unsigned j=0;j<8&&first+j<plazaDestCount;j++){unsigned i=first+j;int y=194+48*j;plazaRound(260,y,760,42,10,i==plazaDestIndex?plazaAccent:plazaBg);DrawTextTruncate(interuiregular14,276,y+27,i==plazaDestIndex?MakeColor(255,255,255,255):plazaText,plazaDest[i],714,"...");}
         char info[64];snprintf(info,sizeof info,"%u/%u  |  Up/Down: select   A: move   B: cancel",plazaDestIndex+1,plazaDestCount);DrawText(interuiregular14,260,621,plazaText,info);
     }else{
-        const char *names[]={"Menu style","Layout","Icon size / columns","Rows","Grid spacing","Accent","Colour mode","Gloss / shine","App labels","Music volume","Wallpaper","Music track","Click SFX","Refresh media"};
+        const char *names[]={"Menu style","Layout","Icon size / columns","Rows","Grid spacing","Accent","Colour mode","Gloss / shine","App labels","Music volume","Wallpaper","Music track","Click SFX","Refresh media","Custom theme","New custom theme","Theme background","Folder artwork","Empty slot artwork","Tile artwork","Selected tile artwork","Settings icon","Library icon","New folder icon","Reveal icon","Hide icon","Refresh themes"};
         const char *colors[]={"Sky blue","Indigo","Mint","Rose","Theme colours"};
         const char *sizes[]={"XL (4 columns)","Large (5 columns)","Medium (6 columns)","Small (7 columns)","XS (8 columns)"};
         const char *rowsText[]={"Automatic","1 row","2 rows","3 rows"},*spacing[]={"Compact","Normal","Wide"},*gloss[]={"Matte","Soft","Glossy"};
         char vol[16];snprintf(vol,sizeof vol,"%u%%",plazaPrefs.volume);
-        const char *values[]={plazaStyleName(plazaPrefs.style),plazaPrefs.layout?"Original classic":"Styled grid",sizes[plazaPrefs.columns-4],rowsText[plazaPrefs.rows],spacing[plazaPrefs.spacing],colors[plazaPrefs.palette],plazaPrefs.dark?"Dark":"Light",gloss[plazaPrefs.gloss],plazaPrefs.names?"Show":"Hide",vol,plazaMediaName(PLAZA_MEDIA_WALLPAPER),plazaMediaName(PLAZA_MEDIA_MUSIC),plazaMediaName(PLAZA_MEDIA_SFX),"Rescan"};
+        const char *values[]={plazaStyleName(plazaPrefs.style),plazaPrefs.layout?"Original classic":"Styled grid",sizes[plazaPrefs.columns-4],rowsText[plazaPrefs.rows],spacing[plazaPrefs.spacing],colors[plazaPrefs.palette],plazaPrefs.dark?"Dark":"Light",gloss[plazaPrefs.gloss],plazaPrefs.names?"Show":"Hide",vol,plazaMediaName(PLAZA_MEDIA_WALLPAPER),plazaMediaName(PLAZA_MEDIA_MUSIC),plazaMediaName(PLAZA_MEDIA_SFX),"Rescan",plazaThemeName(),"Create",plazaThemeSlotName(0),plazaThemeSlotName(1),plazaThemeSlotName(2),plazaThemeSlotName(3),plazaThemeSlotName(4),plazaThemeSlotName(5),plazaThemeSlotName(6),plazaThemeSlotName(7),plazaThemeSlotName(8),plazaThemeSlotName(9),"Rescan"};
         const char *orgNames[]={"New folder","Move selected app / folder","Hide / unhide selected folder","Sort homebrew","Show hidden folders","Refresh apps"};const char *sorts[]={"A to Z","Z to A","Author"};const char *orgValues[]={"Create","Choose folder","Toggle","",plazaOrgGetReveal()?"Yes":"No","Rescan"};orgValues[3]=sorts[plazaOrgGetSort()];
         unsigned rows=plazaOrgPage?6:PLAZA_APPEARANCE_VISIBLE,first=plazaOrgPage?0:plazaSettingsFirst(plazaSettingRow);
         int stride=plazaOrgPage?54:47;
@@ -1003,7 +1025,7 @@ static void plazaDrawSettings(void){
             DrawTextTruncate(interuiregular18,278,y+30,tc,plazaOrgPage?orgNames[i]:names[i],380,"...");DrawTextTruncate(interuiregular14,700,y+30,tc,plazaOrgPage?orgValues[i]:values[i],290,"...");}
         if(!plazaOrgPage){char page[40];snprintf(page,sizeof page,"%u / %u",plazaSettingRow+1,PLAZA_APPEARANCE_ROWS);plazaCenter(interuiregular14,640,184,plazaText,first?"^  More settings  ^":"Appearance");plazaCenter(interuiregular14,640,598,plazaText,page);}
         DrawText(interuiregular14,260,615,plazaText,plazaSaved?"A / Left / Right: change   B: close":"Could not save preferences. Current session still works.");
-        DrawText(interuiregular14,260,640,plazaText,plazaOrgPage?"Folders are limited to /switch. No file overwrite.":"Minus: original themes. Custom assets in /config/plazanx2/.");
+        DrawText(interuiregular14,260,640,plazaText,plazaOrgPage?"Folders are limited to /switch. No file overwrite.":"Theme art: /config/plazanx2/themes/images/ (.png/.jpg).");
     }
     plazaRound(995,38,172,46,16,plazaAccent);plazaCenter(interuiregular18,1081,67,MakeColor(255,255,255,255),"Close (B)");
 }
@@ -1041,7 +1063,10 @@ static void plazaDrawAction(PlazaAction action){
     }
     /* These icons express Plaza's actions, not the original system service logos. */
     int cx=x+size/2,cy=y+size/2;
-    if(action==PLAZA_ACTION_SETTINGS){
+    int sz=size*3/5;
+    if(plazaDrawThemeImage(PLAZA_THEME_SETTINGS+action,cx-sz/2,cy-sz/2,sz,sz,false)){}
+    else if(vectorActionDraw((unsigned)action,cx-sz/2,cy-sz/2,sz,ink.abgr)){}
+    else if(action==PLAZA_ACTION_SETTINGS){
         int q=size/4;plazaRound(cx-q,cy-q,q*2,q*2,q,ink);
         for(int i=0;i<8;i++){double a=i*0.78539816339;int sx=cx+(int)(cos(a)*(q+3)),sy=cy+(int)(sin(a)*(q+3));plazaRound(sx-3,sy-3,6,6,2,ink);}
         plazaRound(cx-q/2,cy-q/2,q,q,q/2,face);
@@ -1065,9 +1090,9 @@ static void plazaDrawGrid(menu_s *m){
     unsigned style=plazaPrefs.style;bool modern=style==PLAZA_SWITCH||style==PLAZA_SWITCH2;
     color_t white=MakeColor(255,255,255,255),line=plazaBlend(plazaBg,plazaText,48);
     plazaRect(0,0,1280,720,plazaBg);
-    bool wallpaperDrawn=false;
-    if(plazaPrefs.wallpaper && strcmp(plazaMediaName(PLAZA_MEDIA_WALLPAPER),"None")){
-        if(plazaWallpaper){drawImage(0,0,1280,720,plazaWallpaper,IMAGE_MODE_RGB24);wallpaperDrawn=true;}
+    bool wallpaperDrawn=plazaDrawThemeImage(PLAZA_THEME_BG,0,0,1280,720,true);
+    if(!wallpaperDrawn && plazaPrefs.wallpaper && strcmp(plazaMediaName(PLAZA_MEDIA_WALLPAPER),"None")){
+        if(plazaWallpaper.pixels){renderImageCover(plazaWallpaper.pixels,plazaWallpaper.w,plazaWallpaper.h,0,0,1280,720,RenderImageFormat_Rgba32,0xffffffffu);wallpaperDrawn=true;}
         else{assetsDataEntry *wall=NULL;assetsGetData(AssetId_background_image,&wall);if(wall&&wall->buffer&&wall->imageSize[0]&&wall->imageSize[1]){drawImageScaled(0,0,1280,720,wall->buffer,wall->imageSize[0],wall->imageSize[1],wall->imageMode);wallpaperDrawn=true;}}
     }
     int capacity=plazaCapacity(&plazaPrefs),start=plazaPageStart(&plazaPrefs,m->curEntry,m->nEntries),pages=m->nEntries?(m->nEntries+capacity-1)/capacity:1;
@@ -1139,15 +1164,14 @@ static void plazaDrawGrid(menu_s *m){
             else plazaRound(r.x,r.y,r.w,r.h,radius,line);
             plazaRound(r.x+1,r.y+1,r.w-2,r.h-2,radius,plazaCard);
         }else plazaGlossTile(r,active,!me);
-        if(!me)continue;
+        if(!me){plazaDrawThemeImage(PLAZA_THEME_EMPTY,r.x+6,r.y+6,r.w-12,r.h-12,false);continue;}
+        plazaDrawThemeImage(active?PLAZA_THEME_SELECTED:PLAZA_THEME_TILE,r.x+3,r.y+3,r.w-6,r.h-6,true);
         const uint8_t *img=me->icon_gfx;ImageMode mode=me->icon_mode;
         if(!img){img=me->type==ENTRY_TYPE_FOLDER?folder_icon_large:invalid_icon_large;mode=IMAGE_MODE_RGB24;}
         PlazaRect ir=plazaIcon(&plazaPrefs,r);
         /* Use untouched app icons; only the outer case is styled. */
-        if(img&&icon->size[0]>0&&icon->size[1]>0)drawImageScaled(ir.x,ir.y,ir.w,ir.h,img,icon->size[0],icon->size[1],mode);
-        if(style==PLAZA_WIIU&&plazaPrefs.gloss==2){
-            for(int band=0;band<3;band++)plazaRect(ir.x,ir.y+band*(ir.h/20),ir.w,ir.h/20,MakeColor(255,255,255,42-band*14));
-        }
+        if(me->type==ENTRY_TYPE_FOLDER&&plazaDrawThemeImage(PLAZA_THEME_FOLDER,ir.x,ir.y,ir.w,ir.h,false)){}
+        else if(img&&icon->size[0]>0&&icon->size[1]>0)drawImageScaled(ir.x,ir.y,ir.w,ir.h,img,icon->size[0],icon->size[1],mode);
         if(plazaPrefs.names&&!modern){
             if(style==PLAZA_WII&&r.w-r.h>32)plazaLabel(ir.x+ir.w+5,r.y+r.h/2+5,r.x+r.w-ir.x-ir.w-12,interuiregular14,plazaText,me->name);
             else plazaLabel(r.x+5,r.y+r.h-6,r.w-10,interuiregular14,plazaText,me->name);

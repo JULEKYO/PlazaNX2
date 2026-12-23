@@ -12,3 +12,5 @@
  * the asset has no SVG. */
 bool vectorAssetLoad(const char *bin_path, u8 *buffer, ImageMode mode,
                      size_t width, size_t height);
+/* Lucide vector action symbols, rasterized at native output scale. */
+bool vectorActionDraw(unsigned action,int x,int y,int size,uint32_t tint);

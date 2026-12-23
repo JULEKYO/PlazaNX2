@@ -16,6 +16,7 @@ def main() -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     vectors = pathlib.Path("switch2/vectors")
     with zipfile.ZipFile(output, "w", zipfile.ZIP_DEFLATED) as archive:
+        archive.write("switch2/third_party/lucide/LICENSE", "LICENSE-LUCIDE.txt")
         for path in sorted(pathlib.Path("assets").iterdir()):
             if not path.is_file():
                 continue

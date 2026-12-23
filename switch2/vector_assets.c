@@ -69,3 +69,18 @@ bool vectorAssetLoad(const char *bin_path, u8 *buffer, ImageMode mode,
     renderSetImageVector(buffer, vector);
     return true;
 }
+
+#include "third_party/lucide/icons.h"
+bool vectorActionDraw(unsigned action,int x,int y,int size,uint32_t tint){
+    static unsigned char keys[5];
+    static bool registered[5],failed[5];
+    if(action>=5||size<=0||failed[action])return false;
+    if(!registered[action]){
+        char *copy=strdup(actionSvgs[action]);if(!copy)return false;
+        NSVGimage *svg=nsvgParse(copy,"px",96.0f);free(copy);
+        if(!svg||!svg->shapes||svg->width<=0){if(svg)nsvgDelete(svg);failed[action]=true;return false;}
+        renderSetImageVector(&keys[action],svg);registered[action]=true;
+    }
+    renderImage(&keys[action],x,y,size,size,RenderImageFormat_AlphaMask,tint);
+    return true;
+}

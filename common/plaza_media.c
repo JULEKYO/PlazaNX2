@@ -15,14 +15,14 @@ static Category categories[PLAZA_MEDIA_COUNT];
 static char base[PLAZA_MEDIA_PATH_MAX];
 static const char *dirs[]={"wallpapers", "music", "sfx"};
 static const char *defaults[]={"wallpaper.jpg", "menu.opus", "click.wav"};
-static const size_t limits[]={8u*1024u*1024u,64u*1024u*1024u,CLICK_LIMIT};
+static const size_t limits[]={16u*1024u*1024u,64u*1024u*1024u,CLICK_LIMIT};
 static bool validKind(PlazaMediaKind k){return k>=0 && k<PLAZA_MEDIA_COUNT;}
 static bool sameExt(const char *s,const char *ext){while(*s&&*ext&&tolower((unsigned char)*s)==tolower((unsigned char)*ext)){s++;ext++;} return !*s&&!*ext;}
 static bool validName(PlazaMediaKind k,const char *n){
  size_t len=strnlen(n,PLAZA_MEDIA_NAME_MAX);if(!len||len==PLAZA_MEDIA_NAME_MAX||n[0]=='.')return false;
  for(size_t i=0;i<len;i++){unsigned char c=n[i];if(c<32||c==127||c=='/'||c=='\\'||c==':'||c=='|')return false;}
  const char *dot=strrchr(n,'.');if(!dot)return false;
- if(k==PLAZA_MEDIA_WALLPAPER)return sameExt(dot,".jpg")||sameExt(dot,".jpeg");
+ if(k==PLAZA_MEDIA_WALLPAPER)return sameExt(dot,".jpg")||sameExt(dot,".jpeg")||sameExt(dot,".png");
  return sameExt(dot,k==PLAZA_MEDIA_MUSIC?".opus":".wav");
 }
 static bool makePath(char *out,size_t cap,PlazaMediaKind k,const char *name){

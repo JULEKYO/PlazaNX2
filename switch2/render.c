@@ -81,6 +81,7 @@ static struct {
     uint32_t dirty_x0, dirty_y0, dirty_x1, dirty_y1;
 
     RenderTexture gradient_texture;
+    RenderTexture corner_texture, soft_gradient_texture;
     uint32_t gradient[GRADIENT_ROWS];
     bool gradient_uploaded;
 
@@ -99,6 +100,8 @@ static struct {
     .scale = 1.5f,
     .atlas_texture = RenderTexture_None,
     .gradient_texture = RenderTexture_None,
+    .corner_texture = RenderTexture_None,
+    .soft_gradient_texture = RenderTexture_None,
 };
 
 /* --- Quads ---------------------------------------------------------------- */
@@ -252,6 +255,41 @@ void renderRect(int x0, int y0, int x1, int y1, uint32_t color) {
     pushSolidQuad(x0 * render.scale, y0 * render.scale, x1 * render.scale, y1 * render.scale, color);
 }
 
+/* A native-filtered coverage mask for each rounded corner. The centre
+ * and straight sides remain exact solid quads; transparent corners have
+ * white RGB so interpolation never creates a dark outline. */
+static RenderTexture makeCoverageTexture(bool gradient){
+    unsigned w=gradient?1:128,h=gradient?256:128;
+    RenderTexture t=renderBackendCreateTexture(w,h,RenderTextureFormat_Rgba8,RenderTextureFilter_Linear);
+    if(t==RenderTexture_None)return t;
+    uint8_t *p=renderBackendUpload(t,0,0,w,h);if(!p){renderBackendReleaseTexture(t);return RenderTexture_None;}
+    for(unsigned j=0;j<h;j++)for(unsigned i=0;i<w;i++){
+        float alpha=gradient?(float)j/(h-1):fminf(1.0f,fmaxf(0.0f,128.0f-sqrtf((127.5f-i)*(127.5f-i)+(127.5f-j)*(127.5f-j))+0.5f));
+        p[0]=p[1]=p[2]=255;p[3]=(uint8_t)(alpha*255.0f+0.5f);p+=4;
+    }return t;
+}
+void renderRoundedRect(int x,int y,int w,int h,int r,uint32_t color){
+    closeOpenRun();if(w<=0||h<=0||!(color>>24))return;
+    if(r>w/2)r=w/2;
+    if(r>h/2)r=h/2;
+    if(r<=0){renderRect(x,y,x+w,y+h,color);return;}
+    if(render.corner_texture==RenderTexture_None)render.corner_texture=makeCoverageTexture(false);
+    if(render.corner_texture==RenderTexture_None){renderRect(x,y,x+w,y+h,color);return;}
+    renderRect(x+r,y,x+w-r,y+h,color);renderRect(x,y+r,x+r,y+h-r,color);renderRect(x+w-r,y+r,x+w,y+h-r,color);
+    float sc=render.scale;
+    pushTexturedQuad(x*sc,y*sc,(x+r)*sc,(y+r)*sc,0,0,1,1,color,render.corner_texture);
+    pushTexturedQuad((x+w-r)*sc,y*sc,(x+w)*sc,(y+r)*sc,1,0,0,1,color,render.corner_texture);
+    pushTexturedQuad(x*sc,(y+h-r)*sc,(x+r)*sc,(y+h)*sc,0,1,1,0,color,render.corner_texture);
+    pushTexturedQuad((x+w-r)*sc,(y+h-r)*sc,(x+w)*sc,(y+h)*sc,1,1,0,0,color,render.corner_texture);
+}
+void renderSmoothGradient(int x,int y,int w,int h,uint32_t top,uint32_t bottom){
+    if(w<=0||h<=0)return;
+    renderRect(x,y,x+w,y+h,top);
+    if(render.soft_gradient_texture==RenderTexture_None)render.soft_gradient_texture=makeCoverageTexture(true);
+    if(render.soft_gradient_texture==RenderTexture_None)return;
+    const float sc=render.scale;
+    pushTexturedQuad(x*sc,y*sc,(x+w)*sc,(y+h)*sc,0.5f,0,0.5f,1,bottom,render.soft_gradient_texture);
+}
 /* --- Gradient ------------------------------------------------------------- */
 
 static void updateGradient(const uint32_t gradient[GRADIENT_ROWS]) {
@@ -452,6 +490,15 @@ void renderImageScaled(const void *pixels, int image_width, int image_height,
                      0.0f, 0.0f, 1.0f, 1.0f, tint, image.texture);
 }
 
+void renderImageCover(const void *pixels,int iw,int ih,int x,int y,int w,int h,enum RenderImageFormat format,uint32_t tint){
+    closeOpenRun();if(!pixels||iw<=0||ih<=0||w<=0||h<=0)return;
+    struct CachedImage image;if(!imageTexture(pixels,iw,ih,format,&image))return;
+    float u=0,v=0;
+    if((int64_t)iw*h>(int64_t)ih*w)u=(1.0f-(float)ih*w/((float)iw*h))*0.5f;
+    else v=(1.0f-(float)iw*h/((float)ih*w))*0.5f;
+    const float sc=render.scale;
+    pushTexturedQuad(x*sc,y*sc,(x+w)*sc,(y+h)*sc,u,v,1-u,1-v,tint,image.texture);
+}
 void renderForgetImage(const void *pixels) {
     if (!pixels)
         return;
@@ -643,6 +690,9 @@ void renderShutdown(void) {
     mutexUnlock(&render.image_lock);
     renderBackendReleaseTexture(render.atlas_texture);
     renderBackendReleaseTexture(render.gradient_texture);
+    renderBackendReleaseTexture(render.corner_texture);
+    renderBackendReleaseTexture(render.soft_gradient_texture);
+    render.corner_texture=render.soft_gradient_texture=RenderTexture_None;
     render.atlas_texture = render.gradient_texture = RenderTexture_None;
     free(render.atlas);
     render.atlas = NULL;

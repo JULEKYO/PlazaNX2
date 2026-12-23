@@ -60,6 +60,10 @@ static inline void renderPixels(uint32_t x, uint32_t y, uint32_t width, uint32_t
  * the glyph atlas: glyphs are rendered at the new size. */
 void renderSetScale(uint32_t num, uint32_t den);
 
+void renderRoundedRect(int x,int y,int width,int height,int radius,uint32_t color);
+void renderSmoothGradient(int x,int y,int width,int height,uint32_t top,uint32_t bottom);
+void renderImageCover(const void *pixels,int iw,int ih,int x,int y,int w,int h,enum RenderImageFormat format,uint32_t tint);
+
 /* Fills the logical rectangle [x0, x1) x [y0, y1), blending by alpha. */
 void renderRect(int x0, int y0, int x1, int y1, uint32_t color);
 
