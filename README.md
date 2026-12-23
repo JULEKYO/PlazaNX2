@@ -5,6 +5,7 @@
 ## Features in development build 0.4.0 (hardware validation pending)
 
 - **V4 smooth graphics:** antialiased rounded surfaces, interpolated gradients, full-resolution PNG/JPEG artwork and aspect-preserving placement. Action icons are native-rendered [Lucide](https://lucide.dev/) SVGs (ISC/MIT); original NRO app artwork is retained. A low-resolution source icon cannot gain detail just by scaling it.
+- **Community Theme Pack 1:** [download the ready-to-use ZIP](theme-packs/PlazaNX2-Community-Themes-v1.zip) with six Full HD artwork profiles (Catppuccin Latte/Mocha, Dracula, Nord, Rosé Pine and Tokyo Night). No new NRO or firmware changes required. [Preview and instructions](theme-packs/README.md).
 - **Custom theme editor:** create independent theme profiles directly on the Switch, import as many as 128 images and replace up to ten artwork slots. Switch between saved profiles live. See [custom theme instructions](docs/THEMES.md).
 
 - **Five selectable menu styles:** glossy Wii U Plaza, flat Switch, rounded Switch 2, compact 3DS software grid, and Wii channel tiles. All are original, console-inspired designs rendered by the native menu, not copied system assets. Each has independently positioned command buttons, status areas, tile geometry and presentation; the Wii menu includes the live local time and date, 3DS a recessed software tray, Wii U a glossy dock, and Switch modes a minimalist status/header and circle action strip.

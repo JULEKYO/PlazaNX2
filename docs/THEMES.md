@@ -7,6 +7,10 @@ Plaza supports independent custom artwork profiles on top of each built-in style
 3. Scroll to the art slots and press Left/Right or A to select a named image. Each choice is saved to the current profile, instantly visible on returning to the grid. The default option returns to packaged artwork, then built-in art.
 4. Switch between your saved profiles under **Custom theme**. Built-in restores the original art immediately; no reboot or PC is required. Layout, audio and appearance preferences remain independent.
 
+### Ready-made community themes
+
+[Download Community Theme Pack 1](../theme-packs/PlazaNX2-Community-Themes-v1.zip) (six profiles). Extract to the SD root, then choose Refresh themes and Custom theme in Appearance. This installs only independent artwork directories; it does not replace the launcher or any existing preferences. See [the preview and suggested color settings](../theme-packs/README.md).
+
 ### Shareable theme package
 
 Create a directory such as `/config/plazanx2/themes/My Theme/`. For a self-contained pack, put any of the listed files inside with PNG or JPG extension. Missing or invalid images fall back to built-in art, so you only need files you want to change.
