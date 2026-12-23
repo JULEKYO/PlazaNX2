@@ -1,6 +1,9 @@
 #include <time.h>
 #include "common.h"
 #include "netloader.h"
+#include "plaza.h"
+#include "plaza_org.h"
+#include "plaza_media.h"
 
 #ifndef __SWITCH__
 #include "switch/runtime/nxlink.h"
@@ -804,6 +807,174 @@ void menuUpdateNetloader(netloaderState *netloader_state) {
     menuMsgBoxSetNetloaderState(1, netloader_displaytext, enable_progress, progress);
 }
 
+#ifdef __SWITCH2__
+/* PlazaNX2 layout on top of the original menu, launch, asset and GPU code. */
+static bool plazaSettingsOpen,plazaSaved=true;
+static unsigned plazaSettingRow;
+static uint8_t *plazaWallpaper;
+static color_t plazaText,plazaCard,plazaAccent,plazaBg;
+static void plazaColors(void){
+    const color_t accents[]={MakeColor(47,165,204,255),MakeColor(111,107,223,255),MakeColor(38,171,126,255),MakeColor(220,99,137,255),themeCurrent.highlightColor};
+    plazaAccent=accents[plazaPrefs.palette];
+    if(plazaPrefs.palette==4){plazaBg=themeCurrent.backgroundColor;plazaText=themeCurrent.textColor;plazaCard=themeCurrent.borderColor;}
+    else{plazaBg=MakeColor(228,241,245,255);plazaText=MakeColor(34,63,76,255);plazaCard=MakeColor(250,254,255,255);}
+}
+static void plazaRect(int x,int y,int w,int h,color_t c){if(w>0&&h>0)renderRect(x,y,x+w,y+h,c.abgr);}
+static void plazaRound(int x,int y,int w,int h,int radius,color_t c){
+    if(radius>h/2)radius=h/2;
+    if(radius>w/2)radius=w/2;
+    plazaRect(x,y+radius,w,h-2*radius,c);
+    for(int i=0;i<radius;i++){int j=radius-i-1;int inset=radius-(int)sqrt((double)(radius*radius-j*j));plazaRect(x+inset,y+i,w-2*inset,1,c);plazaRect(x+inset,y+h-1-i,w-2*inset,1,c);}
+}
+static void plazaCenter(u32 font,int x,int y,color_t col,const char *s){DrawText(font,GetTextXCoordinate(font,x,s,'c'),y,col,s);}
+static void plazaSavePrefs(void){mkdir("sdmc:/config",0777);mkdir("sdmc:/config/plazanx2",0777);plazaSaved=plazaSave(PLAZA_PREFS_PATH,&plazaPrefs);}
+static bool plazaOrgPage,plazaChoosing;
+static unsigned plazaWallpaperGen=~0u;
+static char plazaMoveFrom[PLAZA_ORG_PATH_MAX],plazaMovePath[PLAZA_ORG_PATH_MAX];
+static char plazaDest[64][PLAZA_ORG_PATH_MAX];static unsigned plazaDestCount,plazaDestIndex;
+static void plazaReloadWallpaper(void){
+    unsigned gen=plazaMediaGeneration(PLAZA_MEDIA_WALLPAPER);if(gen==plazaWallpaperGen)return;plazaWallpaperGen=gen;
+    if(plazaWallpaper)FreeImageBuffer(plazaWallpaper);
+    plazaWallpaper=NULL;
+    char path[PLAZA_MEDIA_PATH_MAX];if(!plazaMediaPath(PLAZA_MEDIA_WALLPAPER,path,sizeof path))return;
+    FILE *f=fopen(path,"rb");if(!f)return;
+    long n=fseek(f,0,SEEK_END)==0?ftell(f):-1;
+    if(n>0&&n<=8*1024*1024&&fseek(f,0,SEEK_SET)==0){
+        uint8_t *raw=malloc((size_t)n),*out=malloc(1280*720*3);
+        if(raw&&out&&fread(raw,1,(size_t)n,f)==(size_t)n&&assetsLoadJpgFromMemory(raw,(size_t)n,out,IMAGE_MODE_RGB24,1280,720)){plazaWallpaper=out;out=NULL;}free(raw);free(out);
+    }fclose(f);
+}
+void menuPlazaStartup(void){
+    mkdir("sdmc:/config",0777);mkdir("sdmc:/config/plazanx2",0777);
+    plazaLoad(PLAZA_PREFS_PATH,&plazaPrefs);plazaOrgLoad(PLAZA_ORG_CONFIG);plazaMediaInit("sdmc:/config/plazanx2");
+    plazaReloadWallpaper();
+}
+void menuPlazaExit(void){if(plazaWallpaper)FreeImageBuffer(plazaWallpaper);
+    plazaWallpaper=NULL;}
+bool menuPlazaGrid(void){return hbmenu_state==HBMENU_DEFAULT&&plazaPrefs.layout==0;}
+bool menuPlazaSettings(void){return hbmenu_state==HBMENU_DEFAULT&&plazaSettingsOpen;}
+void menuPlazaToggle(void){if(hbmenu_state!=HBMENU_DEFAULT||menuIsMsgBoxOpen())return;plazaSettingsOpen=!plazaSettingsOpen;plazaChoosing=false;plazaOrgPage=false;plazaSettingRow=0;if(!plazaSettingsOpen)plazaSavePrefs();}
+void menuPlazaTab(bool org){if(hbmenu_state!=HBMENU_DEFAULT||menuIsMsgBoxOpen())return;plazaSettingsOpen=true;plazaOrgPage=org;plazaChoosing=false;plazaSettingRow=0;}
+void menuPlazaCancel(void){if(plazaChoosing){plazaChoosing=false;return;}menuPlazaToggle();}
+static menuEntry_s *plazaSelected(menu_s *m){menuEntry_s *e=m->firstEntry;for(int i=0;e&&i<m->curEntry;i++)e=e->next;return e;}
+static void plazaRescan(void){char dir[PATH_MAX+1];snprintf(dir,sizeof dir,"%s",menuGetCurrent()->dirname);menuScan(dir);}
+static void plazaNotice(const char *msg){plazaSettingsOpen=plazaChoosing=false;menuCreateMsgBox(760,230,msg);}
+static bool plazaVisitDest(const char *p,void *arg){(void)arg;if(plazaDestCount>=64)return false;if(strcmp(p,plazaMoveFrom)!=0&&strcmp(p,plazaMovePath)!=0){snprintf(plazaDest[plazaDestCount++],sizeof plazaDest[0],"%s",p);}return plazaDestCount<64;}
+static void plazaCommitMove(void *ignored){(void)ignored;PlazaOrgResult result=plazaOrgMove(plazaMoveFrom,plazaMovePath,plazaDest[plazaDestIndex]);plazaRescan();menuCreateMsgBox(760,230,plazaOrgResultText(result));}
+static void plazaChooseMove(void){
+    if(plazaDestCount==0||plazaDestIndex>=plazaDestCount)return;
+    char msg[512];snprintf(msg,sizeof msg,"Move selected homebrew to\n%.310s ?\nExisting files will not be overwritten.",plazaDest[plazaDestIndex]);plazaSettingsOpen=plazaChoosing=false;menuCreateConfirmMsgBox(900,310,msg,plazaCommitMove,NULL);
+}
+static void plazaFolderAction(void){
+    menu_s *m=menuGetCurrent();menuEntry_s *entry=plazaSelected(m);int row=plazaSettingRow;
+    if((row==0||row==1||row==2)&&!plazaOrgCanOrganize(m->dirname)){plazaNotice("Open a directory under sdmc:/switch first.");return;}
+    if(row==0){
+        SwkbdConfig k;char name[256]={0};if(R_FAILED(swkbdCreate(&k,0))){plazaNotice("Keyboard not available.");return;}
+        swkbdConfigMakePresetDefault(&k);swkbdConfigSetHeaderText(&k,"New homebrew folder");swkbdConfigSetGuideText(&k,"Enter a folder name");swkbdConfigSetStringLenMax(&k,64);swkbdConfigSetStringLenMin(&k,1);Result rc=swkbdShow(&k,name,sizeof name);swkbdClose(&k);
+        if(R_SUCCEEDED(rc)&&name[0]){PlazaOrgResult r=plazaOrgCreateFolder(m->dirname,name);plazaRescan();plazaNotice(plazaOrgResultText(r));}
+    }else if(row==1){
+        if(!entry||!plazaOrgSelectedObject(m->dirname,entry->path,plazaMovePath,sizeof plazaMovePath)){plazaNotice("Select an NRO or its package folder first.");return;}
+        if(strlen(m->dirname)>=sizeof plazaMoveFrom||strlen(entry->path)>=sizeof plazaMovePath){plazaNotice("Path is too long.");return;}
+        strcpy(plazaMoveFrom,m->dirname);strcpy(plazaMovePath,entry->path);plazaDestCount=plazaDestIndex=0;plazaOrgWalkFolders(plazaVisitDest,NULL,64);if(!plazaDestCount){plazaNotice("Create a destination folder first.");return;}plazaChoosing=true;
+    }else if(row==2){
+        if(!entry||entry->type!=ENTRY_TYPE_FOLDER){plazaNotice("Select a folder first. Reveal hidden folders to unhide them.");return;}
+        PlazaOrgResult r=plazaOrgSetHidden(entry->path,!plazaOrgIsHidden(entry->path));plazaRescan();plazaNotice(plazaOrgResultText(r));
+    }else if(row==3){plazaOrgSetSort((plazaOrgGetSort()+1)%PLAZA_SORT_COUNT);plazaSaved=plazaOrgSave(PLAZA_ORG_CONFIG);plazaRescan();}
+    else if(row==4){plazaOrgSetReveal(!plazaOrgGetReveal());plazaSaved=plazaOrgSave(PLAZA_ORG_CONFIG);plazaRescan();}
+    else if(row==5)plazaRescan();
+}
+void menuPlazaSettingMove(int direction){if(!menuPlazaSettings())return;if(plazaChoosing){if(direction<0&&plazaDestIndex)plazaDestIndex--;else if(direction>0&&plazaDestIndex+1<plazaDestCount)plazaDestIndex++;return;}unsigned rows=plazaOrgPage?6:9;plazaSettingRow=(plazaSettingRow+rows+(direction<0?-1:1))%rows;}
+void menuPlazaSettingChange(int direction){
+    if(!menuPlazaSettings())return;
+    if(plazaChoosing){plazaChooseMove();return;}
+    if(plazaOrgPage){plazaFolderAction();return;}
+    if(plazaSettingRow<=4){plazaChange(&plazaPrefs,plazaSettingRow,direction);plazaSavePrefs();}
+    else if(plazaSettingRow<=7){PlazaMediaKind kind=plazaSettingRow==5?PLAZA_MEDIA_WALLPAPER:plazaSettingRow==6?PLAZA_MEDIA_MUSIC:PLAZA_MEDIA_SFX;plazaSaved=plazaMediaCycle(kind,direction);plazaReloadWallpaper();}
+    else{plazaSaved=plazaMediaRefresh();plazaReloadWallpaper();}
+}
+void menuPlazaTouch(int x,int y,bool swipe,int direction){
+    if(menuIsMsgBoxOpen()||hbmenu_state!=HBMENU_DEFAULT)return;
+    menu_s *m=menuGetCurrent();
+    if(menuPlazaSettings()){
+        if(swipe)return;
+        if(x>995&&x<1180&&y<120){menuPlazaCancel();return;}
+        if(y>=112&&y<163){if(x>=235&&x<625)menuPlazaTab(false);else if(x>=650&&x<1045)menuPlazaTab(true);return;}
+        if(plazaChoosing){unsigned first=plazaDestIndex/8*8;if(x>=260&&x<1020&&y>=194&&y<194+8*48){unsigned i=first+(y-194)/48;if(i<plazaDestCount){if(i==plazaDestIndex)plazaChooseMove();else plazaDestIndex=i;}}return;}
+        if(x>=260&&x<1020&&y>=194&&y<194+(plazaOrgPage?6*54:9*43)){plazaSettingRow=(unsigned)(y-194)/(plazaOrgPage?54:43);menuPlazaSettingChange(x<640?-1:1);}return;
+    }
+    if(!menuPlazaGrid())return;
+    if(swipe){m->curEntry=plazaMove(&plazaPrefs,m->curEntry,m->nEntries,0,0,direction);return;}
+    if(x>=765&&x<937&&y>=25&&y<90){menuPlazaToggle();return;}
+    if(x>=32&&x<145&&y>=580&&y<642){launchMenuBackTask();return;}
+    if(x>=1110&&x<1245&&y>=580&&y<642&&m->nEntries){menuHandleAButton();return;}
+    int i=plazaHit(&plazaPrefs,m->curEntry,m->nEntries,x,y);
+    if(i>=0){if(i==m->curEntry)menuHandleAButton();else m->curEntry=i;}
+}
+static void plazaDrawSettings(void){
+    plazaRect(0,0,1280,720,MakeColor(10,30,40,120));plazaRound(228,92,824,565,22,plazaCard);
+    plazaRound(250,110,370,50,12,!plazaOrgPage?plazaAccent:plazaBg);plazaRound(646,110,370,50,12,plazaOrgPage?plazaAccent:plazaBg);
+    plazaCenter(interuiregular18,435,142,!plazaOrgPage?MakeColor(255,255,255,255):plazaText,"L   Appearance");plazaCenter(interuiregular18,831,142,plazaOrgPage?MakeColor(255,255,255,255):plazaText,"R   Library");
+    if(plazaChoosing){
+        DrawText(interuiregular18,260,184,plazaText,"Choose destination (A confirms in next step)");unsigned first=plazaDestIndex/8*8;
+        for(unsigned j=0;j<8&&first+j<plazaDestCount;j++){unsigned i=first+j;int y=194+48*j;plazaRound(260,y,760,42,10,i==plazaDestIndex?plazaAccent:plazaBg);DrawTextTruncate(interuiregular14,276,y+27,i==plazaDestIndex?MakeColor(255,255,255,255):plazaText,plazaDest[i],714,"...");}
+        char info[64];snprintf(info,sizeof info,"%u/%u  |  Up/Down: select   A: move   B: cancel",plazaDestIndex+1,plazaDestCount);DrawText(interuiregular14,260,621,plazaText,info);
+    }else{
+        const char *names[]={"Layout","Icon size / grid","Accent","App labels","Music volume","Wallpaper","Music track","Click SFX","Refresh media"};
+        const char *colors[]={"Sky blue","Indigo","Mint","Rose","Theme colours"};
+        const char *sizes[]={"Large (4 columns)","Medium (5 columns)","Small (6 columns)"};char vol[16];snprintf(vol,sizeof vol,"%u%%",plazaPrefs.volume);
+        const char *values[]={plazaPrefs.layout?"Classic list":"Plaza grid",sizes[plazaPrefs.columns-4],colors[plazaPrefs.palette],plazaPrefs.names?"Show":"Hide",vol,plazaMediaName(PLAZA_MEDIA_WALLPAPER),plazaMediaName(PLAZA_MEDIA_MUSIC),plazaMediaName(PLAZA_MEDIA_SFX),"Rescan"};
+        const char *orgNames[]={"New folder","Move selected app / folder","Hide / unhide selected folder","Sort homebrew","Show hidden folders","Refresh apps"};const char *sorts[]={"A to Z","Z to A","Author"};const char *orgValues[]={"Create","Choose folder","Toggle","",plazaOrgGetReveal()?"Yes":"No","Rescan"};orgValues[3]=sorts[plazaOrgGetSort()];
+        unsigned rows=plazaOrgPage?6:9;int stride=plazaOrgPage?54:43;
+        for(unsigned i=0;i<rows;i++){int y=194+stride*i;plazaRound(260,y,760,stride-5,10,i==plazaSettingRow?plazaAccent:plazaBg);color_t tc=i==plazaSettingRow?MakeColor(255,255,255,255):plazaText;
+            DrawTextTruncate(interuiregular18,278,y+(plazaOrgPage?33:26),tc,plazaOrgPage?orgNames[i]:names[i],380,"...");DrawTextTruncate(interuiregular14,700,y+(plazaOrgPage?33:26),tc,plazaOrgPage?orgValues[i]:values[i],290,"...");}
+        DrawText(interuiregular14,260,615,plazaText,plazaSaved?"A / Left / Right: change   B: close":"Could not save preferences. Current session still works.");
+        DrawText(interuiregular14,260,640,plazaText,plazaOrgPage?"Folders are limited to /switch. No file overwrite.":"Minus: original themes. Custom assets in /config/plazanx2/.");
+    }
+    plazaRound(995,38,172,46,16,plazaAccent);plazaCenter(interuiregular18,1081,67,MakeColor(255,255,255,255),"Close (B)");
+}
+static void plazaDrawGrid(menu_s *m){
+    plazaColors();plazaRect(0,0,1280,720,plazaBg);
+    if(plazaPrefs.wallpaper && strcmp(plazaMediaName(PLAZA_MEDIA_WALLPAPER),"None")){
+        if(plazaWallpaper)drawImage(0,0,1280,720,plazaWallpaper,IMAGE_MODE_RGB24);
+        else{assetsDataEntry *wall=NULL;assetsGetData(AssetId_background_image,&wall);if(wall&&wall->buffer&&wall->imageSize[0]&&wall->imageSize[1])drawImageScaled(0,0,1280,720,wall->buffer,wall->imageSize[0],wall->imageSize[1],wall->imageMode);}
+    }
+    for(int y=0;y<108;y+=4)plazaRect(0,y,1280,4,MakeColor(plazaCard.r,plazaCard.g,plazaCard.b,240));
+    plazaRect(0,102,1280,4,plazaAccent);
+    DrawText(interuimedium30,56,66,plazaText,"PlazaNX2");DrawText(interuiregular14,59,90,plazaText,"YOUR HOMEBREW SPACE  |  " VERSION);
+    char info[64];int capacity=plazaCapacity(&plazaPrefs),start=plazaPageStart(&plazaPrefs,m->curEntry,m->nEntries),pages=m->nEntries?(m->nEntries+capacity-1)/capacity:1;
+    snprintf(info,sizeof info,"%d / %d",start/capacity+1,pages);plazaCenter(interuiregular18,640,74,plazaText,info);
+    plazaRound(765,38,172,46,16,plazaAccent);plazaCenter(interuiregular18,851,67,MakeColor(255,255,255,255),"Settings (L)");
+    color_t oldText=themeCurrent.textColor;themeCurrent.textColor=plazaText;drawStatus();themeCurrent.textColor=oldText;
+    /* Original app metadata and image buffers; GPU scales the large icons. */
+    const ThemeLayoutObject *icon=&themeCurrent.layoutObjects[ThemeLayoutId_MenuActiveEntryIcon];
+    menuEntry_s *selected=NULL,*me=m->firstEntry;for(int i=0;me&&i<start;i++)me=me->next;
+    for(int j=0;j<capacity;j++){
+        int index=start+j;PlazaRect r=plazaTile(&plazaPrefs,j);bool active=index==m->curEntry&&me;
+        plazaRound(r.x+1,r.y+5,r.w,r.h,19,MakeColor(22,51,64,45));
+        plazaRound(r.x,r.y,r.w,r.h,19,active?plazaAccent:plazaCard);
+        if(active)plazaRound(r.x+4,r.y+4,r.w-8,r.h-8,16,plazaCard);
+        if(!me){plazaRound(r.x+12,r.y+12,r.w-24,r.h-24,12,MakeColor(plazaBg.r,plazaBg.g,plazaBg.b,200));continue;}
+        const uint8_t *img=me->icon_gfx;ImageMode mode=me->icon_mode;
+        if(!img){img=me->type==ENTRY_TYPE_FOLDER?folder_icon_large:invalid_icon_large;mode=IMAGE_MODE_RGB24;}
+        int sz=(plazaPrefs.names?148:168)-(plazaPrefs.columns-4)*16;int iy=r.y+(r.h-sz-(plazaPrefs.names?30:0))/2;
+        if(img&&icon->size[0]>0&&icon->size[1]>0)drawImageScaled(r.x+(r.w-sz)/2,iy,sz,sz,img,icon->size[0],icon->size[1],mode);
+        if(plazaPrefs.names)DrawTextTruncate(interuiregular14,r.x+13,r.y+r.h-14,plazaText,me->name,r.w-26,"...");
+        if(plazaOrgGetReveal()&&me->type==ENTRY_TYPE_FOLDER&&plazaOrgIsHidden(me->path))DrawText(interuiregular14,r.x+10,r.y+28,plazaAccent,"HIDDEN");
+        if(me->starred)DrawText(interuiregular18,r.x+10,r.y+28,plazaAccent,themeCurrent.labelStarOnText);
+        if(active)selected=me;
+        me=me->next;
+    }
+    if(!m->nEntries){plazaRound(365,270,550,100,18,plazaCard);plazaCenter(interuimedium30,640,311,plazaText,"No homebrew found");plazaCenter(interuiregular18,640,345,plazaText,"Copy NRO apps into your switch folder.");}
+    plazaRect(0,574,1280,146,MakeColor(plazaCard.r,plazaCard.g,plazaCard.b,247));plazaRect(0,574,1280,3,plazaAccent);
+    plazaRound(32,588,112,53,13,plazaBg);plazaCenter(interuiregular18,88,622,plazaText,"B Back");
+    if(selected){DrawTextTruncate(interuimedium30,174,616,plazaText,selected->name,780,"...");char meta[400];snprintf(meta,sizeof meta,"%s%s%s",selected->author,selected->version[0]?"  |  ":"",selected->version);DrawTextTruncate(interuiregular14,176,645,plazaText,meta,775,"...");if(selected->abi_revision<NRO_ABI_CURRENT_REVISION&&selected->type!=ENTRY_TYPE_FOLDER)DrawText(interuiregular14,176,664,MakeColor(190,72,48,255),"Compatibility warning on launch");}
+    plazaRound(1110,588,135,53,13,plazaAccent);plazaCenter(interuiregular18,1177,622,MakeColor(255,255,255,255),"A Open");
+    DrawText(interuiregular14,34,694,plazaText,"X Favourite  |  Y Netloader  |  Minus Themes  |  ZL/ZR Page  |  Plus Exit");
+    DrawTextTruncate(interuiregular14,800,694,plazaText,m->dirname,440,"...");
+    if(menuPlazaSettings())plazaDrawSettings();
+}
+#endif
+
 void menuLoop(void) {
     menuEntry_s* me;
     menu_s* menu = NULL;
@@ -812,6 +983,36 @@ void menuLoop(void) {
     int curPos[2]={0};
     netloaderState netloader_state;
     ThemeLayoutObject *layoutobj = NULL;
+
+    memset(&netloader_state, 0, sizeof(netloader_state));
+    netloaderGetState(&netloader_state);
+
+    if(hbmenu_state == HBMENU_DEFAULT && netloader_state.activated) {
+        hbmenu_state = HBMENU_NETLOADER_ACTIVE;
+
+        menuCloseMsgBox();
+        menuCreateMsgBox(780,300, "");
+    } else if(hbmenu_state == HBMENU_NETLOADER_ACTIVE && !netloader_state.activated && !netloader_state.launch_app) {
+        hbmenu_state = HBMENU_DEFAULT;
+        menuScan(".");//Reload the menu since netloader may have deleted the NRO if the transfer aborted.
+
+        menuCloseMsgBox();
+        menuMsgBoxSetNetloaderState(0, NULL, 0, 0);
+    }
+
+    if (netloader_state.errormsg[0]) {
+        menuCloseMsgBox();
+        menuCreateMsgBox(780,300, netloader_state.errormsg);
+    }
+
+    if(hbmenu_state == HBMENU_NETLOADER_ACTIVE) {
+        menuUpdateNetloader(&netloader_state);
+    }
+
+    menu = menuGetCurrent();
+#ifdef __SWITCH2__
+    if (menuPlazaGrid()) { plazaDrawGrid(menu); menuDrawMsgBox(); return; }
+#endif
 
     for (i=0; i<3; i++) {
         if (i==2) layoutobj = &themeCurrent.layoutObjects[ThemeLayoutId_BackWave];
@@ -890,33 +1091,6 @@ void menuLoop(void) {
     snprintf(tmpstr, sizeof(tmpstr)-1, "%lu", g_tickdiff_frame);
     DrawTextFromLayout(ThemeLayoutId_LogInfo, themeCurrent.textColor, tmpstr);
     #endif
-
-    memset(&netloader_state, 0, sizeof(netloader_state));
-    netloaderGetState(&netloader_state);
-
-    if(hbmenu_state == HBMENU_DEFAULT && netloader_state.activated) {
-        hbmenu_state = HBMENU_NETLOADER_ACTIVE;
-
-        menuCloseMsgBox();
-        menuCreateMsgBox(780,300, "");
-    } else if(hbmenu_state == HBMENU_NETLOADER_ACTIVE && !netloader_state.activated && !netloader_state.launch_app) {
-        hbmenu_state = HBMENU_DEFAULT;
-        menuScan(".");//Reload the menu since netloader may have deleted the NRO if the transfer aborted.
-
-        menuCloseMsgBox();
-        menuMsgBoxSetNetloaderState(0, NULL, 0, 0);
-    }
-
-    if (netloader_state.errormsg[0]) {
-        menuCloseMsgBox();
-        menuCreateMsgBox(780,300, netloader_state.errormsg);
-    }
-
-    if(hbmenu_state == HBMENU_NETLOADER_ACTIVE) {
-        menuUpdateNetloader(&netloader_state);
-    }
-
-    menu = menuGetCurrent();
 
     if (menu->nEntries==0 || hbmenu_state == HBMENU_NETLOADER_ACTIVE)
     {
@@ -1043,5 +1217,8 @@ void menuLoop(void) {
     layoutobj = &themeCurrent.layoutObjects[ThemeLayoutId_MenuPath];
     if (layoutobj->visible) DrawTextTruncate(layoutobj->font, layoutobj->posStart[0], layoutobj->posStart[1], themeCurrent.textColor, menu->dirname, layoutobj->size[0], "...");
 
+#ifdef __SWITCH2__
+    if (menuPlazaSettings()) { plazaColors(); plazaDrawSettings(); }
+#endif
     menuDrawMsgBox();
 }

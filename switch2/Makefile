@@ -8,7 +8,7 @@
 #   compiled to SPIR-V headers with glslangValidator.
 # - The romfs's assets.zip replaces the built-in icons' bitmaps with their
 #   SVG files (switch2/pack_romfs.py). The NRO's icon is switch2/icon.jpg,
-#   made from switch2/vectors/app_icon.svg (make icon, with ImageMagick).
+#   made from switch2/vectors/plaza_icon.svg (make icon, with ImageMagick).
 # - The romfs, the icon and the output directory are variables.
 #
 # Run it from the repository root, with the devkit installed (or build the
@@ -24,9 +24,9 @@ endif
 TOPDIR ?= $(CURDIR)
 include $(DEVKITPRO)/libounce/switch2_rules
 
-APP_VERSION	:=	3.6.1
-APP_TITLE	:=	nx-hbmenu
-APP_AUTHOR	:=	switchbrew
+APP_VERSION	:=	0.1.0
+APP_TITLE	:=	PlazaNX2
+APP_AUTHOR	:=	PlazaNX2 and nx-hbmenu contributors
 
 TARGET		:=	hbmenu
 BUILD		?=	build/sdk
@@ -43,12 +43,12 @@ ICON		?=	switch2/icon.jpg
 #---------------------------------------------------------------------------------
 ARCH	:=	$(SWITCH2_CPU) -mtp=soft -fPIE
 
-PKGS	:=	libconfig libturbojpeg freetype2 physfs
+PKGS	:=	libconfig libturbojpeg freetype2 physfs opusfile
 
 CFLAGS	:=	-g -Wall -O2 -ffunction-sections -fdata-sections \
 			$(ARCH) $(DEFINES) `$(PREFIX)pkg-config --cflags $(PKGS)`
 
-CFLAGS	+=	$(INCLUDE) -D__SWITCH__ -DVERSION=\"v$(APP_VERSION)\"
+CFLAGS	+=	$(INCLUDE) -D__SWITCH__ -DENABLE_AUDIO -DVERSION=\"v$(APP_VERSION)\"
 
 CXXFLAGS	:= $(CFLAGS) -fno-rtti -fno-exceptions
 
@@ -119,7 +119,7 @@ $(ROMFS)/assets.zip: $(wildcard assets/*) $(wildcard switch2/vectors/*.svg) swit
 
 # The NRO's icon, a 256x256 JPEG, from the SVG (ImageMagick with librsvg).
 icon:
-	magick -background white -density 96 switch2/vectors/app_icon.svg \
+	magick -background white -density 96 switch2/vectors/plaza_icon.svg \
 		-resize '256x256!' -flatten -quality 92 switch2/icon.jpg
 
 #---------------------------------------------------------------------------------

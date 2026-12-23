@@ -123,6 +123,18 @@ void menuHandleAButton(void);
 void menuHandleXButton(void);
 
 bool menuIsNetloaderActive(void);
+#ifdef __SWITCH2__
+void menuPlazaStartup(void);
+void menuPlazaExit(void);
+bool menuPlazaGrid(void);
+bool menuPlazaSettings(void);
+void menuPlazaToggle(void);
+void menuPlazaTab(bool org);
+void menuPlazaCancel(void);
+void menuPlazaSettingMove(int direction);
+void menuPlazaSettingChange(int direction);
+void menuPlazaTouch(int x,int y,bool swipe,int direction);
+#endif
 
 #ifdef __cplusplus
 }

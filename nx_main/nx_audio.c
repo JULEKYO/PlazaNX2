@@ -1,166 +1,61 @@
+/* SPDX-License-Identifier: ISC
+ * Optional SD-provided audio, runtime source switching and PCM click mixer. */
 #include <switch.h>
+#include <malloc.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <math.h>
 #include <string.h>
-#include <stdio.h>
-
-#include "../common/common.h"
-
+#include <opus/opusfile.h>
+#include "../common/plaza.h"
+#include "../common/plaza_media.h"
 #ifdef ENABLE_AUDIO
-#error "Audio is not supported currently."
-
-#define SAMPLERATE 48000
-#define BYTESPERSAMPLE 2
-#define CHANNELCOUNT 2
-
-static u8* raw_data, *raw_data2;
-static u8 *audio_data;
-static size_t audio_data_size;
-static size_t audio_data_loopoffset;
-static AudioOutBuffer source_buffer[2];
-
-static Thread audio_thread;
-static bool audio_thread_exitflag = 0;
-static bool audio_thread_started = 0;
-
-static void audio_playback_thread(void* arg)
-{
-    bool playing = 0;
-    bool data_ready=0;
-    int j, count;
-    int bufi=0;
-
-    u64 offset=0;
-    u64 tmpsize=0;
-    u64 totalsize = audio_data_size;
-
-    AudioOutBuffer *released_buffer = NULL;
-    AudioOutBuffer *src_buf = NULL;
-    u32 released_count=0;
-
-    while (!audio_thread_exitflag)
-    {
-        if (!playing)
-        {
-            count = 2;
-            if (data_ready && released_count<2) count = 1;
-
-            for (j=0; j<count; j++)
-            {
-                tmpsize = source_buffer[0].buffer_size;
-                if (tmpsize > totalsize - offset) tmpsize = totalsize - offset;
-
-                if (!data_ready || released_count==2) {
-                    src_buf = &source_buffer[bufi];
-                }
-                else {
-                    src_buf = released_buffer;
-                }
-
-                src_buf->data_size = tmpsize;
-
-                memcpy(src_buf->buffer, &audio_data[offset], tmpsize);
-
-                offset+= tmpsize;
-                if (offset >= totalsize) offset = audio_data_loopoffset;
-
-                audoutAppendAudioOutBuffer(src_buf);
-
-                bufi = 1-bufi;
-            }
-
-            if (!data_ready) data_ready = 1;
-
-            playing = 1;
-        }
-
-        if (R_SUCCEEDED(audoutWaitPlayFinish(&released_buffer, &released_count, UINT64_MAX)))
-            playing = 0;
-    }
+#define BUF_COUNT 4
+#define BUF_BYTES 4096
+static OggOpusFile *track;
+static AudioOutBuffer buffers[BUF_COUNT];
+static bool used[BUF_COUNT], active, attempted, have_focus;
+static unsigned music_gen=~0u, sfx_gen=~0u;
+static int16_t *click_pcm;
+static size_t click_frames,click_pos;
+static bool pending;
+static void stop_output(void){
+ if(active){audoutStopAudioOut();bool flushed=false;audoutFlushAudioOutBuffers(&flushed);audoutExit();}
+ active=false;for(int i=0;i<BUF_COUNT;i++){free(buffers[i].buffer);buffers[i].buffer=NULL;used[i]=false;}
 }
-
-void audio_initialize(void)
-{
-    Result rc=0;
-
-    u8 *audio_intro, *audio_loop;
-    size_t audio_intro_size, audio_loop_size;
-
-    audio_intro = (u8*)audio_intro_bin;
-    audio_intro_size = audio_intro_bin_size;
-
-    audio_loop = (u8*)audio_loop_bin;
-    audio_loop_size = audio_loop_bin_size;
-
-    audio_data_loopoffset = audio_intro_size;
-    audio_data_size = audio_intro_size + audio_loop_size;
-
-    u32 SAMPLESPERBUF = SAMPLERATE/4;
-
-    u32 raw_data_size = (SAMPLESPERBUF * CHANNELCOUNT * BYTESPERSAMPLE);
-    u32 raw_data_size_aligned = (raw_data_size + 0xfff) & ~0xfff;
-
-    audio_data = (u8*)malloc(audio_data_size);
-
-    raw_data = (u8*)memalign(0x1000, raw_data_size_aligned);
-    raw_data2 = (u8*)memalign(0x1000, raw_data_size_aligned);
-
-    if (audio_data==NULL || raw_data == NULL || raw_data2==NULL) {
-        free(audio_data);//free() checks NULL.
-        free(raw_data);
-        free(raw_data2);
-
-        audio_data = NULL;
-        raw_data = NULL;
-        raw_data2 = NULL;
-
-        return;
-    }
-
-    memset(audio_data, 0, audio_data_size);
-
-    memset(raw_data, 0, raw_data_size_aligned);
-    memset(raw_data2, 0, raw_data_size_aligned);
-
-    memcpy(audio_data, audio_intro, audio_intro_size);
-    memcpy(&audio_data[audio_data_loopoffset], audio_loop, audio_loop_size);
-
-    source_buffer[0].next = 0;
-    source_buffer[0].buffer = raw_data;
-    source_buffer[0].buffer_size = raw_data_size;
-    source_buffer[0].data_size = raw_data_size;
-    source_buffer[0].data_offset = 0;
-
-    memcpy(&source_buffer[1], &source_buffer[0], sizeof(AudioOutBuffer));
-    source_buffer[1].buffer = raw_data2;
-
-    if (R_SUCCEEDED(rc)) rc = audoutInitialize();
-    if (R_SUCCEEDED(rc)) rc = audoutStartAudioOut();
-
-    audio_thread_started = 0;
-
-    if (R_SUCCEEDED(rc)) rc = threadCreate(&audio_thread, audio_playback_thread, 0, 0x4000, 28, -2);
-
-    if (R_SUCCEEDED(rc)) rc = threadStart(&audio_thread);
-
-    if (R_SUCCEEDED(rc)) audio_thread_started = 1;
+static void close_track(void){if(track){op_free(track);track=NULL;}}
+void audio_exit(void){stop_output();close_track();free(click_pcm);click_pcm=NULL;click_frames=click_pos=0;pending=false;attempted=false;music_gen=sfx_gen=~0u;have_focus=false;}
+static bool start_output(void){if(active)return true;if(attempted)return false;attempted=true;if(R_FAILED(audoutInitialize()))return false;
+ if(audoutGetChannelCount()!=2||audoutGetSampleRate()!=48000||R_FAILED(audoutStartAudioOut())){audoutExit();return false;}active=true;
+ for(int i=0;i<BUF_COUNT;i++){memset(&buffers[i],0,sizeof buffers[i]);buffers[i].buffer=memalign(4096,BUF_BYTES);buffers[i].buffer_size=BUF_BYTES;if(!buffers[i].buffer){stop_output();return false;}}return true;}
+static void default_click(void){
+    const size_t n=2400;click_pcm=malloc(n*2*sizeof *click_pcm);if(!click_pcm)return;
+    for(size_t i=0;i<n;i++){double t=(double)i/48000.0;double e=exp(-80.0*t)*(1.0-exp(-900.0*t));int16_t v=(int16_t)(2800.0*e*(sin(2.0*3.141592653589793*880.0*t)+0.4*sin(2.0*3.141592653589793*1320.0*t)));click_pcm[2*i]=click_pcm[2*i+1]=v;}
+    click_frames=n;
 }
-
-void audio_exit(void)
-{
-    if (audio_thread_started) {
-        audio_thread_exitflag = 1;
-        threadWaitForExit(&audio_thread);
-        threadClose(&audio_thread);
-    }
-
-    audoutStopAudioOut();
-    audoutExit();
-
-    free(audio_data);
-    free(raw_data);
-    free(raw_data2);
-    audio_data = NULL;
-    raw_data = NULL;
-    raw_data2 = NULL;
+static void load_sources(void){char path[PLAZA_MEDIA_PATH_MAX];unsigned mg=plazaMediaGeneration(PLAZA_MEDIA_MUSIC),sg=plazaMediaGeneration(PLAZA_MEDIA_SFX);
+ if(music_gen!=mg){music_gen=mg;stop_output();close_track();attempted=false;if(plazaMediaPath(PLAZA_MEDIA_MUSIC,path,sizeof path)){int error=0;track=op_open_file(path,&error);}}
+ if(sfx_gen!=sg){sfx_gen=sg;free(click_pcm);click_pcm=NULL;click_frames=click_pos=0;pending=false;if(plazaMediaPath(PLAZA_MEDIA_SFX,path,sizeof path))plazaMediaReadClick(path,&click_pcm,&click_frames);else if(!strcmp(plazaMediaName(PLAZA_MEDIA_SFX),"Default"))default_click();click_pos=click_frames;}}
+void audio_initialize(void){load_sources();}
+void audio_click(void){pending=true;}
+static int16_t clamp16(int32_t n){return (int16_t)(n>32767?32767:n< -32768?-32768:n);}
+void audio_update(void){
+ if(appletGetFocusState()!=AppletFocusState_InFocus){if(have_focus){audio_exit();}return;}have_focus=true;load_sources();
+ if(pending){pending=false;if(click_pcm){click_pos=0; if(!active)attempted=false;}}
+ bool music=track&&plazaPrefs.volume;bool click=click_pcm&&click_pos<click_frames;
+ if(!music&&!click&&!active)return;
+ if(music||click){if(!start_output())return;}
+ AudioOutBuffer *released=NULL;u32 count=0;if(R_SUCCEEDED(audoutGetReleasedAudioOutBuffer(&released,&count))&&count){for(int i=0;i<BUF_COUNT;i++)if(used[i]){bool has=true;if(R_SUCCEEDED(audoutContainsAudioOutBuffer(&buffers[i],&has))&&!has)used[i]=false;}}
+ unsigned queued=0;for(int i=0;i<BUF_COUNT;i++)queued+=used[i];if(!music&&!click&&!queued){stop_output();attempted=false;return;}
+ for(int i=0;i<BUF_COUNT&&queued<2;i++)if(!used[i]){
+  int16_t *pcm=buffers[i].buffer;int total=0;unsigned faults=0;
+  if(music){while(total<BUF_BYTES/4){int n=op_read_stereo(track,pcm+2*total,(BUF_BYTES/2)-2*total);if(n>0){total+=n;faults=0;}else if(n==0){if(++faults>2||op_pcm_seek(track,0)!=0)break;}else if(n!=OP_HOLE||++faults>2)break;}if(!total){close_track();music=false;}}
+  for(int j=0;j<2*total;j++)pcm[j]=(int16_t)((int32_t)pcm[j]*plazaPrefs.volume/100);
+  if(click_pcm&&click_pos<click_frames){size_t n=click_frames-click_pos;if(n>BUF_BYTES/4)n=BUF_BYTES/4;if((size_t)total<n){memset(pcm+2*total,0,(n-total)*4);total=(int)n;}
+   for(size_t j=0;j<n*2;j++)pcm[j]=clamp16((int32_t)pcm[j]+(int32_t)click_pcm[2*click_pos+j]*70/100);
+   click_pos+=n;}
+  if(!total)break;
+  buffers[i].data_size=(size_t)total*4;buffers[i].data_offset=0;used[i]=R_SUCCEEDED(audoutAppendAudioOutBuffer(&buffers[i]));if(!used[i]){stop_output();return;}queued++;
+ }
 }
 #endif
-

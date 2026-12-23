@@ -6,6 +6,7 @@
 #include "../common/common.h"
 #include "nx_graphics.h"
 #include "nx_touch.h"
+#include "../common/plaza.h"
 
 #ifdef __SWITCH2__
 #include <switch2/runtime/dynlink.h>
@@ -53,6 +54,8 @@ u64 g_tickdiff_frame=0;
 #ifdef ENABLE_AUDIO
 void audio_initialize(void);
 void audio_exit(void);
+void audio_update(void);
+void audio_click(void);
 #endif
 
 extern u32 __nx_applet_exit_mode;
@@ -132,6 +135,9 @@ int main(int argc, char **argv)
     }
 
     if (R_SUCCEEDED(rc)) menuStartup();
+    #ifdef __SWITCH2__
+    if (R_SUCCEEDED(rc)) menuPlazaStartup();
+    #endif
 
     if (R_SUCCEEDED(rc)) {
         if (!launchInit()) {
@@ -199,6 +205,9 @@ int main(int argc, char **argv)
             memset(g_framebuf, 237, g_framebuf_width * FB_HEIGHT);
             #endif
             menuLoop();
+            #ifdef ENABLE_AUDIO
+            audio_update();
+            #endif
         }
         else {
             if (menuUpdateErrorScreen()) break;
@@ -217,6 +226,9 @@ int main(int argc, char **argv)
     }
 
     if (!error_screen) {
+        #ifdef __SWITCH2__
+        menuPlazaExit();
+        #endif
         graphicsExit();
     }
     else {
@@ -258,6 +270,23 @@ bool menuUpdate(void) {
     int entries_count = layoutobj->posEnd[0];
 
     handleTouch(menu);
+#ifdef ENABLE_AUDIO
+    if(down&(HidNpadButton_A|HidNpadButton_B|HidNpadButton_X|HidNpadButton_AnyLeft|HidNpadButton_AnyRight|HidNpadButton_AnyUp|HidNpadButton_AnyDown|HidNpadButton_L|HidNpadButton_R))audio_click();
+#endif
+#ifdef __SWITCH2__
+    if (menuPlazaSettings()) {
+        if (down & HidNpadButton_B) menuPlazaCancel();
+        else if (down & HidNpadButton_L) menuPlazaTab(false);
+        else if (down & HidNpadButton_R) menuPlazaTab(true);
+        else if (down & HidNpadButton_AnyUp) menuPlazaSettingMove(-1);
+        else if (down & HidNpadButton_AnyDown) menuPlazaSettingMove(1);
+        else if (down & HidNpadButton_AnyLeft) menuPlazaSettingChange(-1);
+        else if (down & (HidNpadButton_AnyRight|HidNpadButton_A)) menuPlazaSettingChange(1);
+        return 0;
+    }
+    if ((down & HidNpadButton_L) && !menuIsMsgBoxOpen()) { menuPlazaTab(false); return 0; }
+    if ((down & HidNpadButton_R) && !menuIsMsgBoxOpen()) { menuPlazaTab(true); return 0; }
+#endif
 
     // A confirmation box takes only its two choices, and Plus to exit.
     if (menuIsConfirmMsgBoxOpen())
@@ -296,6 +325,15 @@ bool menuUpdate(void) {
     }
     else if (menu->nEntries > 0)
     {
+#ifdef __SWITCH2__
+        if (menuPlazaGrid()&&!menuIsMsgBoxOpen()) {
+            int dx=!!(down&HidNpadButton_AnyRight)-!!(down&HidNpadButton_AnyLeft);
+            int dy=!!(down&HidNpadButton_AnyDown)-!!(down&HidNpadButton_AnyUp);
+            int pg=!!(down&HidNpadButton_ZR)-!!(down&HidNpadButton_ZL);
+            menu->curEntry=plazaMove(&plazaPrefs,menu->curEntry,menu->nEntries,dx,dy,pg);
+            return 0;
+        }
+#endif
         int move = 0;
 
         if (down & HidNpadButton_AnyLeft) move--;

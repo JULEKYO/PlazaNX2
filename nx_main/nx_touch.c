@@ -60,6 +60,16 @@ void handleTouch(menu_s* menu) {
     HidTouchScreenState touch = {0};
     hidGetTouchScreenStates(&touch, 1);
 
+#ifdef __SWITCH2__
+    // Grid coordinates are shared with rendering. Preserve original handling for
+    // confirmation boxes, theme browser and netloader.
+    if ((menuPlazaGrid()||menuPlazaSettings())&&!menuIsMsgBoxOpen()) {
+        if(touch.count==1&&!touchInfo.gestureInProgress){touchInfo.gestureInProgress=true;touchInfo.firstTouch=touchInfo.prevTouch=touch.touches[0];touchInfo.isTap=true;}
+        else if(touch.count>=1&&touchInfo.gestureInProgress){touchInfo.prevTouch=touch.touches[0];if(abs((int)touchInfo.firstTouch.x-(int)touchInfo.prevTouch.x)>20||abs((int)touchInfo.firstTouch.y-(int)touchInfo.prevTouch.y)>20)touchInfo.isTap=false;}
+        else if(touchInfo.gestureInProgress){int dx=(int)touchInfo.prevTouch.x-(int)touchInfo.firstTouch.x;int dy=(int)touchInfo.prevTouch.y-(int)touchInfo.firstTouch.y;touchInfo.gestureInProgress=false;if(touchInfo.isTap)menuPlazaTouch(touchInfo.firstTouch.x,touchInfo.firstTouch.y,false,0);else if(abs(dx)>110&&abs(dx)>abs(dy))menuPlazaTouch(0,0,true,dx<0?1:-1);}
+        return;
+    }
+#endif
     layoutobj = &themeCurrent.layoutObjects[ThemeLayoutId_MenuListTiles];
     int entries_count = layoutobj->posEnd[0];
     layoutobj = &themeCurrent.layoutObjects[ThemeLayoutId_MenuList];
