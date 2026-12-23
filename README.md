@@ -2,7 +2,10 @@
 
 **Make your Switch 2 homebrew menu yours.** An unofficial, Wii U-inspired homebrew launcher, based on the real [ounce-hbmenu](https://github.com/ouncebrew/ounce-hbmenu) Switch 2 port (upstream [07755f0](https://github.com/ouncebrew/ounce-hbmenu/commit/07755f07c4f127c1b285b38d97d3995925bdb172)). PlazaNX2 keeps the original Vulkan rendering, NRO scanner, app icons and metadata, theme support, favorites, netloader and approved homebrew loader launch flow. The standard Switch system HOME menu is not modified.
 
-## Features in development build 0.3.0 (hardware validation pending)
+## Features in development build 0.4.0 (hardware validation pending)
+
+- **V4 smooth graphics:** antialiased rounded surfaces, interpolated gradients, full-resolution PNG/JPEG artwork and aspect-preserving placement. Action icons are native-rendered [Lucide](https://lucide.dev/) SVGs (ISC/MIT); original NRO app artwork is retained. A low-resolution source icon cannot gain detail just by scaling it.
+- **Custom theme editor:** create independent theme profiles directly on the Switch, import as many as 128 images and replace up to ten artwork slots. Switch between saved profiles live. See [custom theme instructions](docs/THEMES.md).
 
 - **Five selectable menu styles:** glossy Wii U Plaza, flat Switch, rounded Switch 2, compact 3DS software grid, and Wii channel tiles. All are original, console-inspired designs rendered by the native menu, not copied system assets. Each has independently positioned command buttons, status areas, tile geometry and presentation; the Wii menu includes the live local time and date, 3DS a recessed software tray, Wii U a glossy dock, and Switch modes a minimalist status/header and circle action strip.
 - **Grid or original Classic list:** 4–8 columns, 1–3 rows or style-specific automatic rows, three spacing levels, centered equal-size icons, paged navigation and optional labels. Switch styles default to one row of four art tiles; Wii and 3DS to three rows; Wii U to five columns across three rows.
@@ -34,11 +37,11 @@ In Appearance (L), choose Menu style with Left/Right or A, then scroll through i
 
 ## Custom media
 
-Use `/config/plazanx2/wallpapers/` (1280×720 JPEG), `music/` (Ogg Opus), or `sfx/` (short 48 kHz PCM16 WAV). From Appearance, choose the named assets or Default/None, and use Refresh media after adding files to the SD card. A local `menu.opus` in `/config/plazanx2/` is the Default music. See [media instructions](docs/MEDIA.md) for precise formats and limits.
+Use `/config/plazanx2/wallpapers/` (PNG or JPEG up to 3840×2160), `music/` (Ogg Opus), or `sfx/` (short 48 kHz PCM16 WAV). From Appearance, choose the named assets or Default/None, and use Refresh media after adding files to the SD card. A local `menu.opus` in `/config/plazanx2/` is the Default music. See [media instructions](docs/MEDIA.md) for precise formats and limits.
 
 ## Build and installation
 
-Development source only for now; **the 0.3.0 native build compiles, but this new version has not yet been tested on a physical Switch 2.** A tester reported a hang/black screen returning to the loader in 0.2.0; do not install 0.3.0 as a replacement for the root hbmenu until physical exit and re-entry tests pass. Use the [ounce-devkit](https://github.com/ouncebrew/ounce-devkit) toolchain including libounce, OunceVK, devkitA64, the original upstream portlibs, opusfile and glslangValidator. Build from the repository root:
+Development source only for now; **V4 is a development build; native compilation and host tests do not establish physical Switch 2 compatibility.** A tester reported a hang/black screen returning to the loader in 0.2.0; do not install Plaza as a replacement for the root hbmenu until physical exit and re-entry tests pass. Use the [ounce-devkit](https://github.com/ouncebrew/ounce-devkit) toolchain including libounce, OunceVK, devkitA64, the original upstream portlibs, opusfile and glslangValidator. Build from the repository root:
 
 ```sh
 export DEVKITPRO=/opt/devkitpro
