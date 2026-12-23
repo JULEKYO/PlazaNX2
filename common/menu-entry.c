@@ -1,4 +1,7 @@
 #include "common.h"
+#ifdef __SWITCH2__
+#include "plaza_org.h"
+#endif
 #include <physfs.h>
 
 void menuEntryInit(menuEntry_s* me, MenuEntryType type) {
@@ -229,7 +232,11 @@ bool menuEntryLoad(menuEntry_s* me, const char* name, bool shortcut, bool check_
     tempbuf[PATH_MAX] = 0;
     strncpy(me->name, name, sizeof(me->name)-1);
 
-    if (me->type == ENTRY_TYPE_FOLDER)
+    if (me->type == ENTRY_TYPE_FOLDER
+#ifdef __SWITCH2__
+        && !plazaOrgIsCategory(me->path)
+#endif
+    )
     {
         //Check for <dirpath>/<dirname>.nro
         snprintf(tempbuf, sizeof(tempbuf)-1, "%.*s/%.*s.nro", (int)sizeof(tempbuf)/2, me->path, (int)sizeof(tempbuf)/2-7, name);

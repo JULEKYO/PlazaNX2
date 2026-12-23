@@ -1,4 +1,7 @@
 #include "common.h"
+#ifdef __SWITCH2__
+#include "plaza_org.h"
+#endif
 
 static menu_s s_menu[2];
 static menu_s s_menuFileassoc[2];
@@ -86,11 +89,18 @@ static int menuEntryCmp(const void *p1, const void *p2) {
     const menuEntry_s* lhs = *(menuEntry_s**)p1;
     const menuEntry_s* rhs = *(menuEntry_s**)p2;
 
-    if(lhs->type == rhs->type)
-        return strcasecmp(lhs->name, rhs->name);
-    if(lhs->type == ENTRY_TYPE_FOLDER)
-        return -1;
-    return 1;
+    if(lhs->type == ENTRY_TYPE_FOLDER && rhs->type != ENTRY_TYPE_FOLDER) return -1;
+    if(rhs->type == ENTRY_TYPE_FOLDER && lhs->type != ENTRY_TYPE_FOLDER) return 1;
+#ifdef __SWITCH2__
+    if(lhs->type != ENTRY_TYPE_THEME && rhs->type != ENTRY_TYPE_THEME) {
+        if(plazaOrgGetSort()==PLAZA_SORT_AUTHOR && lhs->type!=ENTRY_TYPE_FOLDER) {
+            int byAuthor=strcasecmp(lhs->author,rhs->author);
+            if(byAuthor) return byAuthor;
+        }
+        if(plazaOrgGetSort()==PLAZA_SORT_ZA) return strcasecmp(rhs->name,lhs->name);
+    }
+#endif
+    return strcasecmp(lhs->name,rhs->name);
 }
 
 static void menuSort(void) {
@@ -129,7 +139,7 @@ static void menuSort(void) {
         *pp = list[i];
         pp = &(*pp)->next;
     }
-    m->lastEntry = list[nEntries-1];
+    m->lastEntry = nEntriesNoStar ? list[nEntriesNoStar-1] : listStar[nEntriesStar-1];
     *pp = NULL;
 
     free(list);
@@ -191,6 +201,10 @@ int menuScan(const char* target) {
         entrytype = (tmpstat.st_mode & S_IFMT) != S_IFREG;
         #endif
 
+        #ifdef __SWITCH2__
+        if (entrytype && !plazaOrgGetReveal() && plazaOrgIsHidden(tmp_path))
+            continue;
+#endif
         if (entrytype)
             me = menuCreateEntry(ENTRY_TYPE_FOLDER);
         else
