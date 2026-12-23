@@ -134,10 +134,11 @@ int main(int argc, char **argv)
         snprintf(errormsg, sizeof(errormsg)-1, "Error: statusInit() failed.");
     }
 
-    if (R_SUCCEEDED(rc)) menuStartup();
     #ifdef __SWITCH2__
+    // Load persistent organization preferences before the first app scan.
     if (R_SUCCEEDED(rc)) menuPlazaStartup();
     #endif
+    if (R_SUCCEEDED(rc)) menuStartup();
 
     if (R_SUCCEEDED(rc)) {
         if (!launchInit()) {
