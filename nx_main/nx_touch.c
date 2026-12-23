@@ -131,6 +131,9 @@ void handleTouch(menu_s* menu) {
                     menuCloseMsgBox();
             }
         } else if (touchInfo.isTap && !netloader_active) {
+#ifdef __SWITCH2__
+            if(menuPlazaClassicTouch(x1,y1)){touchInfo.gestureInProgress=false;return;}
+#endif
             // App Icons
             if (y1 > layoutobj->posStart[1] && y1 < layoutobj->posStart[1]+layoutobj->size[1]) {
                 handleTappingOnApp(menu, touchInfo.prevTouch.x);

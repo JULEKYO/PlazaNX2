@@ -21,3 +21,4 @@ void netloaderTask(void* arg);
 
 void netloaderGetState(netloaderState *state);
 void netloaderSignalExit(void);
+void netloaderShutdown(void);

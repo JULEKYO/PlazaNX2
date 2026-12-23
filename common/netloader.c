@@ -60,6 +60,7 @@ static mtx_t netloader_mtx;
 static menuEntry_s netloader_me;
 static volatile bool netloader_initialized = 0;
 static volatile bool netloader_exitflag = 0;
+static bool netloader_shutdownflag;
 static volatile bool netloader_activated = 0, netloader_launchapp = 0;
 static volatile size_t netloader_filelen, netloader_filetotal;
 static volatile char netloader_errortext[1024];
@@ -770,6 +771,16 @@ void netloaderSignalExit(void) {
     mtx_unlock(&netloader_mtx);
 }
 
+/* Final program shutdown, unlike a normal user-cancel, cannot be cleared
+ * by an already queued netloader task starting late. */
+void netloaderShutdown(void) {
+    if (!netloader_initialized) return;
+    mtx_lock(&netloader_mtx);
+    netloader_shutdownflag = true;
+    netloader_exitflag = true;
+    mtx_unlock(&netloader_mtx);
+}
+
 Result netloaderInit(void) {
     Result rc=0;
     if (netloader_initialized) return 0;
@@ -797,6 +808,7 @@ Result netloaderInit(void) {
         return rc;
     }
 
+    netloader_shutdownflag = false;
     netloader_initialized = 1;
     return 0;
 }
@@ -824,6 +836,10 @@ void netloaderTask(void* arg) {
     menuEntryInit(&netloader_me,ENTRY_TYPE_FILE);
 
     mtx_lock(&netloader_mtx);
+    if (netloader_shutdownflag) {
+        mtx_unlock(&netloader_mtx);
+        return;
+    }
     netloader_exitflag = 0;
     netloader_activated = 0;
     netloader_launchapp = 0;

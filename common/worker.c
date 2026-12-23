@@ -19,12 +19,18 @@ static int workerThreadProc(void* unused)
 
     for (;;)
     {
-        cnd_wait(&s_workerCdn, &s_workerMtx);
-
+        /* A condition signal alone is not state: startup and shutdown can
+         * race before the worker reaches its first wait. Check a predicate. */
+        while (!s_workerParam.exit && !s_workerParam.func)
+            cnd_wait(&s_workerCdn, &s_workerMtx);
         if (s_workerParam.exit)
             break;
 
-        s_workerParam.func(s_workerParam.data);
+        workerThreadFunc func = s_workerParam.func;
+        void *data = s_workerParam.data;
+        s_workerParam.func = NULL;
+        s_workerParam.data = NULL;
+        func(data);
     }
 
     mtx_unlock(&s_workerMtx);
@@ -42,6 +48,9 @@ bool workerInit(void)
         return 0;
     }
 
+    s_workerParam.exit = false;
+    s_workerParam.func = NULL;
+    s_workerParam.data = NULL;
     if (thrd_create(&s_workerThread, workerThreadProc, 0) != thrd_success) {
         mtx_destroy(&s_workerMtx);
         cnd_destroy(&s_workerCdn);

@@ -10,7 +10,8 @@ int main(void){
  p.style=style;p.rows=rows;p.columns=c;p.spacing=spacing;p.names=names;
  int cap=plazaCapacity(&p);assert(cap==c*plazaRows(&p));
  for(int k=0;k<cap;k++){PlazaRect r=plazaTile(&p,k),ir=plazaIcon(&p,r);
-  assert(r.x>=0&&r.x+r.w<=1280&&r.y>=118&&r.y+r.h<=554);
+  PlazaRect tr=plazaTray(&p);assert(r.x>=tr.x&&r.x+r.w<=tr.x+tr.w&&r.y>=tr.y&&r.y+r.h<=tr.y+tr.h);
+  for(int a=0;a<PLAZA_ACTION_COUNT;a++){PlazaRect ar=plazaActionRect(&p,a);assert(plazaActionHit(&p,ar.x+ar.w/2,ar.y+ar.h/2)==a);assert(r.x+r.w<=ar.x||ar.x+ar.w<=r.x||r.y+r.h<=ar.y||ar.y+ar.h<=r.y);}
   assert(ir.w==ir.h&&ir.w>0&&ir.x>=r.x&&ir.x+ir.w<=r.x+r.w&&ir.y>=r.y&&ir.y+ir.h<=r.y+r.h);
   if(k%c){PlazaRect prev=plazaTile(&p,k-1);assert(r.x>prev.x+prev.w&&r.y==prev.y&&r.w==prev.w&&r.h==prev.h);}
   if(k>=c){PlazaRect prev=plazaTile(&p,k-c);assert(r.x==prev.x&&r.y>prev.y+prev.h);}

@@ -77,6 +77,14 @@ static void _menuClear(menu_s* m) {
     memset(m, 0, sizeof(*m));
 }
 
+/* Release all scanner-owned CPU buffers before the renderer is destroyed. */
+void menuReleaseEntries(void) {
+    for (unsigned i=0;i<2;i++) {
+        _menuClear(&s_menu[i]);
+        _menuClear(&s_menuFileassoc[i]);
+    }
+}
+
 static void menuClear(void) {
     _menuClear(&s_menu[!s_curMenu]);
 }

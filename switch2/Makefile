@@ -24,7 +24,7 @@ endif
 TOPDIR ?= $(CURDIR)
 include $(DEVKITPRO)/libounce/switch2_rules
 
-APP_VERSION	:=	0.2.0
+APP_VERSION	:=	0.3.0
 APP_TITLE	:=	PlazaNX2
 APP_AUTHOR	:=	PlazaNX2 and nx-hbmenu contributors
 

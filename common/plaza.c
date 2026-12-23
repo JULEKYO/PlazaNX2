@@ -8,7 +8,7 @@ PlazaPrefs plazaPrefs=DEFAULT_PREFS;
 void plazaDefaults(PlazaPrefs *p){*p=(PlazaPrefs)DEFAULT_PREFS;}
 static bool valid(const PlazaPrefs *p){return p->layout<=1&&p->columns>=4&&p->columns<=8&&p->palette<=4&&p->names<=1&&p->volume<=100&&p->wallpaper<=1&&p->style<PLAZA_STYLE_COUNT&&p->rows<=3&&p->spacing<=2&&p->dark<=1&&p->gloss<=2;}
 const char *plazaStyleName(unsigned style){static const char *names[]={"Wii U Plaza","Switch","Switch 2","3DS","Wii Channels"};return style<PLAZA_STYLE_COUNT?names[style]:names[0];}
-int plazaRows(const PlazaPrefs*p){if(p->rows>=1&&p->rows<=3)return p->rows;return p->style==PLAZA_SWITCH||p->style==PLAZA_SWITCH2?1:p->style==PLAZA_3DS||p->style==PLAZA_WII?3:2;}
+int plazaRows(const PlazaPrefs*p){if(p->rows>=1&&p->rows<=3)return p->rows;return p->style==PLAZA_SWITCH||p->style==PLAZA_SWITCH2?1:3;}
 int plazaColumns(const PlazaPrefs*p){return p->columns>=4&&p->columns<=8?p->columns:5;}
 int plazaSettingsFirst(unsigned row){return row>=PLAZA_APPEARANCE_VISIBLE?(int)row-PLAZA_APPEARANCE_VISIBLE+1:0;}
 static uint32_t checksum(const uint8_t *b,size_t n){uint32_t h=2166136261u;while(n--){h^=*b++;h*=16777619u;}return h;}
@@ -41,7 +41,7 @@ bool plazaSave(const char *path,const PlazaPrefs *p){
 static uint8_t cycle(uint8_t v,unsigned max,int d){return (v+max+(d<0?-1:1))%max;}
 void plazaChange(PlazaPrefs *p,unsigned row,int d){
  switch(row){
- case 0:p->style=cycle(p->style,PLAZA_STYLE_COUNT,d);p->layout=0;p->rows=0;break;
+ case 0:plazaStylePreset(p,cycle(p->style,PLAZA_STYLE_COUNT,d));break;
  case 1:p->layout^=1;break;
  case 2:p->columns=4+cycle(p->columns-4,5,d);break;
  case 3:p->rows=cycle(p->rows,4,d);break;
@@ -57,16 +57,54 @@ int plazaCapacity(const PlazaPrefs*p){return plazaRows(p)*plazaColumns(p);}
 static int clampindex(int n,int count){return count<=0?0:n<0?0:n>=count?count-1:n;}
 int plazaPageStart(const PlazaPrefs*p,int selected,int count){int cap=plazaCapacity(p);return clampindex(selected,count)/cap*cap;}
 int plazaMove(const PlazaPrefs*p,int selected,int count,int dx,int dy,int page){return clampindex(clampindex(selected,count)+dx+dy*plazaColumns(p)+page*plazaCapacity(p),count);}
+void plazaStylePreset(PlazaPrefs*p,unsigned style){
+ static const uint8_t columns[]={5,4,4,6,4};
+ if(style>=PLAZA_STYLE_COUNT)return;
+ p->style=style;p->layout=0;p->rows=0;p->columns=columns[style];
+}
+PlazaRect plazaTray(const PlazaPrefs*p){
+ switch(p->style){
+ case PLAZA_SWITCH:case PLAZA_SWITCH2:return (PlazaRect){54,155,1172,324};
+ case PLAZA_3DS:return (PlazaRect){180,150,920,405};
+ case PLAZA_WII:return (PlazaRect){126,37,1028,476};
+ default:return (PlazaRect){200,112,880,426};
+ }
+}
 PlazaRect plazaTile(const PlazaPrefs*p,int slot){
- int cols=plazaColumns(p),rows=plazaRows(p),gap=8+8*p->spacing;
- int w=(1152-(cols-1)*gap)/cols,h=(436-(rows-1)*gap)/rows;
- if(p->style!=PLAZA_WII){int maxw=h-(p->names?20:0);if(w>maxw)w=maxw;h=w+(p->names?20:0);}
- else if(h>w*3/4)h=w*3/4;
- int total=cols*w+(cols-1)*gap,th=rows*h+(rows-1)*gap;
- return (PlazaRect){(1280-total)/2+(slot%cols)*(w+gap),118+(436-th)/2+(slot/cols)*(h+gap),w,h};
+ PlazaRect a=plazaTray(p);int cols=plazaColumns(p),rows=plazaRows(p),gap=8+8*p->spacing;
+ int cellw=a.w/cols,cellh=a.h/rows,w=cellw-gap,h=cellh-gap;
+ if(p->style==PLAZA_WII){if(h>w*3/4)h=w*3/4;}
+ else if(p->style==PLAZA_SWITCH||p->style==PLAZA_SWITCH2){
+     int max=h;if(w>max)w=max;h=w;
+ }else{
+     int label=p->names?18:0,max=h-label;if(w>max)w=max;h=w+label;
+ }
+ int col=slot%cols,row=slot/cols;
+ return (PlazaRect){a.x+col*cellw+(cellw-w)/2,a.y+row*cellh+(cellh-h)/2,w,h};
 }
 PlazaRect plazaIcon(const PlazaPrefs*p,PlazaRect tile){
- int label=p->names?24:0;int sz=tile.w-16;if(sz>tile.h-label-12)sz=tile.h-label-12;if(sz<1)sz=1;
+ int label=p->names?20:0;
+ if(p->style==PLAZA_SWITCH||p->style==PLAZA_SWITCH2)label=0;
+ int sz=tile.w-12;if(sz>tile.h-label-12)sz=tile.h-label-12;if(sz<1)sz=1;
+ if(p->style==PLAZA_WII&&p->names&&tile.w-tile.h>32){
+     sz=tile.h-16;return (PlazaRect){tile.x+8,tile.y+(tile.h-sz)/2,sz,sz};
+ }
  return (PlazaRect){tile.x+(tile.w-sz)/2,tile.y+4+(tile.h-label-4-sz)/2,sz,sz};
+}
+PlazaRect plazaActionRect(const PlazaPrefs*p,PlazaAction action){
+ if(action>=PLAZA_ACTION_COUNT)return (PlazaRect){0,0,0,0};
+ if(action==PLAZA_ACTION_BACK)return (PlazaRect){34,658,150,46};
+ if(action==PLAZA_ACTION_OPEN)return (PlazaRect){1096,658,150,46};
+ if(p->style==PLAZA_3DS)return (PlazaRect){36+116*action,18,106,65};
+ if(p->style==PLAZA_WII){
+     static const int x[]={33,155,875,1000,1125};
+     return (PlazaRect){x[action],549,112,95};
+ }
+ if(p->style==PLAZA_WIIU)return (PlazaRect){275+148*action,551,138,99};
+ return (PlazaRect){326+126*action,501,116,112};
+}
+int plazaActionHit(const PlazaPrefs*p,int x,int y){
+ for(int i=0;i<PLAZA_ACTION_COUNT;i++){PlazaRect r=plazaActionRect(p,i);if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return i;}
+ return -1;
 }
 int plazaHit(const PlazaPrefs*p,int selected,int count,int x,int y){int start=plazaPageStart(p,selected,count);for(int i=0;i<plazaCapacity(p)&&start+i<count;i++){PlazaRect r=plazaTile(p,i);if(x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h)return start+i;}return -1;}

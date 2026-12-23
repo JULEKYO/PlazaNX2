@@ -60,6 +60,17 @@ void audio_click(void);
 
 extern u32 __nx_applet_exit_mode;
 
+#ifdef __SWITCH2__
+/* Small per-run breadcrumbs: no loader/NAND writes, and no open FILE when
+ * returning to the NRO loader. The last line identifies a stalled phase. */
+static void exitTrace(bool first, const char *phase) {
+    FILE *f=fopen("sdmc:/config/plazanx2/exit.log",first?"w":"a");
+    if (f) { fprintf(f,"%s\n",phase); fclose(f); }
+}
+#else
+#define exitTrace(first,phase) ((void)0)
+#endif
+
 int main(int argc, char **argv)
 {
     bool error_screen=0;
@@ -226,32 +237,48 @@ int main(int argc, char **argv)
         }
     }
 
-    if (!error_screen) {
-        #ifdef __SWITCH2__
-        menuPlazaExit();
-        #endif
-        graphicsExit();
-    }
-    else {
-        consoleExit(NULL);
-        __nx_applet_exit_mode = 1;
-    }
+    exitTrace(true,"exit: stopping background tasks");
+    /* Join anything that can still load/free render buffers before touching
+     * those resources; the final stop survives a queued netloader starting. */
+    netloaderShutdown();
+    workerExit();
+    statusExit();
 
+    exitTrace(false,"exit: stopping audio");
     #ifdef ENABLE_AUDIO
     audio_exit();
     #endif
 
+    exitTrace(false,"exit: releasing menu and asset buffers");
+    #ifdef __SWITCH2__
+    menuPlazaExit();
+    #endif
+    menuReleaseEntries();
     fontExit();
+    assetsExit();
+
+    exitTrace(false,"exit: closing graphics");
+    if (!error_screen) {
+        graphicsExit();
+    }
+    else {
+        consoleExit(NULL);
+        #ifndef __SWITCH2__
+        __nx_applet_exit_mode = 1;
+        #endif
+    }
+
+    exitTrace(false,"exit: releasing services");
     launchExit();
-    netloaderSignalExit();
-    statusExit();
-    workerExit();
     netloaderExit();
     powerExit();
-    assetsExit();
-    PHYSFS_deinit();
-
+    if (PHYSFS_isInit()) PHYSFS_deinit();
     appletUnlockExit();
+
+    /* No forced applet/process exit on Switch 2: upstream hbloader resumes
+     * sdmc:/hbmenu.nro after a child NRO returns. Ordinary app launches
+     * have already requested their next NRO via envSetNextLoad. */
+    exitTrace(false,"exit: returning to loader");
 
     return 0;
 }

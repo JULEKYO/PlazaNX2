@@ -107,6 +107,7 @@ void menuDeleteEntry(menuEntry_s* me, bool skip_icongfx);
 menu_s* menuGetCurrent(void);
 menu_s* menuFileassocGetCurrent(void);
 void menuReorder (void);
+void menuReleaseEntries(void);
 int menuScan(const char* target);
 int themeMenuScan(const char* target);
 int menuFileassocScan(const char* target);
@@ -135,6 +136,7 @@ void menuPlazaCancel(void);
 void menuPlazaSettingMove(int direction);
 void menuPlazaSettingChange(int direction);
 void menuPlazaTouch(int x,int y,bool swipe,int direction);
+bool menuPlazaClassicTouch(int x,int y);
 bool menuPlazaQuickFolder(PlazaFolderShortcut action);
 #endif
 
