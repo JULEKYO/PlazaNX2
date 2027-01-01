@@ -1,0 +1,27 @@
+# Development status
+
+This document tracks the complete launcher scope. A host test is not a native
+build or physical hardware acceptance. A checked milestone does not imply
+production readiness.
+
+| Area | Verified so far | Remaining |
+|---|---|---|
+| Core launcher | Portable session, guarded NRO paths, real controller adapter against host doubles | Native compile, launch, exit/re-entry, physical loader handoff |
+| Six layouts | Source-rendered layouts, clipping and long-name overlap tests | Native UI, touch, icon assets, polish, device profiling |
+| Themes/custom layouts | Per-style RGB editor and versioned persistence | User-defined layout files, asset validation, background switching |
+| Directory/config | Dedicated guarded config and backup, read-only discovery | Final packaging and safe migration of Plaza preferences |
+| Audio | Bounded stream PCM WAV mixer with fades, independent gains and SFX | Native playback, local track selection, live reload |
+| Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save | Create, rename, delete, move UI, user preferences and touch controls |
+| Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, unknown/known categories | Split sets, real metadata/icons, installed title provider and confirmed platform classification |
+| BreRun | Documented ordinary NRO shortcut handoff and original backend UI as an option | Exact supported native game launch and return validation, same profile/mode/slot |
+| Overlay & exit | Explicit normal NRO cleanup and return; backend overlay limitation documented | Supported backend session tests and accepted runtime overlay/return capability |
+| Status & storage | Placeholder rather than fabricated values | Actual time, battery, storage and relevant measured runtime information |
+| Settings & updater | Controller screens, source catalog, version comparison, bounded JSON and optional HTTPS transport | Native TLS, installed version detection, verified staged Plaza update and rollback |
+| Controls/context menu | Basic buttons, paging, view cycle, favourites, palette adjustments | Complete control paths, touch, context actions, folder editing |
+| Performance & release | Host strict/sanitizer runs, recording integration stubs, pixel bounds | Native build validation, physical handheld/docked tests, performance, install/recovery ZIP and release |
+
+Unsupported launch/overlay mechanisms must remain documented and disabled rather
+than delaying or misrepresenting an otherwise stable release. The first
+production release requires a real Switch 2 build, a safe separate-app test,
+repeatable startup/exit, working documented actions and installation/recovery
+instructions.

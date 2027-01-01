@@ -39,9 +39,8 @@ platform or compatibility guarantee.
    show a filename/ID and neutral placeholder, not a guessed title or icon.
 4. Save data belongs to the original backend/system. Plaza never opens,
    copies, migrates, overwrites, deletes or chooses a save slot. BreRun keeps
-   separate Direct and LayeredFS save contexts. The existing Ocarina of Time
-   remake must use the exact same BreRun installation, game identity, method,
-   account and slot. The user's own verified backup and physical acceptance
+   separate Direct and LayeredFS save contexts. Existing saves must use the exact same BreRun installation, game identity,
+   method, account and slot. A verified backup and physical acceptance
    precede any claim that a particular existing save continues.
 5. The backend's PLUS+MINUS overlay is available in supported Direct sessions;
    no Plaza-owned system overlay or fake FPS. Return-to-launcher is conditional

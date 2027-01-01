@@ -1,31 +1,93 @@
-# Plaza-NX2 — complete rewrite
+<div align="center">
 
-This branch is the fresh implementation requested 2027-01-01. It does not contain the previous launcher, menu, renderer, or patches. The old implementation is preserved on the legacy branch. The same repository and optional user-provided local SFX/audio choices are retained. The complete specification is [docs/MEGAPROMPT-2027-01-01.md](docs/MEGAPROMPT-2027-01-01.md).
+# Plaza-NX2
 
-## R12: new menu surfaces, per-style color editor and ordinary NRO handoff (not a release)
+**A customizable homebrew launcher for Nintendo Switch 2.**
 
-- A new standalone portable C library model stores stable SD-relative application and unverified NUP inventory paths, virtual folders, membership, favourite and hidden flags, and bounded sizes. Rescan updates metadata without losing organization. Deleting a virtual folder never deletes or moves its contents. This core performs **no filesystem operations**.
-- A separate [bounded read-only scanner](docs/DISCOVERY.md) now connects recognized NRO and unverified NUP candidates to the new library. [Versioned config persistence](docs/LIBRARY-CONFIG.md) is actual host-tested file I/O with validated rolling backup, no moves or writes to discovered game paths. New [session lifecycle](docs/SESSION.md) integrates load/scan, blocks stale NRO paths and unverified NUP from launch. A [native libounce smoke target](docs/SWITCH2-SMOKE.md) uses actual controller/console APIs; the host control-flow test uses explicit platform doubles. Native SDK compilation and hardware remain unverified. The new [six-style draw-command core](docs/MENU-VIEW.md) renders real layout primitives and exposes custom RGB overrides. Host preview is rendered from the same C draw functions with sample icons; a controller-operable color editor now has its own draw view and per-style versioned settings with tested backup recovery. A new [native graphics diagnostic](docs/GRAPHICS-SMOKE.md) binds six styles, palette editing and ordinary NRO handoff to a real software RGBA renderer, tested via host platform doubles. A separate [library view controller](docs/LIBRARY-VIEWS.md) and [bounded WAV mixer](docs/AUDIO.md) pass host tests; controller category browsing and favourite persistence are now host integration-tested; folder editing, installed title provider and native audio output remain pending. A host-tested [ordinary NRO handoff boundary](docs/NRO-HANDOFF.md) rejects stale or inventory-only entries and uses the documented next-load ABI via the platform adapter. Prior launcher code and previous test results are not counted as new implementation.
-- No save data, game files, firmware, hbloader or system storage are modified. A BreRun save remains owned exclusively by the original authorized backend, same installation, game identity, method, account and active slot.
-- Only a documented ordinary homebrew loader launch interface will be used. No DRM/security bypass, unsupported syscall or fabricated FPS, game launch, overlay or compatibility.
+[![Development status](https://img.shields.io/badge/status-active%20development-orange)](docs/STATUS.md)
+[![Language](https://img.shields.io/badge/language-C-blue)](src/)
+[![License](https://img.shields.io/badge/license-ISC-lightgrey)](LICENSE.md)
 
-## Run actual current host unit tests
+Plaza-NX2 aims to make your homebrew library feel like your own console dashboard: familiar layouts, personal themes, organized applications and a unified library of supported games.
+
+<img src="docs/media/menu-preview.jpg" alt="Six Plaza-NX2 layout previews" width="100%">
+
+*Source-rendered development previews. Not screenshots from physical hardware.*
+
+</div>
+
+## Features
+
+| Feature | Development status |
+|---|---|
+| Six distinct console-inspired layouts and customizable RGB colors | Host-tested |
+| Homebrew discovery, favourites, virtual folders and categories | Host-tested core; folder editor in development |
+| NRO, NUP, NSP, NSZ and XCI inventory | Read-only header recognition; host-tested |
+| Switch 1 / Switch 2 / unknown game categories | Metadata-provider interface tested; native enumeration pending |
+| Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
+| Local WAV music and sound effects | Mixer tested; device audio output pending |
+| In-menu Update Center | Menu and release parser tested; native HTTPS and installation pending |
+| Custom layout assets, game icons, system information and supported game integration | In development |
+
+The launcher does not include commercial games, firmware, keys or proprietary music. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
+
+## Project status
+
+**The current main branch is an active, clean rewrite. It is not a production-ready release.** The new implementation has passing host tests, but a native Switch 2 build and physical acceptance are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.
+
+- [Development status and roadmap](docs/STATUS.md)
+- [Releases](https://github.com/JULEKYO/PlazaNX2/releases)
+- [Report an issue](https://github.com/JULEKYO/PlazaNX2/issues)
+
+The earlier implementation is preserved on the [legacy branch](https://github.com/JULEKYO/PlazaNX2/tree/legacy). Older release artifacts are not builds of the current rewrite.
+
+## Build and test
+
+### Host tests (Linux / WSL)
+
+Requirements: C11 compiler, Make and Python 3.
 
 ```sh
+git clone https://github.com/JULEKYO/PlazaNX2.git
+cd PlazaNX2
 make test
 make test-sanitize
 ```
 
-This tests the new C core only. There is no compiled NRO or physical Switch 2 acceptance yet. Final root hbmenu.nro replacement is intended after separately launched physical stability testing and a verified original backup; underlying loader remains unchanged.
+Generate UI previews with Pillow installed:
 
-## Switch game integration
+```sh
+python3 tools/render_menu_preview.py
+```
 
-See [verified scope and compatibility boundaries](docs/SWITCH-GAME-INTEGRATION.md). Both generations belong to the same library. Header-only NSP/NSZ/XCI inventory, typed installed-title records and evidence-driven category filters are host-tested. Actual installed-title enumeration and game metadata still need the native provider. A format alone never proves a game can run. The new [in-menu Update Center](docs/UPDATES.md) has actual controller navigation, fixed official release catalogs and strict optional TLS transport; no silent installs. Native TLS is not yet demonstrated and the cloud API rate limit blocked live retrieval.
+### Switch 2 diagnostic build
 
-## Next milestones
+Use the official [ounce-devkit](https://github.com/ouncebrew/ounce-devkit) with the reviewed libounce version. Do not substitute Switch 1 libnx.
 
-1. Integrate the tested versioned config and read-only scanner into the new launcher; physical save-protection checks remain outstanding.
-2. Compile the new Switch 2 smoke target with pinned official libounce and perform controlled separate NRO startup/exit testing; develop actual graphics/loader adapter thereafter.
-3. Six distinct clean menu layouts and navigation; virtual folder UI, favourites, theme and local music/SFX.
-4. Supported backend-generated NRO shortcuts, game inventory, accurate system data; overlay only if documented runtime supports it.
-5. Native NRO, recovery and install ZIP; verify launch/exit, save preservation and actual hardware quality.
+```sh
+export DEVKITPRO=/opt/devkitpro
+make -f Makefile.graphics-switch2
+```
+
+Expected output: `build/switch2-graphics/PlazaNX2-graphics-smoke.nro`. See [toolchain and smoke testing](docs/SWITCH2-SMOKE.md) and [graphics diagnostic controls](docs/GRAPHICS-SMOKE.md).
+
+If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. No current rewrite build has been verified on physical hardware.
+
+## Documentation
+
+- [Launcher architecture and session lifecycle](docs/SESSION.md)
+- [Menu and appearance](docs/MENU-VIEW.md) · [Appearance settings](docs/APPEARANCE.md)
+- [Library and organization](docs/LIBRARY-VIEWS.md) · [Discovery](docs/DISCOVERY.md) · [Config format](docs/LIBRARY-CONFIG.md)
+- [Game integration and compatibility](docs/SWITCH-GAME-INTEGRATION.md)
+- [Audio](docs/AUDIO.md) · [Update Center](docs/UPDATES.md)
+- [NRO handoff](docs/NRO-HANDOFF.md) · [Safety](docs/SAFETY.md)
+
+## Contributing
+
+Issues, hardware test reports and focused pull requests are welcome. Include the commit, toolchain, loader/backend version, exact steps and error message when reporting a problem. Do not include console keys, personal saves or game dumps. Keep host-test evidence separate from actual console results.
+
+## Credits and license
+
+See [LICENSE.md](LICENSE.md) and the [DejaVu font license](licenses/DEJAVU-FONT.txt). The project uses the public Switch 2 homebrew ecosystem, including [libounce](https://github.com/ouncebrew/libounce), [kaiHEN](https://github.com/ouncebrew/kaihen) and supported integration with [NX2 BreRun](https://github.com/byizmysh/nx2-brerun). These are independent projects.
+
+Plaza-NX2 is an unofficial homebrew project and is not affiliated with Nintendo. All trademarks belong to their respective owners.

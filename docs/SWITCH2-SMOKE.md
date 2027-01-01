@@ -1,4 +1,4 @@
-# Native Switch 2 smoke, rewrite branch
+# Native Switch 2 smoke
 
 This target is deliberately a separate diagnostic NRO, not hbmenu.nro, a release, a game launcher, or the final GUI. It displays the real portable session's SD discovery progress, recognized ordinary NRO and NUP-inventory entries, and persisted-config load status. It offers D-pad paging, X rescan, and PLUS return to the existing loader. No launch, NUP execution, in-game overlay, title injection, firmware edits, loader overwrite, or save writes are implemented here.
 
@@ -36,7 +36,7 @@ That Docker recipe downloads current signed dependencies from the SDK's own repo
 
 ## Optional CI, no costs/release
 
-GitHub's [billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-actions) states standard hosted compute is free for public repositories; larger runners and storage can have separate costs. The inactive draft `ci/switch2-smoke-workflow.yml` uses standard ubuntu-24.04, manual dispatch, contents read-only, no publication, and retains no artifact by default. A workflow_dispatch workflow must be present on the default branch to be discovered; do not merge the rewrite to main simply to run this smoke. A public branch-specific workflow or a controlled manual build may be arranged separately with the owner. Verify free artifact storage before retaining the optional one-day artifact. No CI run has been initiated.
+GitHub's [billing documentation](https://docs.github.com/en/billing/concepts/product-billing/github-actions) states standard hosted compute is free for public repositories; larger runners and storage can have separate costs. The inactive draft `ci/switch2-smoke-workflow.yml` uses standard ubuntu-24.04, manual dispatch, contents read-only, no publication, and retains no artifact by default. A workflow_dispatch workflow must be present on the default branch to be discovered; the clean rewrite now lives on main. A controlled manual build remains an option. Verify free artifact storage before retaining the optional one-day artifact. No CI run has been initiated.
 
 ## Verification status and hardware checklist
 
