@@ -48,6 +48,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial",0,"begins=14 ends=14 loads=0")
     tutorial=config.parent/"tutorial.v1"
     assert tutorial.read_bytes().startswith(b"PLZTUT01") and tutorial.read_bytes()[8]==1
+    run("idle_artwork",0,"begins=70 ends=70 loads=0")
     overlay=config.parent/"developer-overlay.v1"
     run("overlay_save",0,"loads=0 system=0")
     ov=overlay.read_bytes()

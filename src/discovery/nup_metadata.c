@@ -27,18 +27,62 @@ static bool nacp_hash_in_toc(FILE*f,uint64_t files_off,uint64_t files,uint64_t p
   }i+=n;
  }return false;
 }
-static PlzGamePlatform nacp_platform(FILE*f,uint64_t pos,uint64_t files_off,uint64_t files,uint64_t pool_off,uint64_t pool_size){
- unsigned char blob[4096],digest[32],fields[4]={0};PlzSha256 h;plz_sha256_init(&h);
- for(unsigned off=0;off<NACP_SIZE;off+=sizeof blob){if(!read_at(f,pos+off,blob,sizeof blob))return PLZ_PLATFORM_UNKNOWN;plz_sha256_update(&h,blob,sizeof blob);if(off<=0x3214u&&off+sizeof blob>0x3217u)memcpy(fields,blob+0x3214u-off,sizeof fields);}
- plz_sha256_final(&h,digest);
- /* Pinned libounce NacpStruct and Switchbrew NACP layout: prefix at
-    0x3214, apparent platform at 0x3217. Old NACP reserved zeros are NOT
-    positive Switch 1 classification. Require the modern prefix too. */
- PlzGamePlatform platform=PLZ_PLATFORM_UNKNOWN;
- if(fields[0]==2&&fields[3]==0)platform=PLZ_PLATFORM_SWITCH1;
- else if((fields[0]==2||fields[0]==3)&&fields[3]==1)platform=PLZ_PLATFORM_SWITCH2;
- if(platform==PLZ_PLATFORM_UNKNOWN||!nacp_hash_in_toc(f,files_off,files,pool_off,pool_size,digest))return PLZ_PLATFORM_UNKNOWN;
- return platform;
+/* Read the duplicate metadata block, never the game extent it describes.
+   Explicit display TLVs retain priority; verified NACP can fill absent fields. */
+static void nacp_metadata(FILE*f,uint64_t pos,uint64_t files_off,uint64_t files,uint64_t pool_off,uint64_t pool_size,PlzNroMetadata*out){
+ unsigned char blob[NACP_SIZE],digest[32];PlzSha256 h;plz_sha256_init(&h);
+ if(!read_at(f,pos,blob,sizeof blob))return;
+ plz_sha256_update(&h,blob,sizeof blob);plz_sha256_final(&h,digest);
+ if(!nacp_hash_in_toc(f,files_off,files,pool_off,pool_size,digest))return;
+ /* Old reserved zeros are not positive platform evidence. */
+ if(blob[0x3214]==2&&blob[0x3217]==0)out->platform=PLZ_PLATFORM_SWITCH1;
+ else if((blob[0x3214]==2||blob[0x3214]==3)&&blob[0x3217]==1)out->platform=PLZ_PLATFORM_SWITCH2;
+ if(blob[0x3215]==0){for(unsigned i=0;i<16;i++){
+   const char*entry=(const char*)blob+i*0x300u;
+   plz_display_text(out->name,sizeof out->name,entry,0x200);
+   if(out->name[0]){plz_display_text(out->publisher,sizeof out->publisher,entry+0x200,0x100);break;}
+ }}
+ /* Version position is shared by plain and compressed title formats. */
+ if(blob[0x3215]<=1)plz_display_text(out->version,sizeof out->version,(const char*)blob+0x3060,16);
+}
+typedef struct {uint64_t pos;uint32_t size;unsigned rank;} IconRef;
+static bool image_signature(FILE*f,uint64_t pos,uint32_t n){
+ unsigned char sig[8]={0};size_t sn=n<8?n:8;
+ return n>=3&&n<=PLZ_ICON_BYTES_MAX&&read_at(f,pos,sig,sn)&&
+  ((sig[0]==255&&sig[1]==216&&sig[2]==255)||(sn==8&&!memcmp(sig,"\x89PNG\r\n\x1a\n",8)));
+}
+/* NUP v1 section 5.1: [tag size][tag][u32 payload size][payload].
+ * Plaza's existing library language is unspecified; keep explicit default
+ * first, then English variants (US, generic, GB), then first available.
+ * Fixed bounded record count and case-insensitive duplicate rejection. */
+#define LANG_MAX 64u
+static unsigned language_rank(const char*s){
+ if(!strcmp(s,"en-us"))return 4;
+ if(!strcmp(s,"en"))return 3;
+ if(!strcmp(s,"en-gb"))return 2;
+ return 1;
+}
+static bool localized(FILE*f,uint64_t pos,uint32_t left,bool icons,char name[PLZ_NAME_CAP],IconRef*icon){
+ char tags[LANG_MAX][64];size_t count=0;unsigned best=0;
+ while(left){
+  unsigned char n=0;if(!read_at(f,pos,&n,1)||!n||n>=sizeof tags[0]||left<5u+n||count>=LANG_MAX)return false;
+  char*tag=tags[count];if(!read_at(f,pos+1,tag,n))return false;
+  for(unsigned i=0;i<n;i++){unsigned char c=(unsigned char)tag[i];if(c>='A'&&c<='Z')c=(unsigned char)(c+32);
+   if(!((c>='a'&&c<='z')||(c>='0'&&c<='9')||(c=='-'&&i&&i+1<n&&tag[i-1]!='-')))return false;
+   tag[i]=(char)c;
+  }
+  tag[n]=0;for(size_t i=0;i<count;i++)if(!strcmp(tags[i],tag))return false;count++;
+  unsigned char sz[4];if(!read_at(f,pos+1+n,sz,sizeof sz))return false;
+  uint32_t payload=le32(sz);pos+=5u+n;left-=5u+n;if(payload>left)return false;
+  unsigned rank=language_rank(tag);
+  if(icons){if(rank>icon->rank&&image_signature(f,pos,payload))*icon=(IconRef){pos,payload,rank};}
+  else if(rank>best&&payload&&payload<=4096){
+   char data[4096],label[PLZ_NAME_CAP];if(!read_at(f,pos,data,payload))return false;
+   plz_display_text(label,sizeof label,data,payload);if(label[0]){strcpy(name,label);best=rank;}
+  }
+  pos+=payload;left-=payload;
+ }
+ return true;
 }
 bool plz_nup_metadata_read(const char*local,PlzNroMetadata*out,unsigned char*icon,size_t cap,size_t*icon_size,bool*base_present){
  if(!local||!out)return false;
@@ -77,17 +121,22 @@ bool plz_nup_metadata_read(const char*local,PlzNroMetadata*out,unsigned char*ico
   if(i==0)memcpy(selected,pack,64);
   if(pack[24]==0){if(++bases>1)goto end;memcpy(selected,pack,64);base=true;}
  }
- uint64_t pos=le64(selected+32),left=le32(selected+40);if(left&&(pos>size||left>size-pos))goto end;unsigned seen=0;if(base_present)*base_present=base;
+ uint64_t pos=le64(selected+32),left=le32(selected+40);if(left&&(pos>size||left>size-pos))goto end;unsigned seen=0;if(base_present)*base_present=base;PlzNroMetadata fallback={0};char local_name[PLZ_NAME_CAP]={0};IconRef local_icon={0},default_icon={0};
  while(left){
   unsigned char tlv[8];if(left<8||!read_at(f,pos,tlv,sizeof tlv)||le16(tlv+2))goto end;
   unsigned type=le16(tlv);uint32_t n=le32(tlv+4);pos+=8;left-=8;if(n>left)goto end;
-  if(type>=2&&type<=6){unsigned bit=1u<<type;if(seen&bit)goto end;seen|=bit;}
-  if(type==2&&base&&n==NACP_SIZE)out->platform=nacp_platform(f,pos,files_off,files,off+pool,pool_size);
-  else if(type==3&&n>=3&&n<=PLZ_ICON_BYTES_MAX){unsigned char sig[8]={0};size_t sn=n<8?n:8;if(!read_at(f,pos,sig,sn))goto end;
-   if((sig[0]==255&&sig[1]==216&&sig[2]==255)||(sn==8&&!memcmp(sig,"\x89PNG\r\n\x1a\n",8))){out->icon_available=true;if(icon&&icon_size&&n<=cap){if(!read_at(f,pos,icon,n))goto end;*icon_size=n;}}
-  }else if(type>=4&&type<=6&&n&&n<=4096){char buf[4096];if(!read_at(f,pos,buf,n))goto end;if(type==4)plz_display_text(out->version,sizeof out->version,buf,n);if(type==5)plz_display_text(out->name,sizeof out->name,buf,n);if(type==6)plz_display_text(out->publisher,sizeof out->publisher,buf,n);}
+  if((type>=2&&type<=6)||type==9||type==10){unsigned bit=1u<<type;if(seen&bit)goto end;seen|=bit;}
+  if(type==2&&base&&n==NACP_SIZE)nacp_metadata(f,pos,files_off,files,off+pool,pool_size,&fallback);
+  else if(type==3){if(image_signature(f,pos,n))default_icon=(IconRef){pos,n,1};}
+  else if(type==9||type==10){if(!localized(f,pos,n,type==10,local_name,&local_icon))goto end;}else if(type>=4&&type<=6&&n&&n<=4096){char buf[4096];if(!read_at(f,pos,buf,n))goto end;if(type==4)plz_display_text(out->version,sizeof out->version,buf,n);if(type==5)plz_display_text(out->name,sizeof out->name,buf,n);if(type==6)plz_display_text(out->publisher,sizeof out->publisher,buf,n);}
   pos+=n;left-=n;
  }
+ out->platform=fallback.platform;
+ if(!out->name[0])strcpy(out->name,local_name[0]?local_name:fallback.name);
+ if(!out->publisher[0])strcpy(out->publisher,fallback.publisher);
+ if(!out->version[0])strcpy(out->version,fallback.version);
+ IconRef chosen=default_icon.size?default_icon:local_icon;
+ if(chosen.size){out->icon_available=true;if(icon&&icon_size&&chosen.size<=cap){if(!read_at(f,chosen.pos,icon,chosen.size))goto end;*icon_size=chosen.size;}}
  ok=true;
  end:fclose(f);if(!ok){memset(out,0,sizeof*out);if(icon_size)*icon_size=0;if(base_present)*base_present=false;}return ok;
 }

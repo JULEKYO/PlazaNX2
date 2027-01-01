@@ -501,3 +501,34 @@ $(BUILD)/test_rom_pins: src/core/library.c src/app/library_view.c src/app/home_p
 .PHONY: test-transfer
 test-transfer:
 	$(MAKE) -f Makefile.transfer-test test native-test view-test
+
+.PHONY: test-worker-signal test-steam-companion
+test-worker-signal: $(BUILD)/test_worker_signal_native $(BUILD)/bench_background_idle
+	./$(BUILD)/test_worker_signal_native
+	./$(BUILD)/bench_background_idle
+$(BUILD)/test_worker_signal_native: src/platform/worker_signal.h tests/test_worker_signal_native.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -D__SWITCH2__ -Itests/native_graphics_stub -Isrc/platform tests/test_worker_signal_native.c -o $@
+$(BUILD)/bench_background_idle: src/platform/worker_signal.h src/platform/background_worker.c tests/bench_background_idle.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_EXPECT_SIGNAL -Itests/native_graphics_stub -Isrc/platform -Isrc/ui src/platform/background_worker.c tests/bench_background_idle.c -o $@
+test: test-worker-signal
+test-steam-companion:
+	cd extras/steam-companion && python3 -m unittest discover -s tests
+
+.PHONY: test-mtp
+test-mtp:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/transfer src/transfer/mtp_responder.c tests/test_mtp_core.c -o $(BUILD)/test_mtp_core
+	./$(BUILD)/test_mtp_core
+	python3 tests/test_mtp_roundtrip.py
+test: test-mtp test-transfer test-steam-companion
+
+.PHONY: test-native-https-lab
+test-native-https-lab:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) extras/native-https-lab/direct/http_release.c extras/native-https-lab/direct/test_http.c -o $(BUILD)/test_http_release
+	./$(BUILD)/test_http_release
+	$(CC) $(CFLAGS) $(WARN) -pthread -Iextras/native-https-lab/direct/stub -Isrc/app -Iextras/native-https-lab/direct extras/native-https-lab/direct/native_release.c extras/native-https-lab/direct/http_release.c src/app/release_check.c src/app/update_center.c extras/native-https-lab/direct/test_native.c -Wl,--wrap=getaddrinfo -Wl,--wrap=freeaddrinfo -Wl,--wrap=socket -Wl,--wrap=fcntl -Wl,--wrap=connect -Wl,--wrap=close -o $(BUILD)/test_native_https_lab
+	./$(BUILD)/test_native_https_lab
+test: test-native-https-lab

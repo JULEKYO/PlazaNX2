@@ -203,3 +203,30 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
 - Optional desktop Spotify companion uses authorized PKCE controls; no
   console streaming/DRM implementation. Separate GPU scale lab is synthetic:
   software GLES measurements do not show speedup, so it remains experimental.
+
+### R45 local performance and metadata work
+
+- Artwork and wallpaper workers use event-driven wakeups with a rare bounded
+  timeout instead of continuously polling. Synthetic host request-to-ready
+  latency averaged approximately 9 ms before and 0.2 ms after; recorded
+  periodic idle wakeups fell from 50 to 0 per 500 ms. A 70-frame native ABI
+  recording showed 433 to 0 icon worker poll calls. These are not console
+  FPS/temperature or CPU utilization measurements.
+- NUP reader recovers locally embedded localized title and artwork metadata
+  and validates a plain NACP fallback by its published hash. Existing
+  explicit BreRun links may need re-confirmation if metadata changes;
+  launcher does not modify existing game files, shortcut or save.
+- Optional desktop Steam companion reads only explicitly selected local
+  manifests and offers exact AppID Steam URI handoff with confirmation.
+  Thirteen synthetic tests passed; not account login, cloud authentication
+  or a Switch 2 Steam Link client.
+- USB MTP foundation is a separate original read-only responder and injected
+  binary stdio transport, exact bounded object mapping with complete and
+  partial read tests. Official SDK USB device APIs exist, but actual service
+  ownership, control transfers and Windows recognition remain unverified.
+  No native USB interface is registered by the launcher.
+- Native HTTPS release worker lab uses published signed libounce TLS and
+  resolver APIs, mandatory verification, bounded parser and asynchronous
+  cancellation. SDK recording and strict adversarial HTTP parsing passed.
+  Optional ELF link probe has never been compiled or run on real hardware;
+  live release checks are not newly enabled.

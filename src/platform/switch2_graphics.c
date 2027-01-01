@@ -62,6 +62,7 @@
 #include "plugins_switch2.h"
 #include "background.h"
 #include "background_worker.h"
+#include "worker_signal.h"
 #include "pc_runtime_view.h"
 #include "store_view.h"
 #include "accessibility.h"
@@ -80,19 +81,19 @@ static int frame_width=PLZ_FRAME_WIDTH,frame_height=PLZ_FRAME_HEIGHT;
    thread. Only immutable job copies cross the mutex. No filesystem or NS
    query is performed while holding the lock or the framebuffer. */
 typedef struct {
- Thread thread;Mutex lock;bool stop,pending,busy,ready,allow_source,retryable,repair_requested,repair_done,repair_ok;PlzArtworkCacheStats stats;
+ Thread thread;Mutex lock;PlzWorkerSignal wake;bool stop,pending,busy,ready,allow_source,retryable,repair_requested,repair_done,repair_ok;PlzArtworkCacheStats stats;
  PlzIconJob job,finished;PlzIcon decoded;unsigned char input[256u*1024u];
 } IconWorker;
 static void icon_worker_main(void*arg){
  IconWorker*w=arg;PlzInstalledNs*ns=NULL;bool ns_attempted=false;PlzArtworkCache*disk=plz_artwork_cache_open(CONFIG_ROOT,"sdmc:/",PLZ_ARTWORK_CACHE_LIMIT);unsigned writes=0;
  PlzArtworkCacheStats first_stats=plz_artwork_cache_stats(disk);mutexLock(&w->lock);w->stats=first_stats;mutexUnlock(&w->lock);
  for(;;){
-  mutexLock(&w->lock);bool stop=w->stop,pending=w->pending,allow=w->allow_source,repair=w->repair_requested;PlzIconJob job=w->job;w->repair_requested=false;
+  mutexLock(&w->lock);while(!w->stop&&!w->pending&&!w->repair_requested)plz_worker_signal_wait(&w->wake,&w->lock);bool stop=w->stop,pending=w->pending,allow=w->allow_source,repair=w->repair_requested;PlzIconJob job=w->job;w->repair_requested=false;
   if(pending)w->pending=false;
   mutexUnlock(&w->lock);
   if(stop)break;
   if(repair){bool ok=disk&&plz_artwork_cache_clear(disk);PlzArtworkCacheStats measured=plz_artwork_cache_stats(disk);mutexLock(&w->lock);w->repair_ok=ok;w->repair_done=true;w->stats=measured;mutexUnlock(&w->lock);}
-  if(!pending){svcSleepThread(2000000);continue;}
+  if(!pending)continue;
   w->decoded.w=w->decoded.h=0;bool retryable=false;size_t n=0;
   bool valid=plz_icon_override_read(CONFIG_ROOT,&job.entry,w->input,sizeof w->input,&n)&&plz_icon_decode(w->input,n,&w->decoded);
   if(!valid&&allow&&disk&&!job.force_refresh&&(job.entry.icon_available||job.entry.kind==PLZ_HOME_BREW||job.entry.kind==PLZ_NUP_INVENTORY))valid=plz_artwork_cache_read(disk,&job.entry,&w->decoded,NULL);
@@ -112,11 +113,11 @@ static void icon_worker_main(void*arg){
  plz_installed_ns_close(ns);plz_artwork_cache_close(disk);
 }
 static IconWorker*icon_worker_open(void){
- IconWorker*w=calloc(1,sizeof*w);if(!w)return NULL;mutexInit(&w->lock);
- if(R_FAILED(threadCreate(&w->thread,icon_worker_main,w,NULL,0x10000,0x2d,-2))){free(w);return NULL;}
- if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);free(w);return NULL;}return w;
+ IconWorker*w=calloc(1,sizeof*w);if(!w)return NULL;mutexInit(&w->lock);if(!plz_worker_signal_init(&w->wake)){free(w);return NULL;}
+ if(R_FAILED(threadCreate(&w->thread,icon_worker_main,w,NULL,0x10000,0x2d,-2))){plz_worker_signal_drop(&w->wake);free(w);return NULL;}
+ if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);plz_worker_signal_drop(&w->wake);free(w);return NULL;}return w;
 }
-static void icon_worker_close(IconWorker*w){if(!w)return;mutexLock(&w->lock);w->stop=true;w->pending=false;mutexUnlock(&w->lock);(void)threadWaitForExit(&w->thread);(void)threadClose(&w->thread);free(w);}
+static void icon_worker_close(IconWorker*w){if(!w)return;mutexLock(&w->lock);w->stop=true;w->pending=false;plz_worker_signal_notify(&w->wake);mutexUnlock(&w->lock);(void)threadWaitForExit(&w->thread);(void)threadClose(&w->thread);plz_worker_signal_drop(&w->wake);free(w);}
 typedef struct {
  PlzVisualEntry *visual;PlzFolderSummary *folder_summary;
  const PlzEntry **entry;
@@ -272,7 +273,7 @@ static void diagnostic_counts(View*v,PlzSession*s){
 static void repair_artwork(View*v){
  if(!v->icon_worker||!v->icons)return;
  plz_icon_cache_clear(v->icons);v->repairing_artwork=true;
- mutexLock(&v->icon_worker->lock);v->icon_worker->repair_requested=true;v->icon_worker->repair_done=false;mutexUnlock(&v->icon_worker->lock);
+ mutexLock(&v->icon_worker->lock);v->icon_worker->repair_requested=true;v->icon_worker->repair_done=false;plz_worker_signal_notify(&v->icon_worker->wake);mutexUnlock(&v->icon_worker->lock);
 }
 static const char*save_status(PlzAppearanceResult r){
  switch(r){case PLZ_APPEAR_OK:return "Appearance saved";case PLZ_APPEAR_BACKUP:return "Appearance backup";case PLZ_APPEAR_MISSING:return "No appearance settings";case PLZ_APPEAR_INVALID:return "Appearance invalid: not overwritten";case PLZ_APPEAR_IO:return "Appearance I/O unavailable";}return "Appearance unknown";
@@ -1431,7 +1432,7 @@ static void icon_page(View*v,PlzSession*s,const PlzMenuLayout*l){
  if(idle&&!request)request=plz_icon_cache_request_preload(v->icons,l,v->entry,v->visual,v->count,true,&job);
  if(request){
   bool allow=job.entry.kind!=PLZ_INSTALLED_TITLE||plz_installed_fresh(&v->installed,job.entry.path);
-  mutexLock(&w->lock);w->job=job;w->allow_source=allow;w->busy=w->pending=true;mutexUnlock(&w->lock);
+  mutexLock(&w->lock);w->job=job;w->allow_source=allow;w->busy=w->pending=true;plz_worker_signal_notify(&w->wake);mutexUnlock(&w->lock);
  }
 }
 static void discovery_paint(View*v,PlzSession*s,const PlzPaint*p,const PlzCustomColors*pal){

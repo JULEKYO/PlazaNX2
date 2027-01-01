@@ -92,6 +92,13 @@ jobs:
             test -s build/switch2-graphics-ftp/PlazaNX2-FTP-experimental.nro
             sha256sum build/switch2-graphics-ftp/PlazaNX2-FTP-experimental.nro
           '
+      - name: Optional native TLS compile-link probe (no execution or network)
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-gpu-sdk sh -ec '
+            make -f Makefile.native-ssl
+            test -s build/direct-native-ssl-probe/PlazaNX2-SSL-link-probe.elf
+          '
       - name: Collect exact pinned OunceVK source license notices
         run: |
           git clone --depth=1 --branch 20261123.1 --filter=blob:none --no-checkout https://github.com/ouncebrew/ouncevk.git "$RUNNER_TEMP/ouncevk-notices"

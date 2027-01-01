@@ -20,6 +20,7 @@ static bool card_mode(void);
 static unsigned browser_accepts,browser_backs,plugin_opens,history_opens;
 bool __real_plz_history_view_open(PlzHistoryView*);
 bool __wrap_plz_history_view_open(PlzHistoryView*v){history_opens++;return __real_plz_history_view_open(v);}
+static atomic_uint icon_periodic_wakes;static _Thread_local unsigned benchmark_worker;
 static atomic_uint runtime_reads;static atomic_int runtime_last;
 PlzRuntimeResult __real_plz_runtime_review_root(const char*,PlzRuntimeKind,const char*,const char*,PlzRuntimeCancel,void*,PlzRuntimeReview*);
 PlzRuntimeResult __wrap_plz_runtime_review_root(const char*r,PlzRuntimeKind k,const char*n,const char*a,PlzRuntimeCancel c,void*x,PlzRuntimeReview*out){PlzRuntimeResult result=__real_plz_runtime_review_root(r,k,n,a,c,x,out);atomic_store(&runtime_last,(int)result);atomic_fetch_add(&runtime_reads,1);return result;}
@@ -103,6 +104,7 @@ void framebufferClose(Framebuffer*f){
  if(mode("runtime_missing"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_MARKER_MISSING);
  if(mode("runtime_cancel"))assert(atomic_load(&runtime_reads)==1);
  if(mode("time_capsule")){assert(history_opens==1&&loads==0);puts("TIME_CAPSULE verified offline UI opened");}
+ if(mode("idle_artwork")){unsigned wakes=atomic_load(&icon_periodic_wakes);printf("ICON idle poll calls=%u\n",wakes);if(!getenv("PLZ_EXPECT_POLL"))assert(wakes==0);}
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
  if(card_mode()){
   assert(card_queries>=2);
@@ -247,9 +249,10 @@ u64 padGetButtonsDown(PadState*p){
  return script_key(script(),p->frame);
 }
 bool appletMainLoop(void){
+ if(mode("idle_artwork"))svcSleepThread(8000000);
  if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(local_update_mode()||rom_mode()||mode("store_ui")||stream_mode()||mode("local_player")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ return ++loops<=(mode("idle_artwork")?70u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
 bool envHasNextLoad(void){return mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
@@ -326,15 +329,15 @@ Result fsFsGetFreeSpace(FsFileSystem*s,const char*p,s64*v){assert(s->open&&!strc
 u64 armGetSystemTick(void){return loops*(mode("hotstuck")?UINT64_C(20000000000):mode("mouse")||mode("joymouse")||mode("touch")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
 
 /* Real host worker threads and recording audio service doubles. */
-static void*start_thread(void*ctx){Thread*t=ctx;t->entry(t->arg);return NULL;}
-Result threadCreate(Thread*t,void(*entry)(void*),void*arg,void*stack,size_t size,int priority,int cpu){(void)stack;(void)size;(void)priority;(void)cpu;t->entry=entry;t->arg=arg;return 0;}
+static void*start_thread(void*ctx){Thread*t=ctx;benchmark_worker=t->benchmark_worker;t->entry(t->arg);return NULL;}
+Result threadCreate(Thread*t,void(*entry)(void*),void*arg,void*stack,size_t size,int priority,int cpu){(void)stack;(void)cpu;t->benchmark_worker=size==0x10000&&priority==0x2d?1u:0u;t->entry=entry;t->arg=arg;return 0;}
 Result threadStart(Thread*t){return (Result)pthread_create(&t->id,NULL,start_thread,t);}
 Result threadWaitForExit(Thread*t){return (Result)pthread_join(t->id,NULL);}
 Result threadClose(Thread*t){(void)t;return 0;}
 void mutexInit(Mutex*m){assert(!pthread_mutex_init(m,NULL));}
 void mutexLock(Mutex*m){assert(!pthread_mutex_lock(m));}
 void mutexUnlock(Mutex*m){assert(!pthread_mutex_unlock(m));}
-void svcSleepThread(int64_t ns){if(ns>0){struct timespec t={ns/1000000000,ns%1000000000};nanosleep(&t,NULL);}}
+void svcSleepThread(int64_t ns){if(benchmark_worker==1&&ns==2000000)atomic_fetch_add(&icon_periodic_wakes,1);if(ns>0){struct timespec t={ns/1000000000,ns%1000000000};nanosleep(&t,NULL);}}
 void armDCacheFlush(void*p,size_t n){assert(p&&n==4096);}
 Result audoutInitialize(void){assert(!mode("recovery"));return mode("audio")||mode("local_player")?0:1;}
 void audoutExit(void){assert(audio_stopped);}

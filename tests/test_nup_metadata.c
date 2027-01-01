@@ -24,20 +24,61 @@ static void verified_platform(void){
  unsigned char*pack=t+48;le(pack,0x1234,8);le(pack+12,UINT32_MAX,4);le(pack+16,UINT32_MAX,4);le(pack+32,blob,8);le(pack+40,meta_size,4);
  unsigned char*dir=t+112;le(dir+12,1,4);unsigned char*record=t+136;le(record+4,12,4);le(record+8,0x4000,8);le(record+16,file_off,8);le(record+24,0x4000,8);le(t+216,1,4);memcpy(t+220,"control.nacp",12);
  le(raw+blob,2,2);le(raw+blob+4,0x4000,4);unsigned char*nacp=raw+blob+8;PlzNroMetadata m;bool base=false;
+ memcpy(nacp+2*0x300u,"Synthetic control title",23);memcpy(nacp+2*0x300u+0x200,"Synthetic publisher",19);memcpy(nacp+0x3060,"9.8.7",5);
  const unsigned char values[][2]={{3,1},{2,0},{0,0},{2,99},{2,1}};const PlzGamePlatform expected[]={PLZ_PLATFORM_SWITCH2,PLZ_PLATFORM_SWITCH1,PLZ_PLATFORM_UNKNOWN,PLZ_PLATFORM_UNKNOWN,PLZ_PLATFORM_SWITCH2};
  for(size_t i=0;i<sizeof values/sizeof*values;i++){
   nacp[0x3214]=values[i][0];nacp[0x3217]=values[i][1];memcpy(raw+file_off,nacp,0x4000);
   PlzSha256 h;plz_sha256_init(&h);plz_sha256_update(&h,nacp,0x4000);plz_sha256_final(&h,record+32);hash_toc(raw,toc_len);write_file(p,raw,total);
   assert(plz_nup_metadata_read(p,&m,NULL,0,NULL,&base)&&base&&m.platform==expected[i]);
+  assert(!strcmp(m.name,"Synthetic control title")&&!strcmp(m.publisher,"Synthetic publisher")&&!strcmp(m.version,"9.8.7"));
  }
  /* Mutating TLV after TOC hash verification cannot establish platform. */
- nacp[0x3217]=0;write_file(p,raw,total);assert(plz_nup_metadata_read(p,&m,NULL,0,NULL,&base)&&m.platform==PLZ_PLATFORM_UNKNOWN);
+ nacp[0x3217]=0;write_file(p,raw,total);assert(plz_nup_metadata_read(p,&m,NULL,0,NULL,&base)&&m.platform==PLZ_PLATFORM_UNKNOWN&&!m.name[0]&&!m.publisher[0]&&!m.version[0]);
  nacp[0x3217]=1;memcpy(t+220,"wrong___.ncp",12);hash_toc(raw,toc_len);write_file(p,raw,total);assert(plz_nup_metadata_read(p,&m,NULL,0,NULL,&base)&&m.platform==PLZ_PLATFORM_UNKNOWN);
  memcpy(t+220,"control.nacp",12);hash_toc(raw,toc_len);write_file(p,raw,total-0x4000);assert(plz_nup_metadata_read(p,&m,NULL,0,NULL,&base)&&m.platform==PLZ_PLATFORM_SWITCH2); /* no game file extent required/read */
  unsigned seen=0;PlzScan*scan=plz_scan_new(root,0,0,platform_found,&seen);assert(scan);while(plz_scan_step(scan,8)==PLZ_SCAN_ACTIVE){}assert(seen==1);plz_scan_free(scan);
  free(raw);assert(!unlink(p)&&!rmdir(root));puts("PASS platform only from complete matching NACP hash in verified TOC, old zeros/unknown/tampered metadata remain unknown");
 }
+
+static size_t loc(unsigned char*p,const char*tag,const unsigned char*b,size_t n){size_t lang=strlen(tag);p[0]=(unsigned char)lang;memcpy(p+1,tag,lang);le(p+1+lang,n,4);memcpy(p+5+lang,b,n);return 5+lang+n;}
+static void localized_metadata(void){
+ char root[]="/tmp/plz-nup-localized-XXXXXX";assert(mkdtemp(root));char p[256];snprintf(p,sizeof p,"%s/Localized.nup",root);
+ const size_t toc_len=136,blob=272;
+ unsigned char raw[8192]={0},names[512]={0},icons[4096]={0},outimage[4096];PlzNroMetadata m;size_t outlen=0;bool base=false;
+ memcpy(raw,"NUP\1",4);le(raw+4,128,2);le(raw+6,1,2);le(raw+8,128,8);le(raw+16,toc_len,8);le(raw+56,blob,8);le(raw+72,1,4);
+ unsigned char*t=raw+128;memcpy(t,"TOC\1",4);le(t+4,1,4);le(t+8,1,8);le(t+24,toc_len,8);unsigned char*pack=t+48;le(pack,0x1234,8);le(pack+12,UINT32_MAX,4);le(pack+16,UINT32_MAX,4);le(pack+32,blob,8);
+ const char*japanese="テスト";
+ size_t n=loc(names,"ja",(const unsigned char*)japanese,strlen(japanese));
+ size_t i=loc(icons,"ja",png,sizeof png);
+ size_t used=tlv(raw+blob,9,names,n);used+=tlv(raw+blob+used,10,icons,i);
+ le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);
+ assert(plz_nup_metadata_read(p,&m,outimage,sizeof outimage,&outlen,&base)&&base&&!strcmp(m.name,japanese)&&m.icon_available&&outlen==sizeof png&&!memcmp(outimage,png,outlen));
+ assert(plz_scan_read_nup_icon(root,"sdmc:/Localized.nup",outimage,sizeof outimage,&outlen)&&outlen==sizeof png);
+ /* Deterministic English fallback regardless of record order and tag case. */
+ size_t nja=n,ija=i;n+=loc(names+n,"EN-us",(const unsigned char*)"Synthetic EN",12);i+=loc(icons+i,"en-us",jpeg,sizeof jpeg);
+ used=tlv(raw+blob,9,names,n);used+=tlv(raw+blob+used,10,icons,i);
+ le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);
+ assert(plz_nup_metadata_read(p,&m,outimage,sizeof outimage,&outlen,&base)&&!strcmp(m.name,"Synthetic EN")&&outlen==sizeof jpeg&&!memcmp(outimage,jpeg,outlen));
+ /* Default metadata takes priority over localized values even when later. */
+ size_t defaults=used;used+=tlv(raw+blob+used,5,(const unsigned char*)"Default title",13);used+=tlv(raw+blob+used,3,png,sizeof png);
+ le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);
+ assert(plz_nup_metadata_read(p,&m,outimage,sizeof outimage,&outlen,&base)&&!strcmp(m.name,"Default title")&&outlen==sizeof png);
+ assert(plz_nup_metadata_read(p,&m,outimage,1,&outlen,&base)&&m.icon_available&&!outlen);
+ /* Duplicate localized tags, repeated TLVs, empty tag, and overrun all fail closed. */
+ size_t duplicate=n+loc(names+n,"en-US",(const unsigned char*)"Conflict",8);
+ used=tlv(raw+blob,9,names,duplicate);le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);
+ assert(!plz_nup_metadata_read(p,&m,outimage,sizeof outimage,&outlen,&base)&&!m.name[0]&&!outlen);
+ used=tlv(raw+blob,9,names,nja);used+=tlv(raw+blob+used,9,names,nja);
+ le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);assert(!plz_nup_metadata_read(p,&m,outimage,sizeof outimage,&outlen,&base));
+ names[0]=0;used=tlv(raw+blob,9,names,nja);le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);assert(!plz_nup_metadata_read(p,&m,outimage,sizeof outimage,&outlen,&base));
+ names[0]=2;le(names+3,UINT32_MAX,4);used=tlv(raw+blob,9,names,nja);le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);assert(!plz_nup_metadata_read(p,&m,outimage,sizeof outimage,&outlen,&base));
+ /* Invalid image magic is not presented as usable artwork. */
+ icons[7]=0;icons[8]=0;icons[9]=0;used=tlv(raw+blob,10,icons,ija);le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);assert(plz_nup_metadata_read(p,&m,outimage,sizeof outimage,&outlen,&base)&&!m.icon_available&&!outlen);
+ (void)defaults;
+ assert(!unlink(p)&&!rmdir(root));puts("PASS localized-only Japanese/English title and artwork, default precedence, case-insensitive duplicates, empty/overrun tag and malformed icon rejection");
+}
 int main(void){
+ localized_metadata();
  verified_platform();
  static const unsigned char expected[]={0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad};
  PlzSha256 h;unsigned char dig[32];plz_sha256_init(&h);plz_sha256_update(&h,"a",1);plz_sha256_update(&h,"bc",2);plz_sha256_final(&h,dig);assert(!memcmp(dig,expected,32));

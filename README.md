@@ -23,7 +23,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Six distinct console-inspired layouts and customizable RGB colors | Host-tested |
 | Homebrew discovery, favourites, virtual folders and categories | Host-tested recursive safe-root discovery, cached quick startup, virtual folders, per-style manual/hybrid positions and direct Home hold-to-move |
 | Custom toolbar | Six styles and declarative custom layouts; per-style shortcuts, feature/app assignment, original glyph selection and persistent reorder/restore, host-tested |
-| NRO, NUP, NSP, NSZ and XCI inventory | Read-only header recognition and bounded NUP metadata/cover reading; host-tested |
+| NRO, NUP, NSP, NSZ and XCI inventory | Read-only header recognition and bounded NUP metadata/localized cover reading; host-tested |
 | Switch 1 / Switch 2 / unknown game categories | Native NS adapter exercised against host doubles; console verification pending |
 | Physical game-card guard | Host-tested exact card identity, missing/different/unknown guard, Retry/Cancel; device NS availability pending |
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
@@ -31,6 +31,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Guarded SD file operations | Read-only browser by default; confirmed copy/move/rename/reversible trash of allowlisted user files, host and simulated FAT tests |
 | Optional emulator library | Real local header-based catalog, search, favorites and persistent Home ROM shortcuts with explicit verified RetroArch Switch 2 handoffs; physical compatibility pending |
 | Store and data add-ons | Offline official HPAK catalog snapshots, guarded HPAK handoff and confirmed local data-package staging/rollback; host-tested |
+| Optional Steam desktop companion | Local manifest validation and confirmed desktop Steam URI handoff; not a Switch 2 streaming or login service |
 | Host PC streaming | Verified installed Super Moonlight NX2 ordinary NRO route with explicit consent; actual stream pending |
 | Local PC runtimes | Guarded ordinary NRO handoff to user-installed Butterscotch; other runtime candidates are informational |
 | Developer metrics | Adjustable noninteractive overlay, system idle counters and optional GPU timer queries; native hardware observation pending |

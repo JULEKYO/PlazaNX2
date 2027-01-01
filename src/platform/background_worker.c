@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: ISC
  * Dedicated read-only wallpaper decode worker; no SD I/O under mutex or on UI. */
+#define _POSIX_C_SOURCE 200809L
 #include "background_worker.h"
+#include "worker_signal.h"
 #include <switch.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -8,12 +10,11 @@
 #define PATH_CAP 512u
 #define CUSTOM_CAP 256u
 #define MAX_DIM 2048u
-#define IDLE_NS 10000000
 #define NO_SLOT (-1)
 typedef struct {PlzStyle style;bool custom;unsigned width,height;char relative[CUSTOM_CAP];} Key;
 typedef struct {Key key;PlzBackground bg;uint64_t used;bool valid;} Slot;
 struct PlzBackgroundWorker {
- Thread thread;Mutex lock;bool stop,pending;Key desired;
+ Thread thread;Mutex lock;PlzWorkerSignal wake;bool stop,pending;Key desired;
  uint64_t generation,stamp;int bound;
  PlzBackgroundWorkerState state;bool hit;
  uint64_t decodes,discarded;char root[PATH_CAP],legacy[PATH_CAP];
@@ -63,9 +64,9 @@ static bool decode(PlzBackgroundWorker*w,PlzBackground*b,Key key,uint64_t gen){
 static void worker_main(void*arg){
  PlzBackgroundWorker*w=arg;
  for(;;){
-  mutexLock(&w->lock);bool stop=w->stop,pending=w->pending;Key key=w->desired;uint64_t generation=w->generation;if(pending)w->pending=false;mutexUnlock(&w->lock);
+  mutexLock(&w->lock);while(!w->stop&&!w->pending)plz_worker_signal_wait(&w->wake,&w->lock);bool stop=w->stop,pending=w->pending;Key key=w->desired;uint64_t generation=w->generation;if(pending)w->pending=false;mutexUnlock(&w->lock);
   if(stop)break;
-  if(!pending){svcSleepThread(IDLE_NS);continue;}
+  if(!pending)continue;
   PlzBackground candidate={0};bool loaded=decode(w,&candidate,key,generation);
   mutexLock(&w->lock);
   if(w->stop||w->generation!=generation){++w->discarded;mutexUnlock(&w->lock);plz_background_free(&candidate);continue;}
@@ -87,9 +88,9 @@ static void worker_main(void*arg){
 PlzBackgroundWorker *plz_background_worker_open(const char*root,const char*legacy){
  PlzBackgroundWorker*w=calloc(1,sizeof*w);if(!w)return NULL;
  if(!string_copy(w->root,sizeof w->root,root)||(legacy&&*legacy&&!string_copy(w->legacy,sizeof w->legacy,legacy))){free(w);return NULL;}
- w->bound=NO_SLOT;mutexInit(&w->lock);
- if(R_FAILED(threadCreate(&w->thread,worker_main,w,NULL,0x20000,0x2e,-2))&&R_FAILED(threadCreate(&w->thread,worker_main,w,NULL,0x20000,0x2d,-2))){free(w);return NULL;}
- if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);free(w);return NULL;}return w;
+ w->bound=NO_SLOT;mutexInit(&w->lock);if(!plz_worker_signal_init(&w->wake)){free(w);return NULL;}
+ if(R_FAILED(threadCreate(&w->thread,worker_main,w,NULL,0x20000,0x2e,-2))&&R_FAILED(threadCreate(&w->thread,worker_main,w,NULL,0x20000,0x2d,-2))){plz_worker_signal_drop(&w->wake);free(w);return NULL;}
+ if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);plz_worker_signal_drop(&w->wake);free(w);return NULL;}return w;
 }
 bool plz_background_worker_request(PlzBackgroundWorker*w,PlzStyle style,bool custom,const char*relative,unsigned width,unsigned height,bool force){
  if(!w)return false;
@@ -104,7 +105,7 @@ bool plz_background_worker_request(PlzBackgroundWorker*w,PlzStyle style,bool cus
     reload invalidates all decoded keys, not only the current style. */
  int cached=NO_SLOT;if(force){for(unsigned i=0;i<PLZ_BACKGROUND_CACHE_SLOTS;i++)w->slots[i].valid=false;}else cached=find(w,k);
  if(cached>=0){w->bound=cached;w->slots[cached].used=++w->stamp;w->state=PLZ_BG_WORKER_READY;w->hit=true;}
- else{w->state=PLZ_BG_WORKER_LOADING;w->pending=true;}
+ else{w->state=PLZ_BG_WORKER_LOADING;w->pending=true;plz_worker_signal_notify(&w->wake);}
  mutexUnlock(&w->lock);return true;
 }
 PlzBackground plz_background_worker_get(PlzBackgroundWorker*w){
@@ -119,8 +120,8 @@ PlzBackgroundWorkerStatus plz_background_worker_status(PlzBackgroundWorker*w){
 }
 void plz_background_worker_close(PlzBackgroundWorker*w){
  if(!w)return;
- mutexLock(&w->lock);w->stop=true;w->pending=false;w->bound=NO_SLOT;mutexUnlock(&w->lock);
+ mutexLock(&w->lock);w->stop=true;w->pending=false;w->bound=NO_SLOT;plz_worker_signal_notify(&w->wake);mutexUnlock(&w->lock);
  (void)threadWaitForExit(&w->thread);(void)threadClose(&w->thread);
- for(unsigned i=0;i<PLZ_BACKGROUND_CACHE_SLOTS;i++)free_slot(&w->slots[i]);
+ plz_worker_signal_drop(&w->wake);for(unsigned i=0;i<PLZ_BACKGROUND_CACHE_SLOTS;i++)free_slot(&w->slots[i]);
  free(w);
 }

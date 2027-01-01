@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: ISC
+# Actual SDK link probe ONLY. No run, no NRO generation, no networking.
+.DEFAULT_GOAL := all
+ifeq ($(strip $(DEVKITPRO)),)
+$(error Set DEVKITPRO to an official ounce-devkit installation)
+endif
+ifeq ($(wildcard $(DEVKITPRO)/libounce/switch2_rules),)
+$(error Missing official Switch 2 libounce SDK)
+endif
+include $(DEVKITPRO)/libounce/switch2_rules
+CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
+BUILD := build/direct-native-ssl-probe
+TARGET := $(BUILD)/PlazaNX2-SSL-link-probe.elf
+ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
+SRC := extras/native-https-lab/direct/native_release.c extras/native-https-lab/direct/http_release.c extras/native-https-lab/direct/link_probe.c src/app/release_check.c src/app/update_center.c
+OBJECTS := $(addprefix $(BUILD)/,$(SRC:.c=.o))
+CPPFLAGS += -I$(DEVKITPRO)/libounce/include -Isrc/app -Iextras/native-https-lab/direct
+CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -Werror -O2 -ffunction-sections -fdata-sections -MMD -MP
+LDFLAGS += $(ARCH) -specs=$(DEVKITPRO)/libounce/switch.specs -Wl,--gc-sections,-Map,$(BUILD)/link.map
+# Explicit true Ounce archive, not Switch1 libnx, not ancient switch-curl.
+LIBS := -L$(DEVKITPRO)/libounce/lib -lounce
+.PHONY: all clean
+all: $(TARGET)
+$(BUILD)/%.o: %.c
+	mkdir -p $(@D)
+	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(TARGET): $(OBJECTS)
+	$(CROSS)gcc $(LDFLAGS) $^ $(LIBS) -o $@
+	$(CROSS)nm $@ | grep -E 'sslConnectionDoHandshake|resolverCancel|sslConnectionSetVerifyOption'
+clean:
+	rm -rf $(BUILD)
+-include $(OBJECTS:.o=.d)
