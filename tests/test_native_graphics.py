@@ -8,7 +8,7 @@ src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","s
      "src/ui/appearance.c","src/ui/raster.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
-    subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
+    subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D__SWITCH2__","-DPLZ_HOST_RECORDING","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio"]],
       *[str(root/p) for p in src],"-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)

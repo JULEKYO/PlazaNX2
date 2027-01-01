@@ -42,6 +42,10 @@ stuck request is bounded at 120 seconds on the UI. A restart may then be
 necessary, but Plaza never automatically reboots the console. The user must
 reopen the launcher normally. Do not start a reload while another game runs.
 
+The native build pins the official 1.0.0 public headers, because the SDK
+package may still ship older declarations; the actual running service is
+checked independently. The upstream ISC license is included.
+
 Recording host tests cover success, partial failure, rejection, unsupported
 protocol, explicit cancellation and timeout. Native compilation/device
 reload must still be verified, and the original hbmenu must remain available.

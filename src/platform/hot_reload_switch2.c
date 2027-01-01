@@ -4,7 +4,12 @@
  */
 #include "hot_reload_switch2.h"
 #include <switch.h>
-#include <kaihen.h>
+#ifdef PLZ_HOST_RECORDING
+#include <kaihen.h> /* host test double */
+#else
+/* Official v1.0.0 header-only API: SDK package still ships pre-reload header. */
+#include "../../third_party/kaihen-1.0.0/include/kaihen.h"
+#endif
 #include <stdlib.h>
 #include <string.h>
 #define BEGIN_NS UINT64_C(15000000000)

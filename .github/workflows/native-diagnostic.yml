@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile direct documented kaiHEN 1.0.0 Hot Reload and safe HOME exit.
+# Compile direct Hot Reload with exact published kaiHEN 1.0.0 header compatibility.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:
@@ -54,6 +54,7 @@ jobs:
           cp LICENSE.md device-test/
           cp licenses/DEJAVU-FONT.txt device-test/
           cp third_party/stb/LICENSE device-test/STB-LICENSE.txt
+          cp third_party/kaihen-1.0.0/LICENSE device-test/KAIHEN-LICENSE.txt
           test "$(du -sb device-test | cut -f1)" -lt 10000000
       - name: Retain separate-app test for one day
         if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[device-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
