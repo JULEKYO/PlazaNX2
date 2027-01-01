@@ -6,11 +6,11 @@ production readiness.
 
 | Area | Verified so far | Remaining |
 |---|---|---|
-| Core launcher | Portable session, guarded NRO paths, real controller adapter against host doubles | Native compile, launch, exit/re-entry, physical loader handoff |
+| Core launcher | Portable session, guarded NRO paths, real controller adapter against host doubles | Native diagnostic compiled; device launch, exit/re-entry, physical loader handoff |
 | Six layouts | Source-rendered layouts, clipping and long-name overlap tests | Native UI, touch, cover/asset polish, device profiling |
 | Themes/custom layouts | Per-style RGB editor and versioned persistence | User-defined layout files, asset validation, background switching |
 | Directory/config | Dedicated guarded config and backup, read-only discovery | Final packaging and safe migration of Plaza preferences |
-| Audio | Bounded stream PCM WAV mixer with fades, independent gains and SFX | Native playback, local track selection, live reload |
+| Audio | Bounded stream PCM WAV mixer, actual native audout worker control flow, saved independent gains, theme reload | Native compile/playback, local track selection, live device tests |
 | Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools | Folder icons/colors/styles, manual/recent sort, custom entry aliases, touch controls |
 | Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, system NS provider and returned control metadata; recorded system title request | Native service verification, split sets, compressed titles, archive platform metadata; device verification of local icon rendering |
 | BreRun | Documented ordinary NRO shortcut handoff and original backend UI as an option | Exact supported native game launch and return validation, same profile/mode/slot |
@@ -18,7 +18,7 @@ production readiness.
 | Status & storage | Actual libounce time/battery/storage adapter against host doubles; common status bar and system panel | Native service availability and performance, additional measured runtime information |
 | Settings & updater | Controller screens, source catalog, version comparison, bounded JSON and optional HTTPS transport | Native TLS, installed version detection, verified staged Plaza update and rollback |
 | Controls/context menu | Basic buttons, paging, view cycle, favourites, palette adjustments and virtual organization context actions | Complete context menu, custom controls and touch |
-| Performance & release | Host strict/sanitizer runs, recording integration stubs, pixel bounds | Native build validation, physical handheld/docked tests, performance, install/recovery ZIP and release |
+| Performance & release | Host strict/sanitizer runs, recording integration stubs, pixel bounds | Native diagnostic build passed R20; physical handheld/docked tests, performance, install/recovery ZIP and release |
 
 Unsupported launch/overlay mechanisms must remain documented and disabled rather
 than delaying or misrepresenting an otherwise stable release. The first

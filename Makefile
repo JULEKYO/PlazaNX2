@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -20,6 +20,7 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_installed_titles
 	./$(BUILD)/test_system_status
 	./$(BUILD)/test_icon_metadata
+	./$(BUILD)/test_audio_preferences
 	python3 tests/test_native_smoke.py
 	python3 tests/test_native_graphics.py
 $(BUILD)/test_library: src/core/library.c src/core/library.h tests/test_library.c
@@ -70,6 +71,9 @@ $(BUILD)/test_system_status: src/app/system_status.c src/ui/system_view.c src/ui
 $(BUILD)/test_icon_metadata: src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c third_party/stb/stb_image.h tests/icon_fixtures.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/ui src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c -o $@
+$(BUILD)/test_audio_preferences: src/audio/preferences.c src/ui/audio_view.c src/ui/menu_view.c tests/test_audio_preferences.c src/audio/preferences.h src/audio/device.h
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/audio -Isrc/ui src/audio/preferences.c src/ui/audio_view.c src/ui/menu_view.c tests/test_audio_preferences.c -o $@
 test-sanitize:
 	mkdir -p $(BUILD)
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library.c -o $(BUILD)/test_library_sanitize
@@ -104,5 +108,7 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_system_status_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/ui src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c -o $(BUILD)/test_icon_metadata_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_icon_metadata_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/audio -Isrc/ui src/audio/preferences.c src/ui/audio_view.c src/ui/menu_view.c tests/test_audio_preferences.c -o $(BUILD)/test_audio_preferences_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_audio_preferences_sanitize
 clean:
 	rm -rf $(BUILD)

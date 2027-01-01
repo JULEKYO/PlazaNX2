@@ -21,6 +21,8 @@
 #include "system_switch2.h"
 #include "system_view.h"
 #include "icon_cache.h"
+#include "audio_view.h"
+#include "preferences.h"
 #ifndef PLZ_FRAME_WIDTH
 #define PLZ_FRAME_WIDTH 1280
 #define PLZ_FRAME_HEIGHT 720
@@ -38,6 +40,8 @@ typedef struct {
  PlzSystemDevice system_device;
  PlzSystemStatus system_status;
  PlzIconCache*icons;
+ PlzAudioDevice*audio;PlzAudioPreferences audio_pref,audio_saved;
+ bool show_audio;unsigned audio_selected;
  bool show_system;
  PlzLibraryView library_view;
  PlzAppearance appearance,editing;
@@ -112,7 +116,27 @@ static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok)
   entries(v,s);
  }else if(r==PLZ_ORG_VIEW_CHANGED){entries(v,s);snprintf(v->notice,sizeof v->notice,"Sort changed for this session");}
 }
+static void audio_suspend(View*v){plz_audio_device_close(v->audio);v->audio=NULL;}
+static void audio_resume(View*v){if(!v->audio)v->audio=plz_audio_device_open(v->appearance.style,v->audio_pref);}
 static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
+ if(v->show_audio){
+  if(keys&HidNpadButton_B){v->audio_pref=v->audio_saved;plz_audio_device_gains(v->audio,v->appearance.style,v->audio_pref);v->show_audio=false;v->show_settings=true;return false;}
+  if(keys&HidNpadButton_Up)v->audio_selected=(v->audio_selected+2)%3;
+  if(keys&HidNpadButton_Down)v->audio_selected=(v->audio_selected+1)%3;
+  if(keys&(HidNpadButton_Left|HidNpadButton_Right)){
+   if(v->audio_selected==0)v->audio_pref.enabled=!v->audio_pref.enabled;
+   else{unsigned*gain=v->audio_selected==1?&v->audio_pref.music:&v->audio_pref.sfx;int n=(int)*gain+(keys&HidNpadButton_Right?5:-5);*gain=(unsigned)(n<0?0:n>100?100:n);}
+   plz_audio_device_gains(v->audio,v->appearance.style,v->audio_pref);
+  }
+  if(keys&HidNpadButton_X)plz_audio_device_music(v->audio,v->appearance.style,v->audio_pref);
+  if(keys&HidNpadButton_A){PlzAudioPrefResult r=dir_ok?plz_audio_pref_save(CONFIG_DIR,v->audio_pref):PLZ_AUDIO_PREF_IO;if(r==PLZ_AUDIO_PREF_OK){v->audio_saved=v->audio_pref;snprintf(v->notice,sizeof v->notice,"Audio preferences saved");}else snprintf(v->notice,sizeof v->notice,"Audio preferences not saved");}
+  return false;
+ }
+ if(keys&HidNpadButton_B)plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_BACK);
+ else if(keys&HidNpadButton_A)plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_CONFIRM);
+ else if(keys&(HidNpadButton_ZL|HidNpadButton_ZR))plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_PAGE);
+ else if(keys&(HidNpadButton_AnyLeft|HidNpadButton_AnyRight|HidNpadButton_AnyUp|HidNpadButton_AnyDown))plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_SELECT);
+
  if(v->show_system){
   if(keys&HidNpadButton_B){v->show_system=false;v->show_settings=true;return false;}
   if(keys&HidNpadButton_X)plz_system_storage(&v->system_device,&v->system_status);
@@ -138,8 +162,10 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
    if(v->updates.selected==PLZ_UPDATE_BRERUN){
     /* Delegate only to the existing normal backend entry, no update arguments. */
     const PlzLoader loader={loader_available,loader_set_next,NULL};
+    audio_suspend(v);
     PlzLaunchResult r=plz_launch_homebrew(s,"sdmc:/switch/nx2-brerun/nx2-brerun.nro",&loader);
     if(r==PLZ_LAUNCH_READY)return true;
+    audio_resume(v);
     snprintf(v->notice,sizeof v->notice,"Existing BreRun unavailable; use its official updater");
    }else snprintf(v->notice,sizeof v->notice,"Official release source shown; automatic installation unavailable");
   }
@@ -147,14 +173,15 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  }
  if(v->show_settings){
   if(keys&HidNpadButton_B){v->show_settings=false;return false;}
-  if(keys&HidNpadButton_Up)v->settings_selected=(v->settings_selected+4)%5;
-  if(keys&HidNpadButton_Down)v->settings_selected=(v->settings_selected+1)%5;
+  if(keys&HidNpadButton_Up)v->settings_selected=(v->settings_selected+5)%6;
+  if(keys&HidNpadButton_Down)v->settings_selected=(v->settings_selected+1)%6;
   if(keys&HidNpadButton_A){
    v->show_settings=false;
    if(v->settings_selected==1)v->show_updates=true;
-   else if(v->settings_selected==2){(void)plz_session_rescan(s);plz_icon_cache_clear(v->icons);PlzInstalledProvider provider=v->installed.provider;plz_installed_init(&v->installed,&provider);v->library_view.selected=0;entries(v,s);}
-   else if(v->settings_selected==3){v->show_system=true;plz_system_storage(&v->system_device,&v->system_status);}
-   else if(v->settings_selected==4)return true;
+   else if(v->settings_selected==2){v->show_audio=true;v->audio_selected=0;}
+   else if(v->settings_selected==3){(void)plz_session_rescan(s);plz_icon_cache_clear(v->icons);PlzInstalledProvider provider=v->installed.provider;plz_installed_init(&v->installed,&provider);v->library_view.selected=0;entries(v,s);}
+   else if(v->settings_selected==4){v->show_system=true;plz_system_storage(&v->system_device,&v->system_status);}
+   else if(v->settings_selected==5)return true;
    else{v->editing=v->appearance;plz_color_editor_start(&v->editor);v->show_editor=true;}
   }
   return false;
@@ -188,8 +215,10 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  }
  if(keys&HidNpadButton_Plus){v->show_settings=true;v->settings_selected=0;return false;}
  if(keys&(HidNpadButton_Y|HidNpadButton_Minus)){plz_org_open(&v->organization,&v->library_view,l);return false;}
+ PlzStyle previous_style=v->appearance.style;
  if(keys&HidNpadButton_L)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+PLZ_STYLE_COUNT-1)%PLZ_STYLE_COUNT));
  if(keys&HidNpadButton_R)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+1)%PLZ_STYLE_COUNT));
+ if(previous_style!=v->appearance.style)plz_audio_device_music(v->audio,v->appearance.style,v->audio_pref);
  
  int dx=!!(keys&HidNpadButton_AnyRight)-!!(keys&HidNpadButton_AnyLeft);
  int dy=!!(keys&HidNpadButton_AnyDown)-!!(keys&HidNpadButton_AnyUp);
@@ -197,17 +226,21 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  if(dx||dy||p){v->selected=plz_menu_move(v->appearance.style,v->count,v->selected,dx,dy,p);plz_library_view_choose(&v->library_view,v->selected);}
  if((keys&HidNpadButton_A)&&v->count){
   const PlzFolder*f=plz_library_view_folder(&v->library_view,l,v->selected);
-  if(f){plz_library_view_select(&v->library_view,l,PLZ_VIEW_FOLDER,f->id);entries(v,s);return false;}
+  if(f){plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_FOLDER_OPEN);plz_library_view_select(&v->library_view,l,PLZ_VIEW_FOLDER,f->id);entries(v,s);return false;}
   if(v->entry[v->selected]&&v->entry[v->selected]->kind==PLZ_INSTALLED_TITLE){
+   audio_suspend(v);
    PlzSystemLaunchResult r=plz_installed_launch(&v->installed,l,v->entry[v->selected]->path);
    if(r==PLZ_SYSTEM_LAUNCH_REQUESTED)return true;
+   audio_resume(v);
    snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_SYSTEM_LAUNCH_NOT_FRESH?"System record no longer verified":r==PLZ_SYSTEM_LAUNCH_UNAVAILABLE?"System launch unavailable":"System rejected launch");
    return false;
   }
   if(!v->entry[v->selected]||v->entry[v->selected]->kind!=PLZ_HOME_BREW){snprintf(v->notice,sizeof v->notice,"Inventory only - open existing BreRun for supported games");return false;}
   const PlzLoader loader={loader_available,loader_set_next,NULL};
+  audio_suspend(v);
   PlzLaunchResult r=plz_launch_homebrew(s,v->entry[v->selected]->path,&loader);
   if(r==PLZ_LAUNCH_READY)return true;
+  audio_resume(v);
   snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_LAUNCH_NOT_HOME_BREW?"Not a fresh ordinary NRO":r==PLZ_LAUNCH_UNAVAILABLE?"Loader ABI unavailable":"Loader request rejected");
  }
  return false;
@@ -229,7 +262,8 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  if(!plz_raster_init(&menu,(uint8_t*)pixels+(size_t)band*stride,stride,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT-2*band))return false;
  PlzPaint p=plz_raster_paint(&menu),overlay=plz_raster_paint(&full);
  char time[32],date[32],battery[64];plz_status_time(&v->system_status,time,sizeof time);plz_status_date(&v->system_status,date,sizeof date);plz_status_battery_text(&v->system_status,battery,sizeof battery);
- if(v->show_system)plz_system_paint(&v->system_status,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ if(v->show_audio)plz_audio_paint(v->audio_pref,plz_audio_device_status(v->audio),v->audio_selected,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ else if(v->show_system)plz_system_paint(&v->system_status,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->organization.stage!=PLZ_ORG_CLOSED)plz_org_paint(&v->organization,plz_session_library(s),&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_updates)plz_update_paint(&v->updates,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_settings)plz_settings_paint(v->settings_selected,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
@@ -238,12 +272,12 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
   plz_icon_cache_page(v->icons,&layout,v->entry,v->visual,v->count,read_icon,v);
   plz_menu_paint_status(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p,time,date,battery);
  }
- label(&overlay,12,2,900,40,16,0xf4f7ff,v->show_system?"System information | X Refresh | B Back":v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
+ label(&overlay,12,2,900,40,16,0xf4f7ff,v->show_audio?"Audio | Left/Right Adjust | A Save | X Reload | B Back":v->show_system?"System information | X Refresh | B Back":v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
    "A Save colors | B Cancel":
    "L/R Style | D-pad Move | ZL/ZR Page | B View | X Fav | Y/- Tools | A Open | + Settings");
  char top[120];snprintf(top,sizeof top,"%s  |  %s",time,battery);label(&overlay,922,2,346,40,19,0xf4f7ff,top);
- PlzScanStats stat=plz_session_scan_stats(s);char text[160];
- snprintf(text,sizeof text,"%s | %zu visible | %" PRIu64 " scanned | %s",view_name(v->library_view.kind),v->count,stat.visited,*v->notice?v->notice:"No NUP launch or FPS claim");
+ PlzScanStats stat=plz_session_scan_stats(s);char text[256];
+ snprintf(text,sizeof text,"%s | %zu visible | %" PRIu64 " scanned | %.120s",view_name(v->library_view.kind),v->count,stat.visited,*v->notice?v->notice:"No NUP launch or FPS claim");
  label(&overlay,12,678,1256,40,16,0xf4f7ff,text);return true;
 }
 int main(void){
@@ -262,6 +296,8 @@ int main(void){
  if(!v||!v->visual||!v->entry||!s){result=4;goto cleanup;}
  plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);plz_update_init(&v->updates);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
+ v->audio_pref=v->audio_saved=plz_audio_pref_defaults();if(dir_ok&&plz_audio_pref_load(CONFIG_DIR,&v->audio_pref)==PLZ_AUDIO_PREF_OK)v->audio_saved=v->audio_pref;
+ audio_resume(v);plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_STARTUP);
  plz_system_open(&v->system_device);
  PlzInstalledProvider provider={0};v->ns=plz_installed_ns_open(&provider);plz_installed_init(&v->installed,v->ns?&provider:NULL);
  entries(v,s);
@@ -282,7 +318,7 @@ int main(void){
   if(!ok){result=6;break;}
  }
  cleanup:
- if(v){release_stop(v);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);free(v->visual);free(v->entry);free(v);}
+ if(v){audio_suspend(v);release_stop(v);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);free(v->visual);free(v->entry);free(v);}
  plz_session_free(s);
  framebufferClose(&framebuffer);
  return result;

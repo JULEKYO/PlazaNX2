@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
 """Host recording-stub lifecycle tests; no native GPU or loader verification."""
 from pathlib import Path
-import tempfile,subprocess,os,struct,hashlib,re
+import tempfile,subprocess,os,struct,hashlib,re,wave
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/ui/menu_view.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/icon_decode.c","src/ui/icon_cache.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
-    subprocess.run(["cc","-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
-      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform"]],
+    subprocess.run(["cc","-pthread","-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
+      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio"]],
       *[str(root/p) for p in src],"-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
@@ -47,5 +47,12 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("launch",0,"begins=7 ends=7 loads=1")
     run("installed",0,"begins=7 ends=7 loads=0 system=1")
     run("system",0,"begins=11 ends=11 loads=0 system=0")
+    music=config.parent.parent/"music.wav"
+    with wave.open(str(music),"wb") as w:
+        w.setnchannels(2);w.setsampwidth(2);w.setframerate(48000)
+        w.writeframes(struct.pack("<hh",1000,-1000)*4096)
+    run("audio",0,"begins=11 ends=11 loads=0 system=0")
+    prefs=(config.parent/"audio.v1").read_bytes()
+    assert prefs.startswith(b"PLZAUD01") and prefs[8]==75
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh and clean return, fresh NRO and separately revalidated system title request then cleanup")
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs and clean return, fresh NRO and separately revalidated system title request then cleanup")

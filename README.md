@@ -25,7 +25,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | NRO, NUP, NSP, NSZ and XCI inventory | Read-only header recognition; host-tested |
 | Switch 1 / Switch 2 / unknown game categories | Native NS adapter exercised against host doubles; console verification pending |
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
-| Local WAV music and sound effects | Mixer tested; device audio output pending |
+| Local WAV music and sound effects | Mixer and native audio worker exercised against host recording doubles; physical playback pending |
 | In-menu Update Center | Menu and release parser tested; native HTTPS and installation pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
 | Custom layout assets, archive game metadata and supported game integration | In development |
@@ -34,7 +34,7 @@ The launcher does not include commercial games, firmware, keys or proprietary mu
 
 ## Project status
 
-**The current main branch is an active, clean rewrite. It is not a production-ready release.** The new implementation has passing host tests, but a native Switch 2 build and physical acceptance are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.
+**The current main branch is an active, clean rewrite. It is not a production-ready release.** The new implementation has passing host tests and a [successful native diagnostic compilation](https://github.com/JULEKYO/PlazaNX2/actions/runs/53180808570). Physical acceptance and production packaging are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.
 
 - [Development status and roadmap](docs/STATUS.md)
 - [Releases](https://github.com/JULEKYO/PlazaNX2/releases)

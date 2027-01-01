@@ -27,3 +27,30 @@ cc -std=c11 -O2 -Wall -Wextra -Werror -pedantic src/audio/mixer.c tests/test_mix
 ```
 
 All test fixtures are synthetic short PCM numeric signals in a private temporary directory, removed after test. Host ASan/UBSan also passed; leak sanitizer is unavailable in the sandbox. These tests are not Switch 2 hardware audio verification.
+
+
+## R21 native audio output
+A dedicated libounce thread owns the streaming mixer and audio service.
+It initializes the documented PCM16 stereo 48 kHz output and submits three
+page-aligned 4096-byte buffers; returned buffers are checked against the
+owned queue before reuse. Stop/flush/service close precede buffer release.
+UI commands pass through a bounded synchronized queue, rather than doing
+file reads on the render thread. The adapter closes before ordinary NRO or
+system title handoff, and restores the local setup if the request is rejected.
+
+Place a user-owned PCM16 WAV at `switch/Plaza-NX2/music.wav`. A style-specific
+`themes/<style>/music.wav` overrides it, with global fallback. Style changes
+request a fade and X in Settings → Audio reloads the audio files. Music enable
+and separate music/SFX gains persist in the Plaza-only validated
+`config/audio.v1` on explicit Save. Global/theme `sfx/select.wav`,
+`confirm.wav`, `back.wav`, `folder_open.wav`, `folder_close.wav`,
+`page.wav`, `launch.wav`, `error.wav`, `startup.wav` are optional local
+sources (missing/invalid files fail gracefully; only implemented controller
+events are dispatched). No audio tracks are bundled.
+
+Reviewed [libounce audio service](https://github.com/ouncebrew/libounce/blob/00c83479fa023404d71736eaa9afe95fbfc303e8/nx/include/switch/services/audout.h)
+and [thread API](https://github.com/ouncebrew/libounce/blob/00c83479fa023404d71736eaa9afe95fbfc303e8/nx/include/switch/kernel/thread.h).
+The native adapter recording test runs a real host worker, loads synthetic
+WAV data, checks page alignment and nonzero PCM submission, saved preference
+bytes and orderly teardown. Physical audio service behavior, latency, route
+changes, alternate local track picker and final device playback remain pending.

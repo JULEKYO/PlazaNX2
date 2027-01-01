@@ -12,9 +12,9 @@ CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
 BUILD := build/switch2-graphics
 TARGET := $(BUILD)/PlazaNX2-graphics-smoke
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
-SMOKE_SOURCES := src/platform/switch2_graphics.c src/app/session.c src/app/launch.c src/app/library_view.c src/app/organization.c src/app/installed_titles.c src/app/system_status.c src/platform/system_switch2.c src/platform/installed_ns.c src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/update_view.c src/ui/organization_view.c src/ui/system_view.c
+SMOKE_SOURCES := src/platform/switch2_graphics.c src/app/session.c src/app/launch.c src/app/library_view.c src/app/organization.c src/app/installed_titles.c src/app/system_status.c src/platform/system_switch2.c src/platform/audio_switch2.c src/audio/mixer.c src/audio/preferences.c src/ui/audio_view.c src/platform/installed_ns.c src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/update_view.c src/ui/organization_view.c src/ui/system_view.c
 OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(SMOKE_SOURCES))
-CPPFLAGS += -I$(LIBNX)/include -Isrc/app -Isrc/core -Isrc/discovery -Isrc/ui -Isrc/platform
+CPPFLAGS += -I$(LIBNX)/include -Isrc/app -Isrc/core -Isrc/discovery -Isrc/ui -Isrc/platform -Isrc/audio
 CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -O2 -ffunction-sections -fdata-sections -MMD -MP
 LDFLAGS += $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections
 LIBS := -L$(LIBNX)/lib -lnx

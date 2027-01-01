@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile scanner with exact fixed-buffer fread; include the local icon renderer.
+# Compile local icon renderer and new audout worker/preferences; no hardware claim.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:

@@ -4,6 +4,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 #include <stddef.h>
+#include <pthread.h>
 typedef uint32_t Result;
 typedef int32_t s32;
 typedef int64_t s64;
@@ -73,4 +74,19 @@ Result psmGetBatteryChargePercentage(u32*);
 Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*);
 Result nsGetStorageSize(NcmStorageId,s64*,s64*);
 u64 armGetSystemTick(void);u64 armTicksToNs(u64);
+typedef struct {pthread_t id;void(*entry)(void*);void*arg;} Thread;
+typedef pthread_mutex_t Mutex;
+Result threadCreate(Thread*,void(*)(void*),void*,void*,size_t,int,int);
+Result threadStart(Thread*);Result threadWaitForExit(Thread*);Result threadClose(Thread*);
+void mutexInit(Mutex*);void mutexLock(Mutex*);void mutexUnlock(Mutex*);
+void svcSleepThread(int64_t);
+typedef enum {PcmFormat_Int16=2} PcmFormat;
+typedef struct AudioOutBuffer AudioOutBuffer;
+struct AudioOutBuffer {AudioOutBuffer*next;void*buffer;u64 buffer_size,data_size,data_offset;};
+Result audoutInitialize(void);void audoutExit(void);
+u32 audoutGetSampleRate(void);u32 audoutGetChannelCount(void);PcmFormat audoutGetPcmFormat(void);
+Result audoutStartAudioOut(void);Result audoutStopAudioOut(void);
+Result audoutAppendAudioOutBuffer(AudioOutBuffer*);
+Result audoutGetReleasedAudioOutBuffer(AudioOutBuffer**,u32*);
+Result audoutFlushAudioOutBuffers(bool*);
 #endif

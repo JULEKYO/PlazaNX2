@@ -1,12 +1,15 @@
 /* Host-only recording callbacks; real application/session/raster executes. */
+#define _POSIX_C_SOURCE 200809L
 #include "switch.h"
+#include <time.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 static NWindow win;
 static unsigned loops,begins,ends,loads,system_launches,storage_reads;
-static bool icon_drawn;
+static bool icon_drawn,audio_started,audio_stopped,audio_nonzero;
+static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[3];
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
 NWindow*nwindowGetDefault(void){return mode("windowfail")?NULL:&win;}
 Result framebufferCreate(Framebuffer*f,NWindow*w,u32 width,u32 height,u32 format,u32 n){
@@ -34,6 +37,7 @@ void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
  if(mode("system"))assert(storage_reads==4);
+ if(mode("audio"))assert(audio_started&&audio_stopped&&audio_nonzero&&audio_submitted>=3);
  if(mode("icon"))assert(icon_drawn);
  free(f->pixels);f->ready=false;
 }
@@ -42,7 +46,8 @@ void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtonsDown(PadState*p){
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
- if(mode("system")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=4)return HidNpadButton_Down;if(p->frame==5)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_X;if(p->frame==7||p->frame==8)return HidNpadButton_B;if(p->frame==10)return HidNpadButton_Plus;if(p->frame==11)return HidNpadButton_Up;if(p->frame==12)return HidNpadButton_A;return 0;}
+ if(mode("system")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=5)return HidNpadButton_Down;if(p->frame==6)return HidNpadButton_A;if(p->frame==7)return HidNpadButton_X;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==10)return HidNpadButton_Plus;if(p->frame==11)return HidNpadButton_Up;if(p->frame==12)return HidNpadButton_A;return 0;}
+ if(mode("audio")){if(p->frame==1||p->frame==10)return HidNpadButton_Plus;if(p->frame==2||p->frame==3||p->frame==5)return HidNpadButton_Down;if(p->frame==4||p->frame==7||p->frame==12)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_Right;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==11)return HidNpadButton_Up;return 0;}
  if(mode("installed")){if(p->frame>=5&&p->frame<=7)return HidNpadButton_B;return p->frame==8?HidNpadButton_A:0;}
  if(mode("org")){
   if(p->frame==7)return HidNpadButton_Minus;
@@ -76,7 +81,7 @@ u64 padGetButtonsDown(PadState*p){
  if(p->frame==6)return HidNpadButton_B;
  return 0;
 }
-bool appletMainLoop(void){return ++loops<=14;}
+bool appletMainLoop(void){if(mode("audio"))svcSleepThread(8000000);return ++loops<=14;}
 bool envHasNextLoad(void){return mode("launch");}
 Result envSetNextLoad(const char*p,const char*a){
  assert(mode("launch"));assert(!strcmp(p,"sdmc:/switch/test.nro"));
@@ -111,3 +116,24 @@ Result psmGetBatteryChargePercentage(u32*out){*out=78;return 0;}
 Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*out){out->battery_charging=true;return 0;}
 Result nsGetStorageSize(NcmStorageId id,s64*total,s64*free){assert(mode("system"));storage_reads++;*total=id==NcmStorageId_BuiltInUser?1000:2000;*free=500;return 0;}
 u64 armGetSystemTick(void){return loops*UINT64_C(1000000000);}u64 armTicksToNs(u64 t){return t;}
+
+/* Real host worker threads and recording audio service doubles. */
+static void*start_thread(void*ctx){Thread*t=ctx;t->entry(t->arg);return NULL;}
+Result threadCreate(Thread*t,void(*entry)(void*),void*arg,void*stack,size_t size,int priority,int cpu){(void)stack;(void)size;(void)priority;(void)cpu;t->entry=entry;t->arg=arg;return 0;}
+Result threadStart(Thread*t){return (Result)pthread_create(&t->id,NULL,start_thread,t);}
+Result threadWaitForExit(Thread*t){return (Result)pthread_join(t->id,NULL);}
+Result threadClose(Thread*t){(void)t;return 0;}
+void mutexInit(Mutex*m){assert(!pthread_mutex_init(m,NULL));}
+void mutexLock(Mutex*m){assert(!pthread_mutex_lock(m));}
+void mutexUnlock(Mutex*m){assert(!pthread_mutex_unlock(m));}
+void svcSleepThread(int64_t ns){if(ns>0){struct timespec t={ns/1000000000,ns%1000000000};nanosleep(&t,NULL);}}
+Result audoutInitialize(void){return mode("audio")?0:1;}
+void audoutExit(void){assert(audio_stopped);}
+u32 audoutGetSampleRate(void){return 48000;}
+u32 audoutGetChannelCount(void){return 2;}
+PcmFormat audoutGetPcmFormat(void){return PcmFormat_Int16;}
+Result audoutStartAudioOut(void){audio_started=true;return 0;}
+Result audoutStopAudioOut(void){audio_stopped=true;return 0;}
+Result audoutAppendAudioOutBuffer(AudioOutBuffer*b){assert(audio_started&&!audio_stopped&&audio_count<3&&!((uintptr_t)b->buffer%4096)&&b->buffer_size==4096&&b->data_size==4096);int16_t*p=b->buffer;for(unsigned i=0;i<2048;i++)if(p[i])audio_nonzero=true;audio_queue[audio_count++]=b;audio_submitted++;return 0;}
+Result audoutGetReleasedAudioOutBuffer(AudioOutBuffer**b,u32*n){if(!audio_count){*b=NULL;*n=0;return 0;}*b=audio_queue[0];*n=1;memmove(audio_queue,audio_queue+1,(--audio_count)*sizeof audio_queue[0]);return 0;}
+Result audoutFlushAudioOutBuffers(bool*flushed){audio_count=0;*flushed=true;return 0;}

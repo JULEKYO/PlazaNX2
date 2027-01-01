@@ -50,3 +50,12 @@ When a native compile really succeeds:
 5. Result must be reported as actual console hardware testing by the owner; do not infer 60 FPS or a final visual launcher.
 
 No NRO artifact, hardware startup, handheld/dock UI, audio or loader return has been verified here.
+
+
+## Verified native diagnostic compilation
+[R20 GitHub Actions run 53180808570](https://github.com/JULEKYO/PlazaNX2/actions/runs/53180808570)
+successfully built both native NRO targets from commit
+`ebf3a85b5dc1af4c5c801a1d5a419610c51d9d6e`, with libounce 20261127-1,
+devkitA64 r31-1 and switch-tools 1.13.1-1. The build stored no artifact
+and did not publish anything. Physical startup, rendering, audio and loader
+return still need a separate-app device trial.
