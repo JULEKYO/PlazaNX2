@@ -29,6 +29,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | In-menu Update Center | Menu and release parser tested; native HTTPS and installation pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
 | Declarative custom layouts and adjustable 3DS grid | Host-tested editor and persistence |
+| USB mouse, Joy-Con 2 pointer and touch | Native API adapter exercised against host doubles; hardware verification pending |
 | Custom background/font assets, additional archive metadata and supported game integration | In development |
 
 The launcher does not include commercial games, firmware, keys or proprietary music. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
@@ -78,7 +79,7 @@ If you produce a diagnostic build, install it only as a **separate homebrew appl
 ## Documentation
 
 - [Launcher architecture and session lifecycle](docs/SESSION.md)
-- [Menu and appearance](docs/MENU-VIEW.md) · [Appearance settings](docs/APPEARANCE.md) · [Custom layouts](docs/CUSTOM-LAYOUT.md)
+- [Menu and appearance](docs/MENU-VIEW.md) · [Appearance settings](docs/APPEARANCE.md) · [Custom layouts](docs/CUSTOM-LAYOUT.md) · [Pointer controls](docs/POINTER.md)
 - [Library and organization](docs/LIBRARY-VIEWS.md) · [Discovery](docs/DISCOVERY.md) · [Local icons](docs/LOCAL-ICONS.md) · [Config format](docs/LIBRARY-CONFIG.md)
 - [Game integration and compatibility](docs/SWITCH-GAME-INTEGRATION.md)
 - [Audio](docs/AUDIO.md) · [Update Center](docs/UPDATES.md) · [System information](docs/SYSTEM-STATUS.md)

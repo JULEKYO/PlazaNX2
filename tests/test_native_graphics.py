@@ -3,7 +3,7 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/icon_decode.c","src/ui/icon_cache.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
@@ -35,7 +35,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("icon",0,"begins=11 ends=11 loads=0")
     run("updates",0,"begins=11 ends=11 loads=0")
     assert config.exists()
-    saved=config.read_bytes();assert saved.startswith(b"PLZPA001")
+    saved=config.read_bytes();assert saved.startswith(b"PLZPA001") and struct.unpack_from("<I",saved,8)[0]==1
     run("library",0,"begins=11 ends=11 loads=0")
     lib=config.parent/"plz-library.v1"
     assert lib.exists() and lib.read_bytes().startswith(b"PLZLIB01")
@@ -45,6 +45,9 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     data=lib.read_bytes()
     assert struct.unpack_from("<I",data,12)[0]==1, "virtual folder saved through controller"
     run("launch",0,"begins=7 ends=7 loads=1")
+    run("mouse",0,"begins=6 ends=6 loads=1")
+    run("joymouse",0,"begins=6 ends=6 loads=1")
+    run("touch",0,"begins=6 ends=6 loads=1")
     run("installed",0,"begins=7 ends=7 loads=0 system=1")
     run("system",0,"begins=11 ends=11 loads=0 system=0")
     music=config.parent.parent/"music.wav"
@@ -58,4 +61,4 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     layout_saved=(config.parent/"layout.v1").read_text()
     assert "enabled=1" in layout_saved and "columns=6" in layout_saved
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence and clean return, fresh NRO and separately revalidated system title request then cleanup")
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence, mouse/Joy-Con/touch double-tap paths and clean return, fresh NRO and separately revalidated system title request then cleanup")

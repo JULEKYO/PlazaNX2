@@ -46,6 +46,8 @@ void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtonsDown(PadState*p){
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
+ if(mode("mouse")||mode("touch"))return 0;
+ if(mode("joymouse"))return p->frame==5||p->frame==7?HidNpadButton_L:0;
  if(mode("system")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=5)return HidNpadButton_Down;if(p->frame==6)return HidNpadButton_A;if(p->frame==7)return HidNpadButton_X;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==10)return HidNpadButton_Plus;if(p->frame==11)return HidNpadButton_Up;if(p->frame==12)return HidNpadButton_A;return 0;}
  if(mode("layout")){if(p->frame==1||p->frame==10)return HidNpadButton_Plus;if(p->frame==2||p->frame==3||p->frame==11)return HidNpadButton_Up;if(p->frame==4||p->frame==8||p->frame==12)return HidNpadButton_A;if(p->frame==5||p->frame==7)return HidNpadButton_Right;if(p->frame==6)return HidNpadButton_Down;return 0;}
  if(mode("audio")){if(p->frame==1||p->frame==10)return HidNpadButton_Plus;if(p->frame==2||p->frame==3||p->frame==5)return HidNpadButton_Down;if(p->frame==4||p->frame==7||p->frame==12)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_Right;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==11)return HidNpadButton_Up;return 0;}
@@ -83,9 +85,9 @@ u64 padGetButtonsDown(PadState*p){
  return 0;
 }
 bool appletMainLoop(void){if(mode("audio"))svcSleepThread(8000000);return ++loops<=14;}
-bool envHasNextLoad(void){return mode("launch");}
+bool envHasNextLoad(void){return mode("launch")||mode("mouse")||mode("joymouse")||mode("touch");}
 Result envSetNextLoad(const char*p,const char*a){
- assert(mode("launch"));assert(!strcmp(p,"sdmc:/switch/test.nro"));
+ assert(mode("launch")||mode("mouse")||mode("joymouse")||mode("touch"));assert(!strcmp(p,"sdmc:/switch/test.nro"));
  assert(!strcmp(a,"\"sdmc:/switch/test.nro\""));loads++;return 0;
 }
 
@@ -116,7 +118,7 @@ Result psmInitialize(void){return mode("system")?0:1;}void psmExit(void){assert(
 Result psmGetBatteryChargePercentage(u32*out){*out=78;return 0;}
 Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*out){out->battery_charging=true;return 0;}
 Result nsGetStorageSize(NcmStorageId id,s64*total,s64*free){assert(mode("system"));storage_reads++;*total=id==NcmStorageId_BuiltInUser?1000:2000;*free=500;return 0;}
-u64 armGetSystemTick(void){return loops*UINT64_C(1000000000);}u64 armTicksToNs(u64 t){return t;}
+u64 armGetSystemTick(void){return loops*(mode("mouse")||mode("joymouse")||mode("touch")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
 
 /* Real host worker threads and recording audio service doubles. */
 static void*start_thread(void*ctx){Thread*t=ctx;t->entry(t->arg);return NULL;}
@@ -138,3 +140,14 @@ Result audoutStopAudioOut(void){audio_stopped=true;return 0;}
 Result audoutAppendAudioOutBuffer(AudioOutBuffer*b){assert(audio_started&&!audio_stopped&&audio_count<3&&!((uintptr_t)b->buffer%4096)&&b->buffer_size==4096&&b->data_size==4096);int16_t*p=b->buffer;for(unsigned i=0;i<2048;i++)if(p[i])audio_nonzero=true;audio_queue[audio_count++]=b;audio_submitted++;return 0;}
 Result audoutGetReleasedAudioOutBuffer(AudioOutBuffer**b,u32*n){if(!audio_count){*b=NULL;*n=0;return 0;}*b=audio_queue[0];*n=1;memmove(audio_queue,audio_queue+1,(--audio_count)*sizeof audio_queue[0]);return 0;}
 Result audoutFlushAudioOutBuffers(bool*flushed){audio_count=0;*flushed=true;return 0;}
+
+/* Pointer API recording doubles; physical sensors are not claimed. */
+Result padPointerInitialize(PadPointer*p,s32 w,s32 h){assert(w==1280&&h==720);memset(p,0,sizeof*p);return mode("joymouse")?0:1;}
+void padPointerUpdate(PadPointer*p,const PadState*pad){assert(mode("joymouse"));p->engaged=p->active=pad->frame>=3;p->x=905;p->y=232;p->delta_x=pad->frame==3?1:0;p->buttons_old=p->buttons_cur;p->buttons_cur=(pad->frame==5||pad->frame==7)?1:0;}
+u32 padPointerGetButtonsDown(const PadPointer*p){return p->buttons_cur&~p->buttons_old;}
+void padPointerExit(PadPointer*p){(void)p;assert(mode("joymouse"));}
+void hidInitializeMouse(void){}
+size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if(!mode("mouse")||loops<3)return 0;memset(m,0,sizeof*m);m->attributes=HidMouseAttribute_IsConnected;m->sampling_number=loops;if(loops==3){m->delta_x=265;m->delta_y=-128;}if(loops==5||loops==7)m->buttons=1;return 1;}
+Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert(w==1280&&h==720);return mode("touch")?0:1;}
+void hidInitializeTouchScreen(void){assert(mode("touch"));}
+size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&mode("touch"));memset(t,0,sizeof*t);t->sampling_number=loops;if(loops==4||loops==6){t->count=1;t->touches[0].x=905;t->touches[0].y=232;}return 1;}

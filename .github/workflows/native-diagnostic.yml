@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile NUP metadata-only reader and SHA-256 integrity checks.
+# Compile native Joy-Con 2 pointer, mouse, and touch adapter.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:

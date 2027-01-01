@@ -89,4 +89,16 @@ Result audoutStartAudioOut(void);Result audoutStopAudioOut(void);
 Result audoutAppendAudioOutBuffer(AudioOutBuffer*);
 Result audoutGetReleasedAudioOutBuffer(AudioOutBuffer**,u32*);
 Result audoutFlushAudioOutBuffers(bool*);
+typedef struct {bool active,engaged;int32_t x,y,delta_x,delta_y,wheel_delta_y;u32 buttons_cur,buttons_old;} PadPointer;
+typedef struct {u64 sampling_number;int32_t x,y,delta_x,delta_y,wheel_delta_x,wheel_delta_y;u32 buttons,attributes;} HidMouseState;
+typedef struct {u32 x,y;} HidTouchState;
+typedef struct {u64 sampling_number;s32 count;HidTouchState touches[16];} HidTouchScreenState;
+enum {HidMouseButton_Left=1,HidMouseButton_Right=2,HidMouseAttribute_IsConnected=2};
+Result padPointerInitialize(PadPointer*,s32,s32);
+void padPointerUpdate(PadPointer*,const PadState*);
+u32 padPointerGetButtonsDown(const PadPointer*);
+void padPointerExit(PadPointer*);
+void hidInitializeMouse(void);size_t hidGetMouseStates(HidMouseState*,size_t);
+Result hidSetTouchScreenOutputRanges(s32,s32);
+void hidInitializeTouchScreen(void);size_t hidGetTouchScreenStates(HidTouchScreenState*,size_t);
 #endif

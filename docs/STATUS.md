@@ -17,7 +17,7 @@ production readiness.
 | Overlay & exit | Explicit normal NRO cleanup and return; backend overlay limitation documented | Supported backend session tests and accepted runtime overlay/return capability |
 | Status & storage | Actual libounce time/battery/storage adapter against host doubles; common status bar and system panel | Native service availability and performance, additional measured runtime information |
 | Settings & updater | Controller screens, source catalog, version comparison, bounded JSON and optional HTTPS transport | Native TLS, installed version detection, verified staged Plaza update and rollback |
-| Controls/context menu | Basic buttons, paging, view cycle, favourites, palette adjustments and virtual organization context actions | Complete context menu, custom controls and touch |
+| Controls/context menu | Basic buttons, paging, view cycle, favourites, palette adjustments and virtual organization context actions | USB/Joy-Con pointer and touch adapter host-tested; complete pointer coverage and custom controls/device validation |
 | Performance & release | Host strict/sanitizer runs, recording integration stubs, pixel bounds | Native diagnostic build passed R20; physical handheld/docked tests, performance, install/recovery ZIP and release |
 
 Unsupported launch/overlay mechanisms must remain documented and disabled rather
