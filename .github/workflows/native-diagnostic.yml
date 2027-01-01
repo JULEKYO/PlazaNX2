@@ -1,12 +1,14 @@
 name: Native Switch 2 diagnostic
 # Compile physical-device feedback fixes: 1080p, actual metadata and streamed Ogg Opus.
-# One automatic smoke build when this workflow is introduced/changed;
-# subsequent diagnostics can be dispatched manually. No release deployment.
+# Explicitly marked source changes can trigger a diagnostic; manual dispatch remains available. No release deployment.
 on:
   push:
     branches: [main]
     paths:
       - ".github/workflows/native-diagnostic.yml"
+      - "src/**"
+      - "tests/**"
+      - "Makefile*"
   workflow_dispatch:
     inputs:
       retain_device_test:
@@ -22,7 +24,7 @@ jobs:
   diagnostic:
     # Standard public-repository runner only. No caches, paid runners,
     # package publication. Optional 1-day test artifact only on explicit request.
-    if: github.event.repository.private == false
+    if: github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[device-test]'))
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
