@@ -25,5 +25,16 @@ int main(void){
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOMEBREW,0)&&v.count==2);
  assert(plz_folder_delete(l,f)==PLZ_OK&&!plz_library_view_select(&v,l,PLZ_VIEW_FOLDER,f));
  assert(!strcmp(plz_entry_find(l,a)->path,a)&&plz_entry_find(l,a)->folder==0&&plz_entry_find(l,a)->favourite);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0));assert(plz_library_view_sort(&v,l,PLZ_SORT_DISCOVERY));
+ assert(!strcmp(plz_library_view_entry(&v,l,0)->path,a));assert(plz_library_view_choose(&v,0));
+ assert(plz_library_view_reorder(&v,l,-1)==PLZ_INVALID);
+ assert(plz_library_view_reorder(&v,l,1)==PLZ_OK&&v.selected==1&&!strcmp(plz_library_view_entry(&v,l,0)->path,b));
+ assert(plz_entry_record_launch(l,g)==PLZ_INVALID);
+ assert(plz_entry_record_launch(l,b)==PLZ_OK&&plz_entry_record_launch(l,a)==PLZ_OK);
+ assert(plz_library_view_sort(&v,l,PLZ_SORT_RECENT)&&!strcmp(plz_library_view_entry(&v,l,0)->path,a)&&v.selected==0);
+ assert(plz_library_view_sort(&v,l,PLZ_SORT_CATEGORY)&&plz_library_view_entry(&v,l,2)->kind==PLZ_NUP_INVENTORY);
+ uint32_t f2,f3;assert(plz_folder_create(l,"First",0,&f2)==PLZ_OK&&plz_folder_create(l,"Second",0,&f3)==PLZ_OK);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_FOLDERS,0)&&plz_library_view_sort(&v,l,PLZ_SORT_DISCOVERY));
+ assert(plz_library_view_choose(&v,1)&&plz_library_view_reorder(&v,l,-1)==PLZ_OK&&v.selected==0&&plz_library_view_folder(&v,l,0)->id==f3);
  plz_library_free(l);puts("PASS unified library views, stable selection across sort, favourites, virtual membership, visibility, game inventory separate and paths unchanged");
 }

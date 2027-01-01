@@ -53,6 +53,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     data=lib.read_bytes()
     assert struct.unpack_from("<I",data,12)[0]==1, "virtual folder saved through controller"
     run("launch",0,"begins=7 ends=7 loads=1")
+    assert lib.read_bytes().startswith(b"PLZLIB04"), "accepted ordinary NRO request stores recent history"
     run("mouse",0,"begins=6 ends=6 loads=1")
     run("joymouse",0,"begins=6 ends=6 loads=1")
     run("touch",0,"begins=6 ends=6 loads=1")

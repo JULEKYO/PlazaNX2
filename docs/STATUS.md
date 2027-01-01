@@ -10,15 +10,15 @@ production readiness.
 | Six layouts | Source-rendered layouts, clipping and long-name overlap tests | Native UI, touch, cover/asset polish, device profiling |
 | Themes/custom layouts | Per-style RGB editor, declarative custom layouts, controller geometry editor and persistent 3DS density; local PNG/JPEG background reload and actual raster output | External fonts, animations and advanced buttons |
 | Directory/config | Dedicated guarded config and backup, read-only discovery | Final packaging and safe migration of Plaza preferences |
-| Audio | Bounded stream PCM WAV mixer, actual native audout worker control flow, saved independent gains, theme reload | Native compile/playback, local track selection, live device tests |
-| Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools, display aliases and folder color presets | Folder icons/styles, manual/recent sort, touch controls |
+| Audio | Bounded stream PCM WAV mixer, actual native audout worker control flow, saved independent gains, theme reload; native compiled | Real device playback, local track selection |
+| Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools, display aliases and folder color presets, persisted manual/category/recent request ordering | Folder icons/styles, drag reorder and hardware controls |
 | Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, system NS provider and returned control metadata; recorded system title request | Native service verification, split sets, compressed titles, archive platform metadata; NUP default metadata and icon read tested, device verification of local icon rendering |
 | BreRun | Documented ordinary NRO shortcut handoff and original backend UI as an option | Exact supported native game launch and return validation, same profile/mode/slot |
 | Overlay & exit | Explicit normal NRO cleanup and return; backend overlay limitation documented | Supported backend session tests and accepted runtime overlay/return capability |
 | Status & storage | Actual libounce time/battery/storage adapter against host doubles; common status bar and system panel | Native service availability and performance, additional measured runtime information |
 | Settings & updater | Controller screens, source catalog, version comparison, bounded JSON and optional HTTPS transport | Native TLS, installed version detection, verified staged Plaza update and rollback |
 | Controls/context menu | Basic buttons, paging, view cycle, favourites, palette adjustments and virtual organization context actions | USB/Joy-Con pointer and touch adapter host-tested; complete pointer coverage and custom controls/device validation |
-| Performance & release | Host strict/sanitizer runs, recording integration stubs, pixel bounds | Native diagnostic build passed R24; physical handheld/docked tests, performance, install/recovery ZIP and release |
+| Performance & release | Host strict/sanitizer runs, recording integration stubs, pixel bounds | Native diagnostic build passed R26; physical handheld/docked tests, performance, install/recovery ZIP and release |
 
 Unsupported launch/overlay mechanisms must remain documented and disabled rather
 than delaying or misrepresenting an otherwise stable release. The first

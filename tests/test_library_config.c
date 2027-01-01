@@ -95,6 +95,22 @@ int main(void){
  assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
  free(v3);assert(!unlink(p));bytes(p,good,n);assert(plz_library_load(loaded,dir)==PLZ_CONFIG_OK);
  assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);assert(!unlink(p));
+ /* V4 persists actual manual order, chosen sort and accepted request history. */
+ assert(plz_library_set_sort(l,PLZ_SORT_RECENT)==PLZ_OK);
+ assert(plz_entry_swap_order(l,a,b)==PLZ_OK&&plz_folder_swap_order(l,f,g)==PLZ_OK);
+ assert(plz_entry_record_launch(l,a)==PLZ_OK&&plz_entry_record_launch(l,"title:0000000000001234")==PLZ_OK);
+ assert(plz_library_save(l,dir)==PLZ_CONFIG_OK&&plz_library_load(loaded,dir)==PLZ_CONFIG_OK);
+ assert(plz_library_sort_mode(loaded)==PLZ_SORT_RECENT);
+ assert(plz_entry_find(loaded,a)->manual_order==2&&plz_entry_find(loaded,b)->manual_order==1);
+ assert(plz_folder_at(loaded,0)->manual_order==2&&plz_folder_at(loaded,1)->manual_order==1);
+ assert(plz_entry_find(loaded,a)->last_used==1&&plz_entry_find(loaded,"title:0000000000001234")->last_used==2);
+ assert(plz_entry_record_launch(loaded,b)==PLZ_OK&&plz_entry_find(loaded,b)->last_used==3);
+ assert(plz_entry_discover(loaded,"sdmc:/switch/C.nro","C",PLZ_HOME_BREW)==PLZ_OK&&plz_entry_find(loaded,"sdmc:/switch/C.nro")->manual_order==4);
+ assert(plz_folder_delete(loaded,g)==PLZ_OK&&plz_folder_at(loaded,0)->manual_order==1);
+ size_t v4n;unsigned char*v4=readall(p,&v4n);assert(!memcmp(v4,"PLZLIB04",8));
+ size_t first_rank=28+12+u32(v4+28+8);put32(v4+first_rank,0);fixcrc(v4,v4n);bytes(p,v4,v4n);assert(!unlink(bak));
+ assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
+ free(v4);assert(!unlink(p));bytes(p,good,n);assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);assert(!unlink(p));
  free(good);free(bad);plz_library_free(l);plz_library_free(loaded);plz_library_free(sentinel);
  assert(!unlink(bak)&&!unlink(outside)&&!rmdir(dir));
  puts("PASS versioned config roundtrip, stable IDs, CRC, validated duplicate/unknown fields, rollback, backup/recovery, exclusive temps, symlink/other-save guard");

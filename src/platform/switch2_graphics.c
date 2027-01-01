@@ -139,7 +139,7 @@ static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok)
   PlzConfigResult saved=dir_ok?plz_session_save(s):PLZ_CONFIG_IO;
   snprintf(v->notice,sizeof v->notice,"%s",saved==PLZ_CONFIG_OK?"Library changes saved":"Library changed in memory - not saved");
   entries(v,s);
- }else if(r==PLZ_ORG_VIEW_CHANGED){entries(v,s);snprintf(v->notice,sizeof v->notice,"Sort changed for this session");}
+ }else if(r==PLZ_ORG_VIEW_CHANGED){PlzConfigResult saved=dir_ok?plz_session_save(s):PLZ_CONFIG_IO;entries(v,s);snprintf(v->notice,sizeof v->notice,"%s",saved==PLZ_CONFIG_OK?"Sort saved":"Sort changed in memory - not saved");}
 }
 static void audio_suspend(View*v){plz_audio_device_close(v->audio);v->audio=NULL;}
 static void audio_resume(View*v){if(!v->audio)v->audio=plz_audio_device_open(v->appearance.style,v->audio_pref);}
@@ -200,7 +200,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
     const PlzLoader loader={loader_available,loader_set_next,NULL};
     audio_suspend(v);
     PlzLaunchResult r=plz_launch_homebrew(s,"sdmc:/switch/nx2-brerun/nx2-brerun.nro",&loader);
-    if(r==PLZ_LAUNCH_READY)return true;
+    if(r==PLZ_LAUNCH_READY){(void)plz_entry_record_launch(plz_session_library(s),"sdmc:/switch/nx2-brerun/nx2-brerun.nro");if(dir_ok)(void)plz_session_save(s);return true;}
     audio_resume(v);
     snprintf(v->notice,sizeof v->notice,"Existing BreRun unavailable; use its official updater");
    }else snprintf(v->notice,sizeof v->notice,"Official release source shown; automatic installation unavailable");
@@ -267,7 +267,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   if(v->entry[v->selected]&&v->entry[v->selected]->kind==PLZ_INSTALLED_TITLE){
    audio_suspend(v);
    PlzSystemLaunchResult r=plz_installed_launch(&v->installed,l,v->entry[v->selected]->path);
-   if(r==PLZ_SYSTEM_LAUNCH_REQUESTED)return true;
+   if(r==PLZ_SYSTEM_LAUNCH_REQUESTED){(void)plz_entry_record_launch(l,v->entry[v->selected]->path);if(dir_ok)(void)plz_session_save(s);return true;}
    audio_resume(v);
    snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_SYSTEM_LAUNCH_NOT_FRESH?"System record no longer verified":r==PLZ_SYSTEM_LAUNCH_UNAVAILABLE?"System launch unavailable":"System rejected launch");
    return false;
@@ -276,7 +276,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   const PlzLoader loader={loader_available,loader_set_next,NULL};
   audio_suspend(v);
   PlzLaunchResult r=plz_launch_homebrew(s,v->entry[v->selected]->path,&loader);
-  if(r==PLZ_LAUNCH_READY)return true;
+  if(r==PLZ_LAUNCH_READY){(void)plz_entry_record_launch(l,v->entry[v->selected]->path);if(dir_ok)(void)plz_session_save(s);return true;}
   audio_resume(v);
   snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_LAUNCH_NOT_HOME_BREW?"Not a fresh ordinary NRO":r==PLZ_LAUNCH_UNAVAILABLE?"Loader ABI unavailable":"Loader request rejected");
  }
@@ -403,7 +403,7 @@ int main(void){
  View*v=calloc(1,sizeof *v);int result=0;
  if(v){v->icons=plz_icon_cache_new();v->visual=calloc(PLZ_LIBRARY_MAX,sizeof *v->visual);v->entry=calloc(PLZ_LIBRARY_MAX,sizeof *v->entry);}
  if(!v||!v->visual||!v->entry||!s){result=4;goto cleanup;}
- plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);plz_update_init(&v->updates);
+ plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);v->library_view.sort=plz_library_sort_mode(plz_session_library(s));plz_update_init(&v->updates);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
  plz_layout_defaults(&v->layout);if(dir_ok)(void)plz_layout_load(CONFIG_DIR,&v->layout);background_reload(v);
  v->audio_pref=v->audio_saved=plz_audio_pref_defaults();if(dir_ok&&plz_audio_pref_load(CONFIG_DIR,&v->audio_pref)==PLZ_AUDIO_PREF_OK)v->audio_saved=v->audio_pref;

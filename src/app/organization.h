@@ -3,8 +3,8 @@
 #define PLZ_ORGANIZATION_H
 #include "library_view.h"
 typedef enum {PLZ_ORG_CLOSED,PLZ_ORG_ACTIONS,PLZ_ORG_NAME,PLZ_ORG_FOLDER_PICK,PLZ_ORG_CONFIRM,PLZ_ORG_COLOR} PlzOrgStage;
-typedef enum {PLZ_ORG_CREATE,PLZ_ORG_RENAME_FOLDER,PLZ_ORG_DELETE_FOLDER,PLZ_ORG_MOVE,PLZ_ORG_REMOVE,PLZ_ORG_HIDE,PLZ_ORG_FAVOURITE,PLZ_ORG_SORT_ASC,PLZ_ORG_SORT_DESC,PLZ_ORG_SORT_FAV,PLZ_ORG_SORT_DISCOVERY,PLZ_ORG_ALIAS,PLZ_ORG_CLEAR_ALIAS,PLZ_ORG_FOLDER_COLOR} PlzOrgAction;
-typedef struct {PlzOrgStage stage;PlzOrgAction actions[14],pending;size_t count,selected;uint32_t folder;char identity[PLZ_PATH_CAP],name[PLZ_NAME_CAP];PlzResult result;} PlzOrganization;
+typedef enum {PLZ_ORG_CREATE,PLZ_ORG_RENAME_FOLDER,PLZ_ORG_DELETE_FOLDER,PLZ_ORG_MOVE,PLZ_ORG_REMOVE,PLZ_ORG_HIDE,PLZ_ORG_FAVOURITE,PLZ_ORG_SORT_ASC,PLZ_ORG_SORT_DESC,PLZ_ORG_SORT_FAV,PLZ_ORG_SORT_DISCOVERY,PLZ_ORG_ALIAS,PLZ_ORG_CLEAR_ALIAS,PLZ_ORG_FOLDER_COLOR,PLZ_ORG_SORT_CATEGORY,PLZ_ORG_SORT_RECENT,PLZ_ORG_EARLIER,PLZ_ORG_LATER} PlzOrgAction;
+typedef struct {PlzOrgStage stage;PlzOrgAction actions[18],pending;size_t count,selected;uint32_t folder;char identity[PLZ_PATH_CAP],name[PLZ_NAME_CAP];PlzResult result;} PlzOrganization;
 typedef enum {PLZ_ORG_CANCEL,PLZ_ORG_STAY,PLZ_ORG_CHANGED,PLZ_ORG_VIEW_CHANGED} PlzOrgOutcome;
 void plz_org_open(PlzOrganization*o,const PlzLibraryView*v,const PlzLibrary*l);
 const char *plz_org_action_name(PlzOrgAction a);

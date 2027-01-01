@@ -41,5 +41,9 @@ int main(void){
  assert(!strcmp(plz_entry_display_name(plz_library_view_entry(&v,l,0)),"Z APP"));
  assert(!strcmp(plz_entry_find(l,a)->name,"App")&&!strcmp(plz_entry_find(l,a)->path,a));
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_CLEAR_ALIAS);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&v.selected==1);
+ plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SORT_DISCOVERY);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_VIEW_CHANGED&&plz_library_sort_mode(l)==PLZ_SORT_DISCOVERY);
+ assert(plz_library_view_choose(&v,0));plz_org_open(&o,&v,l);select(&o,PLZ_ORG_LATER);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&v.selected==1);
+ assert(!strcmp(plz_library_view_entry(&v,l,1)->path,a));
+ plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SORT_CATEGORY);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_VIEW_CHANGED&&plz_library_sort_mode(l)==PLZ_SORT_CATEGORY);
  plz_library_free(l);puts("PASS folder create/rename/move apps and games/delete-confirm, hide/unhide/favourite/sort, exact paths, controller keyboard and nonoverlapping views");
 }
