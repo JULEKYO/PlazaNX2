@@ -5,7 +5,7 @@
 static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)color;(void)radius;assert(r.w>0&&r.h>0&&r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);(*(unsigned*)ctx)++;}
 static void text(void*ctx,PlzRect r,int font,uint32_t c,PlzTextAlign a,const char*t){(void)c;(void)a;assert(font>0&&t);rect(ctx,r,0,c);}
 int main(void){
- const unsigned caps[]={12,12,18,15,5,8};
+ const unsigned caps[]={12,4,18,15,5,6};
  PlzCustomColors color={0};
  assert(plz_custom_color_set(&color,PLZ_BG,"#123456"));
  assert(plz_custom_color_set(&color,PLZ_ACCENT,"#Ff0000"));
@@ -17,7 +17,12 @@ int main(void){
    for(unsigned k=0;k<l.capacity;k++){PlzRect r=l.tiles[k];assert(r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);
     for(unsigned j=0;j<k;j++){PlzRect o=l.tiles[j];assert(r.x>=o.x+o.w||o.x>=r.x+r.w||r.y>=o.y+o.h||o.y>=r.y+r.h);}
     size_t index=999;assert(plz_menu_touch(&l,r.x+r.w/2,r.y+r.h/2,1280,720,&index)==(k<l.visible));if(k<l.visible)assert(index==l.start+k);
-    if(k<l.visible){assert(plz_menu_touch(&l, (r.x+r.w/2)*2,(r.y+r.h/2)*2,2560,1440,&index)&&index==l.start+k);}
+    if(k<l.visible){int x=r.x+r.w/2,y=r.y+r.h/2;
+     assert(plz_menu_touch(&l,x*2,y*2,2560,1440,&index)&&index==l.start+k);
+     assert(plz_menu_touch(&l,x*3/2,y*3/2,1920,1080,&index)&&index==l.start+k);
+     assert(plz_menu_touch(&l,x*3/2,y*3/2+60,1920,1200,&index)&&index==l.start+k);
+     assert(!plz_menu_touch(&l,x*3/2,0,1920,1200,&index));
+    }
    }
    if(n){assert(plz_menu_move((PlzStyle)s,n,sel,1,1,1)<n);assert(plz_menu_move((PlzStyle)s,n,sel,-1,-1,-1)<n);}
   }
@@ -26,7 +31,7 @@ int main(void){
   PlzPaint p={rect,text,&cmds};plz_menu_paint(&l,&color,e,24,&p);assert(cmds>20);
  }
  plz_custom_color_clear(&color,PLZ_BG);assert(plz_theme_color(PLZ_WII,&color,PLZ_BG)!=0x123456);
- assert(plz_menu_move(PLZ_DS,24,5,1,0,0)==5);assert(plz_menu_move(PLZ_DS,24,5,0,1,0)==11);
+ assert(plz_menu_move(PLZ_DS,24,5,1,0,0)==6);assert(plz_menu_move(PLZ_DS,24,5,0,1,0)==7);
  assert(plz_menu_move(PLZ_SWITCH,24,5,0,1,0)==5);
  puts("PASS six distinct layouts, page and hit testing, scaled controller navigation, valid custom RGB slots and actual draw commands");
 }
