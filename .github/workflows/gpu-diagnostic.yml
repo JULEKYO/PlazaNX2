@@ -29,7 +29,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libgles2-mesa-dev
-          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui src/ui/gpu_paint.c src/ui/menu_view.c tests/test_gpu_pixels.c -lEGL -lGLESv2 -o /tmp/plz-gpu-pixel
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui src/ui/gpu_paint.c src/ui/gpu_timer.c src/ui/menu_view.c tests/test_gpu_pixels.c -lEGL -lGLESv2 -o /tmp/plz-gpu-pixel
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-pixel
           python3 tests/test_gpu_full_host.py
           cc -O1 -g -std=c11 -pedantic -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc/ui -Isrc/core src/core/library.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_observer.c -o /tmp/plz-icon-observer

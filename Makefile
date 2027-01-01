@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native $(BUILD)/test_brerun_association $(BUILD)/test_icon_observer $(BUILD)/test_home_toolbar $(BUILD)/test_direct_drag $(BUILD)/test_discovery_r41 $(BUILD)/test_plugins_switch2
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native $(BUILD)/test_brerun_association $(BUILD)/test_icon_observer $(BUILD)/test_home_toolbar $(BUILD)/test_direct_drag $(BUILD)/test_discovery_r41 $(BUILD)/test_plugins_switch2 $(BUILD)/test_file_ops $(BUILD)/test_file_ops_fat $(BUILD)/test_file_ops_panel $(BUILD)/test_cpu_metrics $(BUILD)/test_cpu_native
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -63,7 +63,13 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_direct_drag
 	./$(BUILD)/test_discovery_r41
 	./$(BUILD)/test_plugins_switch2
+	./$(BUILD)/test_file_ops
+	./$(BUILD)/test_file_ops_fat
+	./$(BUILD)/test_file_ops_panel
+	./$(BUILD)/test_cpu_metrics
+	./$(BUILD)/test_cpu_native
 	python3 tests/test_audio_timing.py
+	$(MAKE) test-local-player
 	python3 tests/test_installed_ns.py
 	python3 tests/test_native_smoke.py
 	python3 tests/test_native_graphics.py
@@ -179,6 +185,7 @@ test-sanitize:
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/ui -Isrc/audio src/core/library.c src/ui/appearance.c src/ui/layout_config.c src/ui/menu_view.c src/audio/preferences.c tests/test_config_fat_replace.c -Wl,--wrap=rename -o $(BUILD)/test_config_fat_replace_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_config_fat_replace_sanitize
 	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_audio_timing.py
+	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_local_device.py
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/organization.c tests/test_home_view.c -o $(BUILD)/test_home_view_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_home_view_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c tests/test_menu_r36.c  -o $(BUILD)/test_menu_r36_sanitize
@@ -375,3 +382,30 @@ $(BUILD)/test_discovery_r41: src/core/library.c src/discovery/scan.c src/discove
 $(BUILD)/test_plugins_switch2: src/platform/plugins_switch2.c tests/test_plugins_switch2.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -pthread -Itests/plugins_stub -Isrc/platform $^ -o $@
+
+$(BUILD)/test_file_ops: src/app/file_ops.c src/core/sha256.c tests/test_file_ops.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app $^ -o $@
+$(BUILD)/test_file_ops_fat: src/app/file_ops.c src/core/sha256.c tests/test_file_ops.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_TEST_FAT -D__SWITCH__ -Isrc/core -Isrc/app $^ -Wl,--wrap=rename -o $@
+$(BUILD)/test_file_ops_panel: src/app/file_ops.c src/ui/file_ops_panel.c src/app/file_browser.c src/ui/file_browser_view.c src/ui/menu_view.c src/core/library.c src/core/sha256.c tests/test_file_ops_panel.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -Isrc/core -Isrc/app -Isrc/ui $^ -o $@
+
+.PHONY: test-local-player
+test-local-player:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) src/audio/mixer.c src/audio/local_player.c tests/test_local_player.c -o $(BUILD)/test_local_player
+	./$(BUILD)/test_local_player
+	$(CC) $(CFLAGS) $(WARN) -Isrc/audio -Isrc/core -Isrc/ui src/ui/local_player_view.c src/ui/menu_view.c tests/test_local_view.c -o $(BUILD)/test_local_view
+	./$(BUILD)/test_local_view
+	python3 tests/test_local_device.py
+
+$(BUILD)/test_cpu_metrics: src/app/cpu_metrics.c tests/test_cpu_metrics.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/app $^ -o $@
+
+$(BUILD)/test_cpu_native: src/app/cpu_metrics.c src/platform/cpu_metrics_switch2.c tests/test_cpu_native.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_CPU_NATIVE_TEST -pthread -Itests/cpu_metrics_native_stub -Isrc/app -Isrc/platform $^ -o $@

@@ -22,8 +22,8 @@ void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,
   snprintf(line,sizeof line,"Type: %s",kind(r->kind));text(p,(PlzRect){70,220,1140,42},22,fg,PLZ_TEXT_LEFT,line);
   snprintf(line,sizeof line,"Size: %" PRIu64 " bytes",r->bytes);text(p,(PlzRect){70,270,1140,42},22,fg,PLZ_TEXT_LEFT,line);
   text(p,(PlzRect){70,346,1140,42},21,fg,PLZ_TEXT_LEFT,"Metadata as listed. File contents were not opened.");
-  text(p,(PlzRect){70,390,1140,42},21,fg,PLZ_TEXT_LEFT,"No launch, rename, delete, copy or write actions are available.");
-  button(p,prev,surface,fg,"Back");text(p,(PlzRect){44,666,1192,36},20,fg,PLZ_TEXT_CENTER,"A / B Back to directory");return;
+  text(p,(PlzRect){70,390,1140,42},21,fg,PLZ_TEXT_LEFT,"Read-only default. Optional actions only for approved user files.");
+  button(p,prev,surface,fg,"Back");text(p,(PlzRect){44,666,700,36},20,fg,PLZ_TEXT_LEFT,"A / B Back to directory");button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");return;
  }
  button(p,parent,surface,fg,"Parent / Back");button(p,refresh,surface,fg,"Refresh");text(p,(PlzRect){216,90,848,50},24,fg,PLZ_TEXT_CENTER,path);
  size_t count=plz_file_browser_count(b),selected=plz_file_browser_selected(b),start=(selected/PLZ_FILE_BROWSER_PAGE_ROWS)*PLZ_FILE_BROWSER_PAGE_ROWS;
@@ -40,7 +40,7 @@ void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,
  size_t pages=(count+PLZ_FILE_BROWSER_PAGE_ROWS-1)/PLZ_FILE_BROWSER_PAGE_ROWS;snprintf(line,sizeof line,"Page %zu of %zu  |  %zu items",count?start/PLZ_FILE_BROWSER_PAGE_ROWS+1:0,pages,count);text(p,(PlzRect){236,598,808,25},20,fg,PLZ_TEXT_CENTER,line);
  const char*notice=plz_file_browser_notice(b);text(p,(PlzRect){236,625,808,24},17,fg,PLZ_TEXT_CENTER,*notice?notice:state_text(plz_file_browser_state(b)));
  button(p,prev,surface,fg,start?"< Previous":"First page");button(p,next,surface,fg,start+PLZ_FILE_BROWSER_PAGE_ROWS<count?"Next >":"Last page");
- text(p,(PlzRect){44,666,1192,36},20,fg,PLZ_TEXT_CENTER,"A Open / Info   B Parent / Back   X Refresh   L/R or ZL/ZR Page   Read-only");
+ text(p,(PlzRect){44,666,700,36},18,fg,PLZ_TEXT_LEFT,"A Info  B Back  X Refresh  L/R Page  | Read-only default");button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");
 }
 PlzBrowserTouch plz_file_browser_touch(PlzFileBrowser*b,int x,int y){
  if(!b)return PLZ_BROWSER_TOUCH_NONE;

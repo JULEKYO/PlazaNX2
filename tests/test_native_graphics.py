@@ -3,7 +3,7 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c","src/ui/home_toolbar.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
@@ -196,6 +196,34 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert kind==5 and fid==folder_ids[0] and identity=="sdmc:/switch/test.nro" and flags&2
     run("folder_resume",0,"begins=7 ends=7 loads=1") # restart inside folder, no extra navigation
     assert nav_state()[0:2]==(5,folder_ids[0])
+    before_folder=lib.read_bytes()
+    run("folder_out_cancel",0,"loads=0 system=0")
+    assert lib.read_bytes()==before_folder and nav_state()[0:2]==(5,folder_ids[0])
+    run("folder_out",0,"loads=0 system=0")
+    out_data=lib.read_bytes()
+    def folder_members(data):
+        version,nfolders,nentries=struct.unpack_from("<III",data,8)
+        pos=24+(4 if version>=4 else 0)+(4 if version>=5 else 0)
+        for _ in range(nfolders):
+            _,_,n=struct.unpack_from("<III",data,pos);pos+=12+n
+            pos+=(4 if version>=4 else 0)+(4 if version>=5 else 0)+(4 if version>=7 else 0)
+        found={}
+        for _ in range(nentries):
+            _,folder,_,n=struct.unpack_from("<IIII",data,pos);pos+=16
+            ident=data[pos:pos+n].decode();pos+=n
+            n=struct.unpack_from("<I",data,pos)[0];pos+=4+n
+            if version>=3:n=struct.unpack_from("<I",data,pos)[0];pos+=4+n
+            if version>=4:pos+=8
+            found[ident]=folder
+        return found
+    assert folder_members(out_data)["sdmc:/switch/test.nro"]==0
+    # Restore a fixture snapshot solely in the test sandbox. Verify direct
+    # move and Undo in one actual launcher run without touching source NRO.
+    lib.write_bytes(before_folder)
+    reset("home-placement.v1")
+    run("folder_out_undo",0,"loads=0 system=0")
+    assert folder_members(lib.read_bytes())["sdmc:/switch/test.nro"]==folder_ids[0]
+    reset("home-placement.v1")
     reset("plz-library.v1");reset("navigation.v1")
     run("launch_rejected",0,"begins=14 ends=14 loads=0")
     assert not nav.exists(), "rejected loader handoff must not persist navigation"
@@ -296,6 +324,13 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("audio",0,"begins=16 ends=16 loads=0 system=0")
     prefs=(config.parent/"audio.v1").read_bytes()
     assert prefs.startswith(b"PLZAUD01") and prefs[8]==75
+    track=d/"sdmc:/Music/Local test.wav";track.parent.mkdir()
+    with wave.open(str(track),"wb") as w:
+        w.setparams((1,2,48000,0,"NONE","not compressed"))
+        w.writeframes(struct.pack("<h",2222)*48000*45)
+    run("local_player",0,"LOCAL_PLAYER actual PCM observed")
+    assert (config.parent/"audio.v1").read_bytes()[8]==80
+    assert track.exists()
     run("layout",0,"begins=14 ends=14 loads=0")
     layout_saved=(config.parent/"layout.v1").read_text()
     assert "enabled=1" in layout_saved and "columns=6" in layout_saved

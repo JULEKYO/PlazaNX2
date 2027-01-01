@@ -45,6 +45,16 @@ void plazaAudioDestroy(PlazaAudioMixer *m);
 /* Open/validate new track before replacing old. Invalid file leaves old track
  * untouched. Valid replacements crossfade; fade_ms=0 changes immediately. */
 PlazaAudioResult plazaAudioPlayMusic(PlazaAudioMixer *m,const char *path,unsigned fade_ms);
+/* Optional one-shot transport; used by playlist player, legacy menu still loops.
+ * Position and duration in 48k rendered frames (not device buffer release time). */
+typedef struct { uint64_t position,duration; bool active,paused; } PlazaAudioTransport;
+PlazaAudioResult plazaAudioPlayMusicMode(PlazaAudioMixer *,const char *,unsigned fade_ms,bool loop);
+PlazaAudioResult plazaAudioPauseMusic(PlazaAudioMixer *,bool paused);
+PlazaAudioTransport plazaAudioTransport(const PlazaAudioMixer *);
+PlazaAudioResult plazaAudioSeekMusic(PlazaAudioMixer *,uint64_t output_frame);
+typedef struct { uint64_t duration; char title[128],artist[128],album[128]; } PlazaAudioMusicInfo;
+PlazaAudioResult plazaAudioProbeInfo(const char *,PlazaAudioMusicInfo *);
+PlazaAudioResult plazaAudioProbeMusic(const char *,uint64_t *duration);
 PlazaAudioResult plazaAudioStopMusic(PlazaAudioMixer *m,unsigned fade_ms);
 PlazaAudioResult plazaAudioPlaySfx(PlazaAudioMixer *m,const char *path);
 void plazaAudioStopSfx(PlazaAudioMixer *m);

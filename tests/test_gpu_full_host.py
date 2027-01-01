@@ -10,7 +10,7 @@ patched=lab/'integration/patched' if root!=lab else root
 source=ast.parse((root/'tests/test_native_graphics.py').read_text())
 files=next(ast.literal_eval(n.value) for n in source.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='src' for t in n.targets))
 files=[str((patched/f if (patched/f).exists() else root/f)) for f in files]
-files += [str(lab/'src/ui/gpu_paint.c'),str(lab/'tests/gpu_window_host.c')]
+files += [str(lab/'src/ui/gpu_paint.c'),str(lab/'src/ui/gpu_timer.c'),str(lab/'tests/gpu_window_host.c')]
 incs=[patched/'src/ui',lab/'src/ui',lab/'src/platform',*[root/p for p in ['tests/native_graphics_stub','src/app','src/core','src/discovery','src/ui','src/platform','src/audio']]]
 incs.extend(Path(x) for x in os.environ.get('PLZ_GL_HEADERS','').split(':') if x)
 with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:

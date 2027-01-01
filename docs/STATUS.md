@@ -108,3 +108,39 @@ Portable and recording-host tests cover the source and lifecycle; real Switch 2
 launch, service access, touch ergonomics, performance and safe return remain
 physical acceptance gates. Direct Home dragging does not yet replace the
 existing Move-out-of-folder context action.
+
+
+## R42 local music and guarded file operations
+
+Optional local music player is a native-event-loop feature backed by an
+on-demand catalogue worker and the existing output mixer. PCM WAV and supported
+Ogg Opus use real decoders, not placeholder progress. Track selection, seek,
+pause, next/previous, shuffle/repeat, separate music gain from SFX, theme
+restoration and persisted gain were verified against host recording and
+clocked PCM fixtures. Playback is confined to the Plaza lifetime; no system
+background playback or service-account integration is claimed. See
+[Local Music Player](local-player.md).
+
+SD browser remains read-only by default. Optional explicitly confirmed file
+actions operate on a narrow allowlist of ordinary user files, with no overwrite,
+staged checked copies, cancellation and reversible trash. Actual synthetic
+copy/move/rename/restore and a simulated FAT no-overwrite adapter passed host
+tests. Saves, system files, game archives and executables cannot be modified by
+this feature. See [Optional user-file operations](FILE-OPERATIONS.md).
+
+
+R42 adds a direct, explicitly confirmed Home drop zone for apps inside custom
+folders. Pointer or controller hold chooses Home; cancellation preserves the
+original selection and membership, and Undo restores the original virtual
+folder and pin state. Actual recording-host cancellation, move and Undo
+scenarios passed without a loader request.
+
+A developer overlay now samples system idle ticks from each permitted SDK core
+(up to the four IDs exposed by the documented interface) using low-priority
+sleeping workers activated only when requested. Denied counters remain N/A;
+these are **system** utilization readings, not Plaza-only CPU time. The
+experimental GLES renderer uses a bounded nonblocking timer-query ring only
+when EXT_disjoint_timer_query is available; stale/disjoint/unavailable samples
+are not displayed as GPU timings. Real host Mesa query execution and simulated
+native core-counter tests passed. Native GPU timer support, CPU usage, FPS and
+temperatures remain to be measured on the actual device.

@@ -1,0 +1,22 @@
+#!/usr/bin/env python3
+"""Actual portable mixer and native-worker clock model; no console hardware claim."""
+from pathlib import Path
+import tempfile, subprocess, wave, struct, os
+root=Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory(prefix="plz-player-device-") as tmp:
+    d=Path(tmp)
+    def tone(rel,value,seconds):
+        p=d/rel;p.parent.mkdir(parents=True,exist_ok=True)
+        with wave.open(str(p),"wb") as w:
+            w.setparams((1,2,48000,0,"NONE","not compressed"))
+            w.writeframes(struct.pack("<h",value)*48000*seconds)
+    tone("sdmc:/switch/Plaza-NX2/music.wav",1000,2)
+    tone("sdmc:/Music/nested/A track.wav",2222,30)
+    tone("sdmc:/switch/Plaza-NX2/music/B track.wav",4444,30)
+    (d/"sdmc:/Music/invalid.mp3").write_bytes(b"not audio")
+    (d/"sdmc:/Music/invalid.wav").write_bytes(b"not WAV")
+    (d/"sdmc:/Music/link.wav").symlink_to("nested/A track.wav")
+    exe=d/"player"
+    flags=["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []
+    subprocess.run(["cc","-pthread","-std=c11","-Wall","-Wextra","-Werror","-pedantic","-O2",*flags,*["-I"+str(root/p) for p in ("tests/native_graphics_stub","src/audio","src/ui","src/core")],*[str(root/p) for p in ("src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","tests/test_local_device.c")],"-o",str(exe)],check=True)
+    subprocess.run([exe],cwd=d,check=True,timeout=20)

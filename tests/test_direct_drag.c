@@ -65,6 +65,40 @@ int main(void){
  pickup(&d,&v,l,rows,n,from,PLZ_DRAG_TOUCH,6000);drop(&d,&v,l,rows,n,target,PLZ_DRAG_TOUCH,6501);
  size_t temp=rows[target];rows[target]=rows[from];rows[from]=temp;
  assert(plz_direct_drag_confirm(&d,PLZ_DROP_SWAP_OR_MOVE,p,PLZ_DS,&v,l,rows,n)==PLZ_INVALID);assert(plz_home_placement_mode(p,PLZ_DS)==PLZ_HOME_AUTOMATIC);
+ /* Direct move out: custom folder scope, no generated or hidden folder.
+    Pick/drop itself never changes library metadata. */
+ assert(plz_entry_folder(l,a,folder)==PLZ_OK);
+ assert(plz_library_view_open_folder(&v,l,folder)&&plz_direct_drag_scope(&v,l));
+ n=v.count;for(size_t i=0;i<n;i++)rows[i]=i;from=app_slot(&v,l,rows,n,a);assert(from!=SIZE_MAX);
+ pickup(&d,&v,l,rows,n,from,PLZ_DRAG_TOUCH,7000);
+ assert(plz_direct_drag_home_hit(&d,900,680)&&!plz_direct_drag_home_hit(&d,100,100));
+ assert(step(&d,&v,l,rows,n,PLZ_DRAG_TOUCH,PLZ_DRAG_HOME_ZONE,7455,false,true,false,900,680,0,false).kind==PLZ_DRAG_CONSUME);
+ drop(&d,&v,l,rows,n,PLZ_DRAG_HOME_ZONE,PLZ_DRAG_TOUCH,7500);
+ assert(plz_entry_find(l,a)->folder==folder);plz_direct_drag_cancel(&d);assert(plz_entry_find(l,a)->folder==folder);
+ pickup(&d,&v,l,rows,n,from,PLZ_DRAG_CONTROLLER,8000);
+ assert(step(&d,&v,l,rows,n,PLZ_DRAG_CONTROLLER,PLZ_DRAG_HOME_ZONE,8455,false,true,false,0,0,0,false).kind==PLZ_DRAG_CONSUME);
+ drop(&d,&v,l,rows,n,PLZ_DRAG_HOME_ZONE,PLZ_DRAG_CONTROLLER,8500);
+ assert(plz_direct_drag_confirm(&d,PLZ_DROP_TO_HOME,p,PLZ_DS,&v,l,rows,n)==PLZ_OK);
+ assert(plz_entry_find(l,a)->folder==0&&!plz_entry_find(l,a)->on_home);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0));rebuild(p,&v,l,rows,&n);assert(app_slot(&v,l,rows,n,a)!=SIZE_MAX);
+ assert(plz_direct_drag_undo(&d,p,PLZ_DS,&v,l,rows,n)==PLZ_OK&&plz_entry_find(l,a)->folder==folder);
+ assert(plz_entry_folder(l,g,folder)==PLZ_OK&&!plz_entry_find(l,g)->on_home);
+ assert(plz_library_view_open_folder(&v,l,folder));n=v.count;for(size_t i=0;i<n;i++)rows[i]=i;game=app_slot(&v,l,rows,n,g);
+ pickup(&d,&v,l,rows,n,game,PLZ_DRAG_TOUCH,9000);drop(&d,&v,l,rows,n,PLZ_DRAG_HOME_ZONE,PLZ_DRAG_TOUCH,9500);
+ assert(plz_direct_drag_confirm(&d,PLZ_DROP_TO_HOME,p,PLZ_DS,&v,l,rows,n)==PLZ_OK&&plz_entry_find(l,g)->folder==0&&plz_entry_find(l,g)->on_home);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0));rebuild(p,&v,l,rows,&n);assert(app_slot(&v,l,rows,n,g)!=SIZE_MAX);
+ assert(plz_direct_drag_undo(&d,p,PLZ_DS,&v,l,rows,n)==PLZ_OK&&plz_entry_find(l,g)->folder==folder&&!plz_entry_find(l,g)->on_home);
+ assert(plz_entry_on_home(l,g,true)==PLZ_OK); /* Exact previous pinned custom-folder state. */
+ assert(plz_library_view_open_folder(&v,l,folder));n=v.count;for(size_t i=0;i<n;i++)rows[i]=i;game=app_slot(&v,l,rows,n,g);
+ pickup(&d,&v,l,rows,n,game,PLZ_DRAG_CONTROLLER,10000);drop(&d,&v,l,rows,n,PLZ_DRAG_HOME_ZONE,PLZ_DRAG_CONTROLLER,10500);
+ assert(plz_direct_drag_confirm(&d,PLZ_DROP_TO_HOME,p,PLZ_DS,&v,l,rows,n)==PLZ_OK);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0));rebuild(p,&v,l,rows,&n);
+ assert(plz_direct_drag_undo(&d,p,PLZ_DS,&v,l,rows,n)==PLZ_OK&&plz_entry_find(l,g)->folder==folder&&plz_entry_find(l,g)->on_home);
+ assert(plz_library_view_open_folder(&v,l,folder));n=v.count;for(size_t i=0;i<n;i++)rows[i]=i;from=app_slot(&v,l,rows,n,a);
+ pickup(&d,&v,l,rows,n,from,PLZ_DRAG_TOUCH,11000);drop(&d,&v,l,rows,n,PLZ_DRAG_HOME_ZONE,PLZ_DRAG_TOUCH,11500);
+ assert(plz_entry_folder(l,a,0)==PLZ_OK);assert(plz_direct_drag_confirm(&d,PLZ_DROP_TO_HOME,p,PLZ_DS,&v,l,rows,n)==PLZ_INVALID);
+ assert(plz_library_view_open_folder(&v,l,folder));assert(plz_folder_hidden(l,folder,true)==PLZ_OK&&!plz_direct_drag_scope(&v,l));assert(plz_folder_hidden(l,folder,false)==PLZ_OK);
+ assert(plz_library_view_open_folder(&v,l,PLZ_FOLDER_AUTO_SWITCH1)&&!plz_direct_drag_scope(&v,l));
  plz_home_placement_free(p);plz_library_free(l);
- puts("PASS direct tap-release, early swipe, hold-controller/page, pointer edge dwell, cancel no changes, empty cross-page move, folder swap, game folder drop and Undo, stale identity rejection");
+ puts("PASS direct tap-release, early swipe, hold-controller/page, pointer edge dwell, cancel no changes, empty cross-page move, folder swap, game folder drop and Undo, stale identity rejection, custom folder direct Home drop/cancel/Undo for HB and pinned game, generated/hidden rejected");
 }

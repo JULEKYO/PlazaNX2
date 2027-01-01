@@ -2,6 +2,7 @@
 #ifndef PLZ_TUTORIAL_H
 #define PLZ_TUTORIAL_H
 #include "controls.h"
+#define PLZ_TUTORIAL_PAGES 11u
 typedef struct {bool dismissed;} PlzTutorialPreferences;
 typedef enum {PLZ_TUTORIAL_OK,PLZ_TUTORIAL_MISSING,PLZ_TUTORIAL_INVALID,PLZ_TUTORIAL_IO} PlzTutorialResult;
 typedef struct {bool active,prompt;unsigned page;} PlzTutorialScreen;

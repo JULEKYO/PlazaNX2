@@ -12,6 +12,8 @@
 #define BUFFERS 6
 #define AUDIO_BYTES 4096
 #define EVENT_QUEUE 8
+#define LOCAL_QUEUE 8
+#define SD_ROOT "sdmc:/"
 typedef struct {PlzStyle style;PlzAudioEvent event;} SoundCommand;
 struct PlzAudioDevice {
  Thread thread;Mutex lock;bool stop,started,music_pending,gains_pending;
@@ -20,6 +22,13 @@ struct PlzAudioDevice {
  bool sfx_checked[PLZ_STYLE_COUNT][PLZ_AUDIO_EVENT_COUNT];
  char sfx_paths[PLZ_STYLE_COUNT][PLZ_AUDIO_EVENT_COUNT][180];
  PlzAudioDeviceStatus status;
+ Thread catalog_thread;bool catalog_started,catalog_requested,catalog_busy,local_inflight;
+ PlzCatalogStatus catalog_status;uint64_t catalog_generation;
+ PlzLocalTrack catalog[PLZ_LOCAL_TRACK_LIMIT];
+ PlzLocalCommand local_commands[LOCAL_QUEUE];unsigned local_count;
+ bool local_active,local_paused,local_shuffle;PlzLocalRepeat local_repeat;
+ PlzLocalResult local_result;size_t local_current;uint64_t local_position,local_duration;
+ char local_title[128],local_artist[128],local_album[128];
 };
 static const char*style_dir(PlzStyle s){static const char*n[]={"Wii","DS","3DS","WiiU","Switch","Switch2"};return (unsigned)s<PLZ_STYLE_COUNT?n[s]:NULL;}
 static const char*event_name(PlzAudioEvent e){static const char*n[]={"select","confirm","back","folder_open","folder_close","page","launch","error","startup"};return (unsigned)e<PLZ_AUDIO_EVENT_COUNT?n[e]:NULL;}
@@ -54,17 +63,89 @@ static void sound(PlzAudioDevice*d,PlazaAudioMixer*m,SoundCommand cmd){
  if(try_sound(d,m,cmd,ROOT "/sfx/click.wav"))return;
  d->sfx_checked[cmd.style][cmd.event]=true;
 }
-static bool commands(PlzAudioDevice*d,PlazaAudioMixer*m,PlzMusicResult*selection){
- SoundCommand e[EVENT_QUEUE];unsigned n;bool replace,gains,stop;PlzAudioPreferences p;PlzStyle style;
- mutexLock(&d->lock);stop=d->stop;replace=d->music_pending;d->music_pending=false;gains=d->gains_pending;d->gains_pending=false;p=d->pref;style=d->style;n=d->count?1:0;memcpy(e,d->events,n*sizeof e[0]);d->count-=n;memmove(d->events,d->events+n,d->count*sizeof e[0]);mutexUnlock(&d->lock);
+static void catalog_worker(void*context){
+ PlzAudioDevice*d=context;
+ for(;;){
+  mutexLock(&d->lock);bool stop=d->stop,refresh=d->catalog_requested;d->catalog_requested=false;mutexUnlock(&d->lock);
+  if(stop)break;
+  if(!refresh){svcSleepThread(30000000);continue;}
+  PlzLocalCatalog*c=plz_local_catalog_open(SD_ROOT);
+  PlzCatalogStatus status={.state=PLZ_CATALOG_ERROR};
+  if(c)do{
+   status=plz_local_catalog_step(c,8);
+   mutexLock(&d->lock);stop=d->stop;d->catalog_status=status;mutexUnlock(&d->lock);
+   if(stop)break;
+   svcSleepThread(3000000);
+  }while(status.state==PLZ_CATALOG_SCANNING);
+  mutexLock(&d->lock);
+  if(!d->stop){d->catalog_status=status;for(size_t i=0;c&&i<status.count;i++)d->catalog[i]=*plz_local_catalog_track(c,i);d->catalog_generation++;d->catalog_busy=false;}
+  mutexUnlock(&d->lock);plz_local_catalog_close(c);
+ }
+}
+static void local_status(PlzAudioDevice*d,PlazaAudioMixer*m,PlzLocalPlayer*p,PlzLocalResult result,bool shuffle,PlzLocalRepeat repeat){
+ PlazaAudioTransport t=plazaAudioTransport(m);size_t index=plz_local_current(p);const PlzLocalTrack*track=plz_local_track(p,index);
+ mutexLock(&d->lock);
+ d->local_active=index!=SIZE_MAX;d->local_current=index;d->local_paused=track&&t.paused;d->local_position=track?t.position:0;d->local_duration=track?t.duration:0;
+ d->local_result=result;d->local_inflight=false;d->local_shuffle=shuffle;d->local_repeat=repeat;
+ if(track){strcpy(d->local_title,track->title);strcpy(d->local_artist,track->artist);strcpy(d->local_album,track->album);}
+ else{d->local_title[0]=0;d->local_artist[0]=0;d->local_album[0]=0;}
+ mutexUnlock(&d->lock);
+}
+static bool commands(PlzAudioDevice*d,PlazaAudioMixer*m,PlzMusicResult*selection,PlzLocalPlayer**player,uint64_t*adopted,bool*theme_dirty,PlzLocalResult*local_result,bool*shuffle,PlzLocalRepeat*repeat){
+ SoundCommand e[EVENT_QUEUE];unsigned n;bool replace,gains,stop,local_valid,local_pending;PlzLocalCommand cmd={0};PlzAudioPreferences p;PlzStyle style;
+ mutexLock(&d->lock);stop=d->stop;replace=d->music_pending;d->music_pending=false;gains=d->gains_pending;d->gains_pending=false;p=d->pref;style=d->style;n=d->count?1:0;memcpy(e,d->events,n*sizeof e[0]);d->count-=n;memmove(d->events,d->events+n,d->count*sizeof e[0]);
+ local_pending=d->local_count!=0;if(local_pending){d->local_inflight=true;cmd=d->local_commands[0];d->local_count--;memmove(d->local_commands,d->local_commands+1,d->local_count*sizeof cmd);}
+ local_valid=!d->catalog_busy&&cmd.catalog_generation==d->catalog_generation&&cmd.index<d->catalog_status.count;
+ mutexUnlock(&d->lock);
  if(stop)return false;
- if(replace){*selection=music(m,style,p);memset(d->sfx_checked,0,sizeof d->sfx_checked);memset(d->sfx_paths,0,sizeof d->sfx_paths);plazaAudioClearSfxCache(m);}
+ bool was_active=plz_local_current(*player)!=SIZE_MAX;
+ if(local_pending){
+  if(!*player)*player=plz_local_create(m,SD_ROOT);
+  PlzLocalPlayer*local=*player;
+  if(!local)*local_result=PLZ_LOCAL_IO;
+  else if(cmd.kind==PLZ_LOCAL_CMD_PLAY){
+   if(!local_valid)*local_result=PLZ_LOCAL_INVALID;
+   else{
+    if(*adopted!=cmd.catalog_generation){
+     mutexLock(&d->lock);
+     bool same=!d->catalog_busy&&d->catalog_generation==cmd.catalog_generation;
+     *local_result=same?plz_local_adopt(local,d->catalog,d->catalog_status.count):PLZ_LOCAL_INVALID;
+     mutexUnlock(&d->lock);
+     if(*local_result==PLZ_LOCAL_OK)*adopted=cmd.catalog_generation;
+    }
+    if(*adopted==cmd.catalog_generation)*local_result=plz_local_play(local,cmd.index);
+   }
+  }else if(cmd.kind==PLZ_LOCAL_CMD_REPEAT){*repeat=(PlzLocalRepeat)(((unsigned)*repeat+1)%3);plz_local_repeat(local,*repeat);*local_result=PLZ_LOCAL_OK;}
+  else if(cmd.kind==PLZ_LOCAL_CMD_SHUFFLE){*shuffle=!*shuffle;plz_local_shuffle(local,*shuffle,(uint32_t)armGetSystemTick());*local_result=PLZ_LOCAL_OK;}
+  else if(was_active){
+   PlazaAudioTransport t=plazaAudioTransport(m);
+   switch(cmd.kind){
+   case PLZ_LOCAL_CMD_STOP:*local_result=plz_local_stop(local);break;
+   case PLZ_LOCAL_CMD_PAUSE:*local_result=plz_local_pause(local,!t.paused);break;
+   case PLZ_LOCAL_CMD_NEXT:*local_result=plz_local_next(local);break;
+   case PLZ_LOCAL_CMD_PREVIOUS:*local_result=plz_local_previous(local);break;
+   case PLZ_LOCAL_CMD_SEEK_BACK:case PLZ_LOCAL_CMD_SEEK_FORWARD:{
+    uint64_t step=PLAZA_AUDIO_RATE*10u,target=cmd.kind==PLZ_LOCAL_CMD_SEEK_BACK?(t.position>step?t.position-step:0):t.duration>t.position+step?t.position+step:t.duration?t.duration-1:0;
+    *local_result=plz_local_seek(local,target);break;}
+   default:break;
+   }
+  }else *local_result=PLZ_LOCAL_INVALID;
+ }
+ bool active=plz_local_current(*player)!=SIZE_MAX;
+ if(active)*theme_dirty=true;
+ if(replace){
+  memset(d->sfx_checked,0,sizeof d->sfx_checked);memset(d->sfx_paths,0,sizeof d->sfx_paths);plazaAudioClearSfxCache(m);
+  if(active)(void)plazaAudioSetGains(m,p.music,p.sfx);
+ }
+ if(!active&&(replace||*theme_dirty)){*selection=music(m,style,p);*theme_dirty=false;}
  else if(gains)(void)plazaAudioSetGains(m,p.music,p.sfx);
  if(p.sfx)for(unsigned i=0;i<n;i++)sound(d,m,e[i]);
+ local_status(d,m,*player,*local_result,*shuffle,*repeat);
  return true;
 }
-static bool submit(PlazaAudioMixer*m,AudioOutBuffer*b,Result*rc){
- if(plazaAudioRender(m,b->buffer,AUDIO_BYTES/4)!=PLAZA_AUDIO_OK)return false;
+static bool submit(PlazaAudioMixer*m,PlzLocalPlayer*p,PlzLocalResult*result,AudioOutBuffer*b,Result*rc){
+ if(plz_local_current(p)!=SIZE_MAX){PlzLocalResult r=plz_local_render(p,b->buffer,AUDIO_BYTES/4);if(r!=PLZ_LOCAL_OK)*result=r;}
+ else if(plazaAudioRender(m,b->buffer,AUDIO_BYTES/4)!=PLAZA_AUDIO_OK)return false;
  armDCacheFlush(b->buffer,AUDIO_BYTES);
  *rc=audoutAppendAudioOutBuffer(b);return R_SUCCEEDED(*rc);
 }
@@ -72,9 +153,10 @@ static uint64_t now_ns(void){return armTicksToNs(armGetSystemTick());}
 static void worker(void*context){
  PlzAudioDevice*d=context;AudioOutBuffer b[BUFFERS]={0};bool owned[BUFFERS]={0},opened=false,running=false;
  PlzMusicResult selection={.state=PLZ_MUSIC_NOT_CHECKED};PlzAudioFailure failure=PLZ_AUDIO_FAIL_NONE;Result rc=0;
+ PlzLocalPlayer*player=NULL;uint64_t adopted=UINT64_MAX;bool theme_dirty=false,shuffle=false;PlzLocalRepeat repeat=PLZ_LOCAL_REPEAT_NONE;PlzLocalResult local_result=PLZ_LOCAL_END;
  PlazaAudioMixer*m=plazaAudioCreate();if(!m){failure=PLZ_AUDIO_FAIL_ALLOC;goto out;}
  /* Inspect configured files even if audio service fails: diagnose both. */
- if(!commands(d,m,&selection))goto out;
+ if(!commands(d,m,&selection,&player,&adopted,&theme_dirty,&local_result,&shuffle,&repeat))goto out;
  if(R_FAILED(rc=audoutInitialize())){failure=PLZ_AUDIO_FAIL_INIT;goto out;}
  opened=true;
  if(audoutGetSampleRate()!=PLAZA_AUDIO_RATE||audoutGetChannelCount()!=2||audoutGetPcmFormat()!=PcmFormat_Int16){failure=PLZ_AUDIO_FAIL_FORMAT;goto out;}
@@ -82,7 +164,7 @@ static void worker(void*context){
  if(R_FAILED(rc=audoutStartAudioOut())){failure=PLZ_AUDIO_FAIL_START;goto out;}
  running=true;
  for(unsigned i=0;i<BUFFERS;i++){
-  if(!submit(m,&b[i],&rc)){failure=PLZ_AUDIO_FAIL_QUEUE;goto out;}
+  if(!submit(m,player,&local_result,&b[i],&rc)){failure=PLZ_AUDIO_FAIL_QUEUE;goto out;}
   owned[i]=true;
  }
  uint64_t last_release=now_ns();bool released_once=false;
@@ -95,13 +177,13 @@ static void worker(void*context){
    unsigned i;for(i=0;i<BUFFERS;i++)if(released==&b[i]&&owned[i])break;
    if(i==BUFFERS){failure=PLZ_AUDIO_FAIL_RELEASE;rc=0;goto out;}
    owned[i]=false;any_release=true;
-   if(!submit(m,&b[i],&rc)){failure=PLZ_AUDIO_FAIL_QUEUE;goto out;}
+   if(!submit(m,player,&local_result,&b[i],&rc)){failure=PLZ_AUDIO_FAIL_QUEUE;goto out;}
    owned[i]=true;
   }
   if(any_release){last_release=now_ns();released_once=true;}
   /* Keep the native queue full before filesystem/control work. One effect per
      cycle bounds command latency and avoids bursts of SD open/stat work. */
-  if(!commands(d,m,&selection))break;
+  if(!commands(d,m,&selection,&player,&adopted,&theme_dirty,&local_result,&shuffle,&repeat))break;
   uint64_t now=now_ns();bool stalled=now>=last_release&&now-last_release>=UINT64_C(2000000000);
   PlazaAudioStats stats=plazaAudioStats(m);
   unsigned errors=stats.stream_errors>UINT32_MAX?UINT32_MAX:(unsigned)stats.stream_errors;
@@ -115,12 +197,12 @@ static void worker(void*context){
  if(running){(void)audoutStopAudioOut();bool flushed=false;(void)audoutFlushAudioOutBuffers(&flushed);}
  if(opened)audoutExit();
  for(unsigned i=0;i<BUFFERS;i++)free(b[i].buffer);
- plazaAudioDestroy(m);set_state(d,failure==PLZ_AUDIO_FAIL_NONE?PLZ_DEVICE_UNAVAILABLE:PLZ_DEVICE_ERROR,false,0,selection,failure,rc);
+ plz_local_destroy(player);local_status(d,m,NULL,PLZ_LOCAL_END,shuffle,repeat);plazaAudioDestroy(m);set_state(d,failure==PLZ_AUDIO_FAIL_NONE?PLZ_DEVICE_UNAVAILABLE:PLZ_DEVICE_ERROR,false,0,selection,failure,rc);
 }
 PlzAudioDevice*plz_audio_device_open(PlzStyle style,PlzAudioPreferences p){
  if((unsigned)style>=PLZ_STYLE_COUNT||p.music>100||p.sfx>100)return NULL;
  PlzAudioDevice*d=calloc(1,sizeof*d);if(!d)return NULL;
- mutexInit(&d->lock);d->style=style;d->pref=p;d->music_pending=true;d->status.state=PLZ_DEVICE_STARTING;
+ mutexInit(&d->lock);d->style=style;d->pref=p;d->music_pending=true;d->status.state=PLZ_DEVICE_STARTING;d->local_current=SIZE_MAX;d->local_result=PLZ_LOCAL_END;
  if(R_FAILED(threadCreate(&d->thread,worker,d,NULL,0x10000,0x28,-2))&&
     R_FAILED(threadCreate(&d->thread,worker,d,NULL,0x10000,0x2c,-2))){free(d);return NULL;}
  if(R_FAILED(threadStart(&d->thread))){threadClose(&d->thread);free(d);return NULL;}
@@ -142,4 +224,39 @@ PlzAudioDeviceStatus plz_audio_device_status(PlzAudioDevice*d){
  if(!d)return(PlzAudioDeviceStatus){.state=PLZ_DEVICE_UNAVAILABLE};
  mutexLock(&d->lock);PlzAudioDeviceStatus s=d->status;mutexUnlock(&d->lock);return s;
 }
-void plz_audio_device_close(PlzAudioDevice*d){if(!d)return;mutexLock(&d->lock);d->stop=true;mutexUnlock(&d->lock);if(d->started){(void)threadWaitForExit(&d->thread);(void)threadClose(&d->thread);}free(d);}
+bool plz_audio_device_local_refresh(PlzAudioDevice*d){
+ if(!d)return false;
+ mutexLock(&d->lock);
+ bool allowed=!d->stop&&!d->catalog_busy&&!d->local_active&&!d->local_count&&!d->local_inflight;
+ if(allowed){d->catalog_busy=true;d->catalog_requested=true;d->catalog_status=(PlzCatalogStatus){.state=PLZ_CATALOG_SCANNING};}
+ mutexUnlock(&d->lock);
+ if(!allowed)return false;
+ if(!d->catalog_started){
+  Result r=threadCreate(&d->catalog_thread,catalog_worker,d,NULL,0x10000,0x2c,-2);
+  if(R_SUCCEEDED(r)){r=threadStart(&d->catalog_thread);if(R_FAILED(r))threadClose(&d->catalog_thread);}
+  if(R_FAILED(r)){mutexLock(&d->lock);d->catalog_busy=d->catalog_requested=false;d->catalog_status.state=PLZ_CATALOG_ERROR;mutexUnlock(&d->lock);return false;}
+  d->catalog_started=true;
+ }
+ return true;
+}
+bool plz_audio_device_local_command(PlzAudioDevice*d,PlzLocalCommand cmd){
+ if(!d||(unsigned)cmd.kind>PLZ_LOCAL_CMD_STOP)return false;
+ mutexLock(&d->lock);
+ bool ok=!d->stop&&d->status.state!=PLZ_DEVICE_ERROR&&d->status.state!=PLZ_DEVICE_UNAVAILABLE&&d->local_count<LOCAL_QUEUE;
+ if(cmd.kind==PLZ_LOCAL_CMD_PLAY)ok=ok&&!d->catalog_busy&&cmd.catalog_generation==d->catalog_generation&&cmd.index<d->catalog_status.count;
+ if(ok)d->local_commands[d->local_count++]=cmd;
+ mutexUnlock(&d->lock);return ok;
+}
+void plz_audio_device_local_snapshot(PlzAudioDevice*d,size_t first,PlzLocalDeviceSnapshot*out){
+ if(!out)return;
+ memset(out,0,sizeof *out);out->current=SIZE_MAX;
+ if(!d)return;
+ mutexLock(&d->lock);
+ out->available=d->status.state==PLZ_DEVICE_READY;out->catalog=d->catalog_status;out->generation=d->catalog_generation;out->busy=d->catalog_busy;
+ out->active=d->local_active;out->paused=d->local_paused;out->current=d->local_current;out->position=d->local_position;out->duration=d->local_duration;
+ out->result=d->local_result;out->shuffle=d->local_shuffle;out->repeat=d->local_repeat;
+ strcpy(out->title,d->local_title);strcpy(out->artist,d->local_artist);strcpy(out->album,d->local_album);
+ if(!d->catalog_busy&&first<d->catalog_status.count){out->first=first;out->count=d->catalog_status.count-first;if(out->count>PLZ_LOCAL_PAGE)out->count=PLZ_LOCAL_PAGE;memcpy(out->row,d->catalog+first,out->count*sizeof out->row[0]);}
+ mutexUnlock(&d->lock);
+}
+void plz_audio_device_close(PlzAudioDevice*d){if(!d)return;mutexLock(&d->lock);d->stop=true;mutexUnlock(&d->lock);if(d->catalog_started){(void)threadWaitForExit(&d->catalog_thread);(void)threadClose(&d->catalog_thread);}if(d->started){(void)threadWaitForExit(&d->thread);(void)threadClose(&d->thread);}free(d);}

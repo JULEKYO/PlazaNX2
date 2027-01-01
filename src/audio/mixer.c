@@ -28,6 +28,7 @@ typedef struct {
 #endif
     long data_offset;
     uint64_t total_frames;
+    uint64_t position,output_duration;
     uint64_t unread_frames;
     unsigned rate, channels;
     unsigned char buffer[BLOCK_FRAMES * 4u];
@@ -42,6 +43,7 @@ struct PlazaAudioMixer {
     Voice music, retiring, sfx[PLAZA_AUDIO_SFX_VOICES];
     CachedSfx cache[SFX_CACHE_SLOTS];unsigned cache_next;
     unsigned music_gain, sfx_gain;
+    bool music_paused;
     uint64_t rendered, clipped, errors;
 };
 
@@ -244,6 +246,10 @@ fail:
     return err;
 }
 
+static uint64_t outputDuration(const Voice *v) {
+    if(!v->rate || v->total_frames>UINT64_MAX/PLAZA_AUDIO_RATE-1u)return 0;
+    return (v->total_frames*PLAZA_AUDIO_RATE+v->rate-1u)/v->rate;
+}
 static unsigned fadeFrames(unsigned ms) {
     return ms*(PLAZA_AUDIO_RATE/1000u);
 }
@@ -272,6 +278,8 @@ static void renderVoice(PlazaAudioMixer *m,Voice *v,unsigned volume,int32_t mix[
         int32_t x=v->cur[c]+(int32_t)((int64_t)delta*v->phase/PLAZA_AUDIO_RATE);
         mix[c]+=(int32_t)((int64_t)x*v->gain*volume/(Q16*100u));
     }
+    ++v->position;
+    if(v->loop&&v->output_duration&&v->position>=v->output_duration)v->position=0;
     v->phase+=v->rate;
     if(v->phase>=PLAZA_AUDIO_RATE) {
         v->phase-=PLAZA_AUDIO_RATE;
@@ -300,9 +308,12 @@ void plazaAudioDestroy(PlazaAudioMixer *m) {
     free(m);
 }
 PlazaAudioResult plazaAudioPlayMusic(PlazaAudioMixer *m,const char *path,unsigned ms) {
+    return plazaAudioPlayMusicMode(m,path,ms,true);
+}
+PlazaAudioResult plazaAudioPlayMusicMode(PlazaAudioMixer *m,const char *path,unsigned ms,bool loop) {
     if(!m || ms>PLAZA_AUDIO_MAX_FADE_MS) return PLAZA_AUDIO_INVALID_ARGUMENT;
     Voice new_voice;
-    PlazaAudioResult r=openVoice(&new_voice,path,true);
+    PlazaAudioResult r=openVoice(&new_voice,path,loop);
     if(r!=PLAZA_AUDIO_OK) return r;
     unsigned frames=fadeFrames(ms);
     if(voiceActive(&m->music)) {
@@ -316,12 +327,16 @@ PlazaAudioResult plazaAudioPlayMusic(PlazaAudioMixer *m,const char *path,unsigne
         } else closeVoice(&m->music);
     }
     if(!frames) closeVoice(&m->retiring);
+    new_voice.output_duration=outputDuration(&new_voice);
     m->music=new_voice;
+    m->music_paused=false;
     if(frames) {m->music.gain=0;setFade(&m->music,Q16,frames);}
     return PLAZA_AUDIO_OK;
 }
 PlazaAudioResult plazaAudioStopMusic(PlazaAudioMixer *m,unsigned ms) {
     if(!m || ms>PLAZA_AUDIO_MAX_FADE_MS) return PLAZA_AUDIO_INVALID_ARGUMENT;
+    if(m->music_paused)ms=0;
+    m->music_paused=false;
     unsigned frames=fadeFrames(ms);
     Voice *v[2]={&m->music,&m->retiring};
     for(unsigned i=0;i<2;++i) if(voiceActive(v[i])) {
@@ -381,8 +396,10 @@ PlazaAudioResult plazaAudioRender(PlazaAudioMixer *m,int16_t *out,size_t frames)
     if(!m || (frames&&!out) || frames>PLAZA_AUDIO_MAX_FRAMES) return PLAZA_AUDIO_INVALID_ARGUMENT;
     for(size_t i=0;i<frames;++i) {
         int32_t mix[2]={0,0};
-        renderVoice(m,&m->music,m->music_gain,mix);
-        renderVoice(m,&m->retiring,m->music_gain,mix);
+        if(!m->music_paused){
+            renderVoice(m,&m->music,m->music_gain,mix);
+            renderVoice(m,&m->retiring,m->music_gain,mix);
+        }
         for(unsigned j=0;j<PLAZA_AUDIO_SFX_VOICES;++j)
             renderVoice(m,&m->sfx[j],m->sfx_gain,mix);
         for(unsigned c=0;c<2;++c) {
@@ -403,4 +420,110 @@ PlazaAudioStats plazaAudioStats(const PlazaAudioMixer *m) {
         for(unsigned i=0;i<PLAZA_AUDIO_SFX_VOICES;++i) if(voiceActive(&m->sfx[i])) ++s.sfx_active;
     }
     return s;
+}
+
+static void copyTag(char dst[128],const char *src,size_t len){
+    if(!src||!len)return;
+    size_t i=0,n=0;
+    while(i<len&&src[i]&&n<127){
+        unsigned char c=(unsigned char)src[i];
+        if(c<128){dst[n++]=(c<32||c==127)?' ':(char)c;++i;continue;}
+        size_t bytes=c>=0xc2&&c<=0xdf?2u:c>=0xe0&&c<=0xef?3u:c>=0xf0&&c<=0xf4?4u:0u;
+        bool valid=bytes&&bytes<=len-i;
+        for(size_t j=1;valid&&j<bytes;j++){
+            unsigned char b=(unsigned char)src[i+j];
+            if((b&0xc0u)!=0x80u||(j==1&&((c==0xe0&&b<0xa0)||(c==0xed&&b>=0xa0)||(c==0xf0&&b<0x90)||(c==0xf4&&b>=0x90))))valid=false;
+        }
+        if(!valid){dst[n++]='?';++i;continue;}
+        if(n+bytes>=128)break;
+        memcpy(dst+n,src+i,bytes);n+=bytes;i+=bytes;
+    }
+    while(n&&dst[n-1]==' ')--n;
+    dst[n]=0;
+}
+static void wavTags(Voice*v,PlazaAudioMusicInfo *info){
+    unsigned char h[12];
+    FILE*f=v->file;if(!f||!seekU64(f,0)||fread(h,1,12,f)!=12)return;
+    uint64_t end=(uint64_t)le32(h+4)+8u,p=12;
+    unsigned chunks=0;
+    while(p+8<=end&&++chunks<=RIFF_CHUNK_LIMIT){
+        if(!seekU64(f,p)||fread(h,1,8,f)!=8)break;
+        uint64_t n=le32(h+4),start=p+8;
+        if(n>end-start||n+(n&1u)>end-start)break;
+        if(!memcmp(h,"LIST",4)&&n>=4&&fread(h,1,4,f)==4&&!memcmp(h,"INFO",4)){
+            uint64_t q=start+4,limit=start+n;
+            while(q+8<=limit&&++chunks<=RIFF_CHUNK_LIMIT){
+                if(!seekU64(f,q)||fread(h,1,8,f)!=8)break;
+                uint64_t m=le32(h+4),body=q+8;
+                if(m>limit-body||m+(m&1u)>limit-body)break;
+                char*dest=!memcmp(h,"INAM",4)?info->title:!memcmp(h,"IART",4)?info->artist:!memcmp(h,"IPRD",4)?info->album:NULL;
+                if(dest&&!*dest&&m){
+                    char text[128];size_t read=m>sizeof text?sizeof text:(size_t)m;
+                    if(fread(text,1,read,f)==read)copyTag(dest,text,read);
+                }
+                q=body+m+(m&1u);
+            }
+        }
+        p=start+n+(n&1u);
+    }
+}
+PlazaAudioResult plazaAudioProbeInfo(const char*path,PlazaAudioMusicInfo *out){
+    if(!out)return PLAZA_AUDIO_INVALID_ARGUMENT;
+    Voice v;
+    PlazaAudioResult r=openVoice(&v,path,false);
+    if(r!=PLAZA_AUDIO_OK)return r;
+    PlazaAudioMusicInfo info={.duration=outputDuration(&v)};
+#ifdef PLZ_HAVE_OPUSFILE
+    if(v.opus){
+        const OpusTags*t=op_tags(v.opus,0);
+        if(t){
+            const char *names[]={"TITLE","ARTIST","ALBUM"};
+            char *outputs[]={info.title,info.artist,info.album};
+            for(unsigned i=0;i<3;i++){const char*tag=opus_tags_query(t,names[i],0);if(tag)copyTag(outputs[i],tag,strlen(tag));}
+        }
+    }else
+#endif
+    wavTags(&v,&info);
+    closeVoice(&v);*out=info;return PLAZA_AUDIO_OK;
+}
+PlazaAudioResult plazaAudioProbeMusic(const char *path,uint64_t *duration){
+    if(!duration)return PLAZA_AUDIO_INVALID_ARGUMENT;
+    Voice v;
+    PlazaAudioResult r=openVoice(&v,path,false);
+    if(r==PLAZA_AUDIO_OK){*duration=outputDuration(&v);closeVoice(&v);}
+    return r;
+}
+PlazaAudioTransport plazaAudioTransport(const PlazaAudioMixer *m){
+    if(!m||!voiceActive(&m->music))return (PlazaAudioTransport){0};
+    return (PlazaAudioTransport){.position=m->music.position,.duration=outputDuration(&m->music),.active=true,.paused=m->music_paused};
+}
+PlazaAudioResult plazaAudioPauseMusic(PlazaAudioMixer *m,bool paused){
+    if(!m||!voiceActive(&m->music))return PLAZA_AUDIO_INVALID_ARGUMENT;
+    m->music_paused=paused;
+    return PLAZA_AUDIO_OK;
+}
+PlazaAudioResult plazaAudioSeekMusic(PlazaAudioMixer *m,uint64_t output_frame){
+    if(!m||!voiceActive(&m->music))return PLAZA_AUDIO_INVALID_ARGUMENT;
+    Voice *v=&m->music;
+    uint64_t duration=outputDuration(v);
+    if(output_frame>=duration || output_frame>UINT64_MAX/v->rate)return PLAZA_AUDIO_INVALID_ARGUMENT;
+    uint64_t phase=output_frame*v->rate;
+    uint64_t source=phase/PLAZA_AUDIO_RATE;
+    bool ok=false;
+#ifdef PLZ_HAVE_OPUSFILE
+    if(v->opus)ok=op_pcm_seek(v->opus,(opus_int64)source)==0;
+    else
+#endif
+    if(v->file && v->data_offset>=0 && source<=(UINT64_MAX-(uint64_t)v->data_offset)/(v->channels*2u))
+        ok=seekU64(v->file,(uint64_t)v->data_offset+source*v->channels*2u);
+    if(!ok){closeVoice(v);countAdd(&m->errors,1);return PLAZA_AUDIO_IO_ERROR;}
+    v->unread_frames=v->total_frames-source;v->cursor=v->loaded=0;
+    if(sourceFrame(v,v->cur)!=1){closeVoice(v);countAdd(&m->errors,1);return PLAZA_AUDIO_IO_ERROR;}
+    int next=sourceFrame(v,v->next);
+    if(next<0){closeVoice(v);countAdd(&m->errors,1);return PLAZA_AUDIO_IO_ERROR;}
+    v->next_valid=next==1;
+    if(!v->next_valid)memcpy(v->next,v->cur,sizeof v->cur);
+    v->phase=(unsigned)(phase%PLAZA_AUDIO_RATE);v->position=output_frame;
+    closeVoice(&m->retiring);
+    return PLAZA_AUDIO_OK;
 }

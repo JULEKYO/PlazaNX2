@@ -16,3 +16,9 @@ Nie ma deklaracji 60 FPS ani gotowości do wydania, dopóki rzeczywisty test na 
 Od R41 wspólne archiwum diagnostyczne zawiera także osobny
 `switch/Plaza-NX2-CPU-diagnostic/PlazaNX2-CPU-diagnostic.nro` z tego samego
 commitu. To wersja CPU do bezpośredniego porównania; nie zastępuje hbmenu.nro.
+
+
+R42 dodaje pomiar zajętości dostępnych rdzeni na podstawie liczników systemu
+oraz opcjonalny nieblokujący timer GPU (N/A, jeśli sterownik nie wspiera
+EXT_disjoint_timer_query). To nie jest benchmark z urządzenia: porównaj te
+same ekrany i tryby na stockowych zegarach, nie używaj OC do zaliczenia testu.

@@ -5,7 +5,7 @@
 #include <string.h>
 #define PATH_CAP 2048
 #define TUT_SIZE 13
-#define TUT_PAGES 7u
+#define TUT_PAGES PLZ_TUTORIAL_PAGES
 static uint32_t crc(const unsigned char*b,size_t n){uint32_t c=UINT32_MAX;for(size_t i=0;i<n;i++){c^=b[i];for(unsigned j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}return c^UINT32_MAX;}
 static bool path(char*out,const char*d,const char*n){
  if(!d||!*d)return false;
@@ -65,12 +65,12 @@ void plz_tutorial_paint(const PlzTutorialScreen*s,const PlzControls*c,const PlzP
  const char*opts=plz_controls_action_button_name(c,PLZ_CONTROL_OPTIONS),*fav=plz_controls_action_button_name(c,PLZ_CONTROL_FAVOURITE);
  const char*prev=plz_controls_action_button_name(c,PLZ_CONTROL_PREVIOUS),*next=plz_controls_action_button_name(c,PLZ_CONTROL_NEXT);
  const char*search=plz_controls_action_button_name(c,PLZ_CONTROL_SEARCH),*settings=plz_controls_action_button_name(c,PLZ_CONTROL_SETTINGS);
- char line[160],hint[160];const char*const titles[]={"Open and navigate","Find any application","Make virtual folders","Mark favourites","Choose your style","Use custom themes","Make the menu accessible"};
+ char line[160],hint[160];const char*const titles[]={"Open and navigate","Find any application","Make virtual folders","Mark favourites","Choose your style","Use custom themes","Make the menu accessible","Arrange Home and toolbar","Manage kaiHEN safely","Music and user files","Overlays and returning"};
  rect(p,0,0,1280,720,0,bg);txt(p,64,16,1152,60,34,text,"Welcome to Plaza-NX2");
  rect(p,64,96,1152,478,16,surface);
  if(s->prompt){
   txt(p,88,122,1104,64,30,text,"Would you like a quick tour?");
-  txt(p,88,225,1104,56,24,text,"Seven short tips for navigation, search, folders, and settings.");
+  txt(p,88,225,1104,56,24,text,"Eleven quick tips for navigation, organization, and optional tools.");
   txt(p,88,295,1104,56,24,text,"Skip now or reopen this guide later in Settings.");
   snprintf(hint,sizeof hint,"A  Start tour     B  Skip");
  }else{
@@ -82,7 +82,11 @@ void plz_tutorial_paint(const PlzTutorialScreen*s,const PlzControls*c,const PlzP
   case 3:snprintf(line,sizeof line,"%s toggles a favourite on the selected application.",fav);txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"A visible star marks favourites; Homebrew puts them first.");break;
   case 4:snprintf(line,sizeof line,"%s opens Settings. Choose Appearance to change menu styles.",settings);txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"Page buttons are for navigation, not changing styles.");break;
   case 5:snprintf(line,sizeof line,"Settings > Themes applies built-in styles and supported custom assets.");txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"Place compatible wallpapers, colors and audio in the theme folder.");break;
-  default:snprintf(line,sizeof line,"Settings > Accessibility offers readable text, contrast, motion and hints.");txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"Settings > Controls changes page, open, search and other button bindings.");break;
+  case 6:snprintf(line,sizeof line,"Settings > Accessibility offers readable text, contrast, motion and hints.");txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"Settings > Controls changes page, open, search and other button bindings.");break;
+  case 7:snprintf(line,sizeof line,"Hold %s or touch a Home tile to pick it up. Release and confirm.",open);txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"Settings > Toolbar edits shortcuts. Home placement has Undo and Reset.");break;
+  case 8:snprintf(line,sizeof line,"Settings > kaiHEN reads actual plugin state when the service is available.");txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"Confirm Start, Stop or Restart only when tools are not in use.");break;
+  case 9:snprintf(line,sizeof line,"Settings > Audio > Local Music Player browses your WAV/Opus files.");txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"Storage opens a read-only browser. Confirm optional guarded file actions.");break;
+  default:snprintf(line,sizeof line,"Existing Ultrahand installations use their own C-button overlay.");txt(p,88,215,1104,50,24,text,line);snprintf(line,sizeof line,"Returning from games depends on their supported backend; keep saves safe.");break;
   }
   txt(p,88,285,1104,50,24,text,line);
   snprintf(line,sizeof line,"Step %u of %u",s->page+1,TUT_PAGES);txt(p,88,496,1104,44,21,text,line);

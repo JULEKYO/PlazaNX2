@@ -55,10 +55,10 @@ int main(void){
  plz_tutorial_open(&s,true);assert(s.active&&s.prompt);assert(plz_tutorial_command(&s,&t,PLZ_TUTORIAL_BACK)==PLZ_TUTORIAL_DONE&&!s.active&&!plz_tutorial_should_offer(&t));
  assert(plz_tutorial_save(d,&t)==PLZ_TUTORIAL_OK&&plz_tutorial_load(d,&loaded)==PLZ_TUTORIAL_OK&&loaded.dismissed);
  plz_tutorial_open(&s,false);assert(s.active&&!s.prompt&&!plz_tutorial_should_offer(&loaded)); /* reopen without resetting persisted preference */
- for(unsigned page=0;page<7;page++){
+ for(unsigned page=0;page<PLZ_TUTORIAL_PAGES;page++){
   assert(s.page==page);
   for(unsigned st=0;st<PLZ_STYLE_COUNT;st++){Bounds b={0};PlzPaint paint={rect,text,&b,NULL};plz_tutorial_paint(&s,&p,&paint,(PlzStyle)st,NULL);assert(b.n==6);}
-  assert(plz_tutorial_command(&s,&loaded,PLZ_TUTORIAL_NEXT)==(page==6?PLZ_TUTORIAL_DONE:PLZ_TUTORIAL_STAY));
+  assert(plz_tutorial_command(&s,&loaded,PLZ_TUTORIAL_NEXT)==(page+1==PLZ_TUTORIAL_PAGES?PLZ_TUTORIAL_DONE:PLZ_TUTORIAL_STAY));
  }
  assert(!s.active&&loaded.dismissed&&plz_tutorial_save(d,&loaded)==PLZ_TUTORIAL_OK);
  plz_tutorial_open(&s,true);assert(plz_tutorial_command(&s,&loaded,PLZ_TUTORIAL_ACCEPT)==PLZ_TUTORIAL_STAY&&!s.prompt&&s.page==0);

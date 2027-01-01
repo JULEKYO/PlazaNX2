@@ -82,3 +82,13 @@ potrzebna będzie kopia oryginalnego hbmenu.nro i osobna instrukcja recovery.
 - Porównaj CPU i GPU NRO w identycznych warunkach, bez OC. Zapisz FPS,
   czasy klatek i temperaturę po starcie, przełączaniu kategorii i stron.
   Jeśli GPU NRO nie startuje lub się zawiesza, wróć do osobnego CPU NRO.
+
+
+### R42
+- Settings → Audio → Local Music Player: dodaj własny testowy WAV/Opus w
+  /Music, sprawdź pauzę, następny utwór, seek, shuffle, repeat, zmianę stylu i Stop.
+- Storage → Browse SD otwiera tryb odczytu. Do testu Y File actions użyj
+  wyłącznie małego pliku tekstowego utworzonego do testów w /Documents; sprawdź
+  kopię, anulowanie, Kosz i przywrócenie. Nie testuj na jedynych kopiach danych.
+- Przytrzymaj aplikację we własnym wirtualnym folderze, wybierz strefę Home,
+  zwolnij i potwierdź. Sprawdź anulowanie i Undo po przeniesieniu.

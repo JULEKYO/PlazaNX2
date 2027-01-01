@@ -5,6 +5,7 @@
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include "gpu_paint.h"
+#include "gpu_timer.h"
 #include "plaza_font.inc"
 #include "japanese_font/plaza_jp_font.inc"
 static void pixel(int x,int y,unsigned r,unsigned g,unsigned b){uint8_t p[4]={0};glReadPixels(x,719-y,1,1,GL_RGBA,GL_UNSIGNED_BYTE,p);if(p[0]!=r||p[1]!=g||p[2]!=b||p[3]!=255)fprintf(stderr,"pixel %d,%d = %u %u %u %u expected %u %u %u\n",x,y,p[0],p[1],p[2],p[3],r,g,b);assert(p[0]==r&&p[1]==g&&p[2]==b&&p[3]==255);}
@@ -28,4 +29,11 @@ int main(void){EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);assert(d!=EGL_NO_
  /* More cold glyphs than the upload budget do not expose stale cells or fail.
     They become real glyphs next frame; use a previously evicted early range. */
  assert(plz_gpu_begin(p,1280,720,0));for(size_t i=500;i<800;i++){char u[5];utf8(plz_jp_rows[i].glyph.cp,u);paint.text(paint.ctx,(PlzRect){0,0,64,64},32,0xffffff,PLZ_TEXT_CENTER,u);}st=plz_gpu_end(p);assert(!st.error&&st.glyph_uploads==256&&st.glyph_deferred==44);assert(plz_gpu_begin(p,1280,720,0));for(size_t i=500;i<800;i++){char u[5];utf8(plz_jp_rows[i].glyph.cp,u);paint.text(paint.ctx,(PlzRect){0,0,64,64},32,0xffffff,PLZ_TEXT_CENTER,u);}st=plz_gpu_end(p);assert(!st.error&&st.glyph_uploads==44&&!st.glyph_deferred);
+ /* Real driver timer-query path. Test-only glFinish synchronizes the
+    synthetic fixture; the production timer never waits or synchronizes. */
+ PlzGpuTimer*timer=plz_gpu_timer_open();
+ if(timer){PlzGpuTiming timing={0};for(unsigned f=0;f<10;f++){plz_gpu_timer_begin(timer,true);assert(plz_gpu_begin(p,1280,720,0x293345));for(unsigned i=0;i<80;i++)paint.rect(paint.ctx,(PlzRect){(int)(i%10)*128,(int)(i/10)*90,120,86},8,0x567890+i);st=plz_gpu_end(p);assert(!st.error);plz_gpu_timer_end(timer);glFinish();assert(glGetError()==GL_NO_ERROR);timing=plz_gpu_timer_read(timer);if(timing.valid)break;}
+  if(timing.valid){assert(timing.elapsed_ns>0&&timing.elapsed_ns<=UINT64_C(10000000000));printf("Real GLES timer sample from host driver: %llu ns\n",(unsigned long long)timing.elapsed_ns);}else puts("Host timer extension returned no valid/disjoint-free sample");
+  plz_gpu_timer_begin(timer,false);assert(!plz_gpu_timer_read(timer).valid);plz_gpu_timer_close(timer);
+ }else{assert(!plz_gpu_timer_read(NULL).supported);puts("Host GLES timer unsupported: N/A");}
  plz_gpu_paint_free(p);eglMakeCurrent(d,EGL_NO_SURFACE,EGL_NO_SURFACE,EGL_NO_CONTEXT);eglDestroyContext(d,c);eglDestroySurface(d,s);eglTerminate(d);puts("Direct GLES pixel and bounded texture tests PASS");return 0;}
