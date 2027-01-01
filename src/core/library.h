@@ -27,4 +27,11 @@ PlzResult plz_folder_delete(PlzLibrary *library,uint32_t id);
 PlzResult plz_entry_folder(PlzLibrary *library,const char *path,uint32_t folder);
 PlzResult plz_entry_favourite(PlzLibrary *library,const char *path,bool favourite);
 PlzResult plz_entry_hidden(PlzLibrary *library,const char *path,bool hidden);
+/* Only fixed library configuration files inside an existing, trusted
+ * config directory are touched. No operation on discovered SD paths. */
+typedef enum { PLZ_CONFIG_OK, PLZ_CONFIG_BACKUP, PLZ_CONFIG_MISSING,
+               PLZ_CONFIG_INVALID, PLZ_CONFIG_IO, PLZ_CONFIG_CAPACITY,
+               PLZ_CONFIG_NO_MEMORY } PlzConfigResult;
+PlzConfigResult plz_library_save(const PlzLibrary *library,const char *config_dir);
+PlzConfigResult plz_library_load(PlzLibrary *library,const char *config_dir);
 #endif

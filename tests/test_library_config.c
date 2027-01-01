@@ -1,0 +1,77 @@
+#define _POSIX_C_SOURCE 200809L
+#include "library.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
+#define PRIMARY "plz-library.v1"
+#define BACKUP PRIMARY ".bak"
+#define TEMP PRIMARY ".tmp"
+#define BACKUP_TEMP PRIMARY ".bak.tmp"
+static void path(char*out,const char*d,const char*n){assert(snprintf(out,512,"%s/%s",d,n)<512);}
+static void bytes(const char*p,const unsigned char*b,size_t n){FILE*f=fopen(p,"wb");assert(f&&fwrite(b,1,n,f)==n&&!fclose(f));}
+static unsigned char *readall(const char*p,size_t*n){FILE*f=fopen(p,"rb");assert(f&&!fseek(f,0,SEEK_END));long len=ftell(f);assert(len>=0&&!fseek(f,0,SEEK_SET));*n=(size_t)len;unsigned char*b=malloc(*n?*n:1);assert(b&&fread(b,1,*n,f)==*n&&!fclose(f));return b;}
+static uint32_t u32(const unsigned char*b){return (uint32_t)b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24);}
+static void put32(unsigned char*b,uint32_t v){for(int i=0;i<4;i++)b[i]=(unsigned char)(v>>(i*8));}
+static void fixcrc(unsigned char*b,size_t n){uint32_t c=UINT32_MAX;for(size_t i=0;i<n-4;i++){c^=b[i];for(int j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}put32(b+n-4,c^UINT32_MAX);}
+static void assert_sentinel(PlzLibrary*l){assert(plz_entry_count(l)==1&&!strcmp(plz_entry_at(l,0)->name,"sentinel"));}
+static void reject_in_dir(const char*d,const char*p,unsigned char*b,size_t n,PlzLibrary*l){fixcrc(b,n);bytes(p,b,n);assert(plz_library_load(l,d)==PLZ_CONFIG_INVALID);assert_sentinel(l);}
+int main(void){
+ char dir[]="/tmp/plaza-config-XXXXXX";assert(mkdtemp(dir));char p[512],bak[512],tmp[512],btmp[512],outside[512];
+ path(p,dir,PRIMARY);path(bak,dir,BACKUP);path(tmp,dir,TEMP);path(btmp,dir,BACKUP_TEMP);path(outside,dir,"other-save.bin");
+ const char *a="sdmc:/switch/A.nro",*b="sdmc:/switch/B.nro";uint32_t f,g,deleted,after;
+ const unsigned char marker[]={1,8,2,9,3};bytes(outside,marker,sizeof marker);
+ PlzLibrary*l=plz_library_new(8),*loaded=plz_library_new(8),*sentinel=plz_library_new(8);assert(l&&loaded&&sentinel);
+ assert(plz_entry_discover(sentinel,"sdmc:/sentinel.nro","sentinel",PLZ_HOME_BREW)==PLZ_OK);
+ assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_MISSING);assert_sentinel(sentinel);
+ assert(plz_folder_create(l,"Retro",0x112233,&f)==PLZ_OK);
+ assert(plz_folder_create(l,"Tools",0xfedcba,&g)==PLZ_OK);
+ assert(plz_folder_create(l,"Delete",0,&deleted)==PLZ_OK&&plz_folder_delete(l,deleted)==PLZ_OK);
+ assert(plz_entry_discover(l,a,"A title",PLZ_HOME_BREW)==PLZ_OK);
+ assert(plz_entry_discover(l,b,"B title",PLZ_HOME_BREW)==PLZ_OK);
+ assert(plz_entry_folder(l,a,g)==PLZ_OK&&plz_entry_favourite(l,a,true)==PLZ_OK&&plz_entry_hidden(l,b,true)==PLZ_OK);
+ assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);
+ assert(plz_library_load(loaded,dir)==PLZ_CONFIG_OK);
+ assert(plz_folder_at(loaded,0)->id==f&&plz_folder_at(loaded,0)->color==0x112233);
+ assert(plz_folder_at(loaded,1)->id==g&&plz_entry_find(loaded,a)->folder==g&&plz_entry_find(loaded,a)->favourite&&plz_entry_find(loaded,b)->hidden);
+ assert(!strcmp(plz_entry_find(loaded,a)->path,a)&&!strcmp(plz_entry_find(loaded,a)->name,"A title"));
+ assert(plz_folder_create(loaded,"New",0,&after)==PLZ_OK&&after>deleted);
+ PlzLibrary*tiny=plz_library_new(1);assert(tiny&&plz_library_load(tiny,dir)==PLZ_CONFIG_CAPACITY&&!plz_entry_count(tiny));plz_library_free(tiny);
+ size_t n;unsigned char*good=readall(p,&n),*bad=malloc(n+1);assert(bad);
+ /* Header 24 bytes; each folder record 12+name length. */
+ size_t f1=24,f2=f1+12+u32(good+f1+8),e1=f2+12+u32(good+f2+8);
+ size_t e2=e1+16+u32(good+e1+12)+4+u32(good+e1+16+u32(good+e1+12));
+ memcpy(bad,good,n);put32(bad+8,2);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);put32(bad+12,PLZ_FOLDER_MAX+1);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);put32(bad+f2,f);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);memcpy(bad+f2+12,"retro",5);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);put32(bad+20,g);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);put32(bad+e1+4,9999);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);put32(bad+e1+8,4);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);put32(bad+e1,99);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);put32(bad+e1+12,PLZ_PATH_CAP);reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);bad[e1+16+6]=0;reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);memcpy(bad+e2+16,good+e1+16,strlen(a));bad[e2+16+strlen(a)-5]='a';reject_in_dir(dir,p,bad,n,sentinel);
+ memcpy(bad,good,n);bad[n-5]^=1;bytes(p,bad,n);assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
+ bytes(p,good,n-1);assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
+ memcpy(bad,good,n);bad[n]=0;bytes(p,bad,n+1);assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
+ assert(plz_library_save(l,dir)==PLZ_CONFIG_INVALID); /* no verified backup */
+ bytes(p,good,n);assert(plz_folder_rename(l,g,"Changed")==PLZ_OK);
+ assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);
+ size_t bn;unsigned char*prior=readall(bak,&bn);assert(bn==n&&!memcmp(prior,good,n));free(prior);
+ bytes(p,marker,sizeof marker);assert(plz_library_load(loaded,dir)==PLZ_CONFIG_BACKUP);
+ assert(!strcmp(plz_folder_at(loaded,1)->name,"Tools"));
+ assert(plz_library_save(loaded,dir)==PLZ_CONFIG_OK);
+ assert(plz_library_load(loaded,dir)==PLZ_CONFIG_OK);
+ prior=readall(bak,&bn);assert(bn==n&&!memcmp(prior,good,n));free(prior);
+ bytes(tmp,marker,sizeof marker);assert(plz_library_save(l,dir)==PLZ_CONFIG_IO);assert(!unlink(tmp));
+ bytes(btmp,marker,sizeof marker);assert(plz_library_save(l,dir)==PLZ_CONFIG_IO);assert(!unlink(btmp));
+ assert(!unlink(p));assert(!symlink(outside,p));assert(plz_library_save(l,dir)==PLZ_CONFIG_INVALID);assert(plz_library_load(loaded,dir)==PLZ_CONFIG_BACKUP);assert(!unlink(p));
+ prior=readall(outside,&bn);assert(bn==sizeof marker&&!memcmp(prior,marker,bn));free(prior);
+ free(good);free(bad);plz_library_free(l);plz_library_free(loaded);plz_library_free(sentinel);
+ assert(!unlink(bak)&&!unlink(outside)&&!rmdir(dir));
+ puts("PASS versioned config roundtrip, stable IDs, CRC, validated duplicate/unknown fields, rollback, backup/recovery, exclusive temps, symlink/other-save guard");
+ return 0;
+}

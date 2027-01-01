@@ -1,5 +1,12 @@
 /* SPDX-License-Identifier: ISC */
+#define _POSIX_C_SOURCE 200809L
 #include "library.h"
+#include <stdio.h>
+#include <errno.h>
+#include <sys/stat.h>
+#ifndef __SWITCH__
+#include <unistd.h>
+#endif
 #include <stdlib.h>
 #include <string.h>
 struct PlzLibrary { PlzEntry *entries; size_t count,capacity,folder_count; uint32_t next_folder; PlzFolder folders[PLZ_FOLDER_MAX]; };
@@ -40,3 +47,157 @@ PlzResult plz_folder_delete(PlzLibrary*l,uint32_t id){if(!l||!id)return PLZ_INVA
 PlzResult plz_entry_folder(PlzLibrary*l,const char*p,uint32_t id){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(id&&folder_index(l,id)<0)return PLZ_NOT_FOUND;l->entries[i].folder=id;return PLZ_OK;}
 PlzResult plz_entry_favourite(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;l->entries[i].favourite=v;return PLZ_OK;}
 PlzResult plz_entry_hidden(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;l->entries[i].hidden=v;return PLZ_OK;}
+
+/* V1 configuration codec: explicit little-endian lengths, bounded counts,
+ * CRC32 over header and payload, no ABI struct serialization. */
+#define CONFIG_PATH_CAP 2048
+#define CONFIG_FILE "plz-library.v1"
+#define CONFIG_BACKUP CONFIG_FILE ".bak"
+#define CONFIG_TEMP CONFIG_FILE ".tmp"
+#define CONFIG_BACKUP_TEMP CONFIG_FILE ".bak.tmp"
+typedef struct {FILE *f;uint32_t crc;bool ok;} Codec;
+static uint32_t crc_byte(uint32_t c,unsigned char b){
+ c^=b;for(unsigned bit=0;bit<8;bit++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);return c;
+}
+static void write_bytes(Codec*c,const void*src,size_t n){
+ const unsigned char*p=src;if(!c->ok)return;
+ if(fwrite(p,1,n,c->f)!=n){c->ok=false;return;}
+ for(size_t i=0;i<n;i++)c->crc=crc_byte(c->crc,p[i]);
+}
+static void read_bytes(Codec*c,void*dst,size_t n){
+ unsigned char*p=dst;if(!c->ok)return;
+ if(fread(p,1,n,c->f)!=n){c->ok=false;return;}
+ for(size_t i=0;i<n;i++)c->crc=crc_byte(c->crc,p[i]);
+}
+static void put32(Codec*c,uint32_t v){
+ unsigned char b[4];for(unsigned i=0;i<4;i++)b[i]=(unsigned char)(v>>(i*8));write_bytes(c,b,4);
+}
+static uint32_t get32(Codec*c){
+ unsigned char b[4]={0};read_bytes(c,b,4);return (uint32_t)b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24);
+}
+static void putstr(Codec*c,const char*s){size_t n=strlen(s);put32(c,(uint32_t)n);write_bytes(c,s,n);}
+static bool getstr(Codec*c,char*s,size_t cap){
+ uint32_t n=get32(c);if(!c->ok||!n||n>=cap){c->ok=false;return false;}
+ read_bytes(c,s,n);if(!c->ok||memchr(s,0,n)){c->ok=false;return false;}s[n]=0;return true;
+}
+static bool config_path(char*out,const char*dir,const char*name){
+ size_t n=bounded_len(dir,CONFIG_PATH_CAP);if(!n||n>=CONFIG_PATH_CAP)return false;
+ int ret=snprintf(out,CONFIG_PATH_CAP,"%s%s%s",dir,dir[n-1]=='/'?"":"/",name);
+ return ret>0&&(unsigned)ret<CONFIG_PATH_CAP;
+}
+static int config_stat(const char*path,struct stat*st){
+#ifdef __SWITCH__
+ /* The SD FAT filesystem has no symbolic links. */
+ return stat(path,st);
+#else
+ return lstat(path,st);
+#endif
+}
+static bool config_directory(const char*dir){
+#ifdef __SWITCH__
+ if(!dir||strcmp(dir,"sdmc:/switch/Plaza-NX2/config"))return false;
+#endif
+ struct stat st;return dir&&bounded_len(dir,CONFIG_PATH_CAP)<CONFIG_PATH_CAP&&!config_stat(dir,&st)&&S_ISDIR(st.st_mode);
+}
+/* Distinguish ENOENT from other errors; refuse nonregular targets. */
+static PlzConfigResult regular_or_missing(const char*path){
+ struct stat st;if(config_stat(path,&st))return errno==ENOENT?PLZ_CONFIG_MISSING:PLZ_CONFIG_IO;
+ return S_ISREG(st.st_mode)?PLZ_CONFIG_OK:PLZ_CONFIG_INVALID;
+}
+static PlzConfigResult encode_file(const PlzLibrary*l,const char*path){
+ if(regular_or_missing(path)!=PLZ_CONFIG_MISSING)return PLZ_CONFIG_IO;
+ /* Exclusive creation avoids replacing an existing temp file. */
+ FILE*f=fopen(path,"wbx");if(!f)return PLZ_CONFIG_IO;
+ Codec c={f,UINT32_MAX,true};
+ write_bytes(&c,"PLZLIB01",8);put32(&c,1);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);
+ for(size_t i=0;i<l->folder_count;i++){
+  const PlzFolder*x=&l->folders[i];put32(&c,x->id);put32(&c,x->color);putstr(&c,x->name);
+ }
+ for(size_t i=0;i<l->count;i++){
+  const PlzEntry*x=&l->entries[i];put32(&c,(uint32_t)x->kind);put32(&c,x->folder);
+  put32(&c,(x->favourite?1u:0u)|(x->hidden?2u:0u));putstr(&c,x->path);putstr(&c,x->name);
+ }
+ uint32_t crc=c.crc^UINT32_MAX;
+ put32(&c,crc);
+ bool ok=c.ok&&fflush(f)==0;
+#ifndef __SWITCH__
+ if(ok&&fsync(fileno(f)))ok=false;
+#endif
+ if(fclose(f))ok=false;
+ if(!ok){remove(path);return PLZ_CONFIG_IO;}return PLZ_CONFIG_OK;
+}
+static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**out){
+ *out=NULL;PlzConfigResult r=regular_or_missing(path);if(r!=PLZ_CONFIG_OK)return r;
+ FILE*f=fopen(path,"rb");if(!f)return PLZ_CONFIG_IO;
+ Codec c={f,UINT32_MAX,true};char magic[8]={0};read_bytes(&c,magic,8);
+ uint32_t version=get32(&c),nf=get32(&c),ne=get32(&c),next=get32(&c);
+ r=PLZ_CONFIG_INVALID;PlzLibrary*l=NULL;
+ if(!c.ok||memcmp(magic,"PLZLIB01",8)||version!=1||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
+ if(ne>capacity){r=PLZ_CONFIG_CAPACITY;goto done;}
+ l=plz_library_new(capacity);if(!l){r=PLZ_CONFIG_NO_MEMORY;goto done;}
+ l->next_folder=next;
+ for(uint32_t i=0;i<nf;i++){
+  PlzFolder x={0};x.id=get32(&c);x.color=get32(&c);
+  if(!getstr(&c,x.name,sizeof x.name)||!x.id||!valid_name(x.name)||
+     folder_index(l,x.id)>=0||folder_name_exists(l,x.name,0)||
+     (next!=0&&x.id>=next))goto done;
+  l->folders[l->folder_count++]=x;
+ }
+ for(uint32_t i=0;i<ne;i++){
+  PlzEntry x={0};uint32_t kind=get32(&c);x.folder=get32(&c);uint32_t flags=get32(&c);
+  if(kind!=PLZ_HOME_BREW&&kind!=PLZ_NUP_INVENTORY)goto done;
+  x.kind=(PlzEntryKind)kind;
+  if((flags&~3u)||(x.folder&&folder_index(l,x.folder)<0)||
+     !getstr(&c,x.path,sizeof x.path)||!getstr(&c,x.name,sizeof x.name)||
+     !valid_path(x.path,x.kind)||!valid_name(x.name)||find_index(l,x.path)>=0)goto done;
+  x.favourite=(flags&1u)!=0;x.hidden=(flags&2u)!=0;l->entries[l->count++]=x;
+ }
+ {uint32_t crc=c.crc^UINT32_MAX;uint32_t stored=get32(&c);
+  if(!c.ok||stored!=crc||fgetc(f)!=EOF||ferror(f))goto done;}
+ r=PLZ_CONFIG_OK;
+ done:
+ if(ferror(f)&&r!=PLZ_CONFIG_OK)r=PLZ_CONFIG_IO;
+ if(fclose(f)&&r==PLZ_CONFIG_OK)r=PLZ_CONFIG_IO;
+ if(r==PLZ_CONFIG_OK)*out=l;else plz_library_free(l);
+ return r;
+}
+static void adopt_library(PlzLibrary*dest,PlzLibrary*parsed){
+ PlzEntry*old=dest->entries;*dest=*parsed;parsed->entries=old;plz_library_free(parsed);
+}
+PlzConfigResult plz_library_load(PlzLibrary*l,const char*dir){
+ char path[CONFIG_PATH_CAP],backup[CONFIG_PATH_CAP];
+ if(!l||!config_directory(dir)||!config_path(path,dir,CONFIG_FILE)||!config_path(backup,dir,CONFIG_BACKUP))return PLZ_CONFIG_IO;
+ PlzLibrary*parsed=NULL;PlzConfigResult r=decode_file(path,l->capacity,&parsed);
+ if(r==PLZ_CONFIG_OK){adopt_library(l,parsed);return r;}
+ /* Backup only recovers a missing or invalid primary; don't silently
+  * downgrade a valid but too-large or temporarily inaccessible file. */
+ if(r!=PLZ_CONFIG_INVALID&&r!=PLZ_CONFIG_MISSING)return r;
+ PlzConfigResult rb=decode_file(backup,l->capacity,&parsed);
+ if(rb==PLZ_CONFIG_OK){adopt_library(l,parsed);return PLZ_CONFIG_BACKUP;}
+ return rb==PLZ_CONFIG_MISSING?r:rb;
+}
+PlzConfigResult plz_library_save(const PlzLibrary*l,const char*dir){
+ char path[CONFIG_PATH_CAP],backup[CONFIG_PATH_CAP],tmp[CONFIG_PATH_CAP],btmp[CONFIG_PATH_CAP];
+ if(!l||!config_directory(dir)||!config_path(path,dir,CONFIG_FILE)||!config_path(backup,dir,CONFIG_BACKUP)||
+    !config_path(tmp,dir,CONFIG_TEMP)||!config_path(btmp,dir,CONFIG_BACKUP_TEMP))return PLZ_CONFIG_IO;
+ PlzConfigResult r=regular_or_missing(backup);if(r!=PLZ_CONFIG_OK&&r!=PLZ_CONFIG_MISSING)return r;
+ if(regular_or_missing(tmp)!=PLZ_CONFIG_MISSING||regular_or_missing(btmp)!=PLZ_CONFIG_MISSING)return PLZ_CONFIG_IO;
+ /* Preserve a valid previous generation only. Recovery never replaces it
+  * with corrupted bytes. A damaged primary can be overwritten only when
+  * an independently validated backup already exists. */
+ PlzLibrary*previous=NULL;PlzConfigResult prior=decode_file(path,PLZ_LIBRARY_MAX,&previous);
+ if(prior!=PLZ_CONFIG_OK&&prior!=PLZ_CONFIG_MISSING){
+  if(prior!=PLZ_CONFIG_INVALID)return prior;
+  if(regular_or_missing(path)!=PLZ_CONFIG_OK)return prior;
+  PlzLibrary*verified=NULL;r=decode_file(backup,PLZ_LIBRARY_MAX,&verified);plz_library_free(verified);
+  if(r!=PLZ_CONFIG_OK)return prior;
+ }
+ r=encode_file(l,tmp);if(r!=PLZ_CONFIG_OK){plz_library_free(previous);return r;}
+ if(previous){
+  r=encode_file(previous,btmp);plz_library_free(previous);
+  if(r!=PLZ_CONFIG_OK){remove(tmp);return r;}
+  if(rename(btmp,backup)){remove(btmp);remove(tmp);return PLZ_CONFIG_IO;}
+ }
+ if(rename(tmp,path)){remove(tmp);return PLZ_CONFIG_IO;}
+ return PLZ_CONFIG_OK;
+}
