@@ -3,6 +3,7 @@
 #include "switch.h"
 #include "kaihen.h"
 #include "session.h"
+#include "file_browser.h"
 #include <time.h>
 #include <assert.h>
 #include <stdio.h>
@@ -11,6 +12,13 @@
 static NWindow win;
 static unsigned loops,begins,ends,loads,handoff_attempts,system_launches,storage_reads,sd_opens,sd_closes,sd_reads,fs_inits,fs_exits;
 u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls,rescan_requests;static bool home_held,sleep_held;
+static bool card_mode(void);
+static unsigned browser_accepts,browser_backs;
+PlzBrowserAction __real_plz_file_browser_accept(PlzFileBrowser*);
+bool __real_plz_file_browser_back(PlzFileBrowser*);
+PlzBrowserAction __wrap_plz_file_browser_accept(PlzFileBrowser*b){PlzBrowserAction result=__real_plz_file_browser_accept(b);if(result==PLZ_BROWSER_ENTERED||result==PLZ_BROWSER_INFO)browser_accepts++;return result;}
+bool __wrap_plz_file_browser_back(PlzFileBrowser*b){browser_backs++;return __real_plz_file_browser_back(b);}
+static unsigned card_queries,card_dialog_frames;
 static bool custom_icon_drawn,background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero;
 static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[6];
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
@@ -65,12 +73,24 @@ void framebufferEnd(Framebuffer*f){
   unsigned row=ends==5?0:1;unsigned char*q=p+(size_t)((92+49*row+2)*f->height/720)*f->stride+(size_t)(640*f->width/1280)*4;
   assert(q[2]>q[0]+40&&q[2]>q[1]+40);
  }
+ if(card_mode()){
+  unsigned char*q=p+(size_t)(193*f->height/720)*f->stride+(size_t)(183*f->width/1280)*4;
+  if(q[0]==0xe7&&q[1]==0x65&&q[2]==0x65)card_dialog_frames++;
+ }
  assert(p[3]==255);
  for(u32 y=0;y<f->height;y++)for(u32 x=f->width*4;x<f->stride;x++)assert(p[(size_t)y*f->stride+x]==0x5a);
 }
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
+ if(card_mode()){
+  assert(card_queries>=2);
+  if(mode("card_present")||mode("card_retry"))assert(system_launches==1);
+  else assert(system_launches==0&&card_dialog_frames>=1);
+  if(mode("card_retry"))assert(card_dialog_frames>=1);
+  printf("CARTRIDGE queries=%u dialog_frames=%u system=%u\n",card_queries,card_dialog_frames,system_launches);
+ }
+ if(mode("browser"))assert(browser_accepts>=1&&browser_backs>=2&&loads==0&&system_launches==0);
  if(mode("launch_rejected"))assert(handoff_attempts==1&&loads==0);
  if(mode("system"))assert(storage_reads==6&&sd_opens==3&&sd_closes==3&&sd_reads==6&&fs_inits==3&&fs_exits==3);
  if(mode("audio"))assert(audio_started&&audio_stopped&&audio_nonzero&&audio_submitted>=3);
@@ -107,7 +127,14 @@ static const char*script(void){
  if(mode("multi_move"))return "......DYUAArAYDA";
  if(mode("launch")||mode("launch_rejected")||mode("folder_resume")||mode("search_resume")||mode("nav_resume")||mode("installed_resume"))return ".......A";
  if(mode("installed"))return "......UAA";
+ if(mode("card_missing")||mode("card_wrong")||mode("card_unknown")||mode("card_history"))return "......UAAABA";
+ if(mode("card_present"))return "......UAA";
+ if(mode("card_retry"))return "......UAA..A.A";
  if(mode("system"))return "PUUUA XBBPUUAUA";
+ if(mode("browser"))return "PUUUAY..A..ABBB";
+ if(mode("placement"))return "......YUUUUADDDAA>AABB";
+ if(mode("placement_resume"))return ".......A";
+ if(mode("diagnostics"))return "PUUAU UAXXBB";
  if(mode("audio"))return "PDDDDA DrAB BPUUAUA";
  if(mode("layout"))return "PDDA rDrABPUUAUA";
  if(mode("access")||mode("access_restart"))return "PDDDDDA rAB";
@@ -138,24 +165,42 @@ u64 padGetButtonsDown(PadState*p){
 }
 bool appletMainLoop(void){
  if(mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(hot_mode()?30u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")?22u:14u);
+ return ++loops<=(hot_mode()?30u:mode("placement")?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
-bool envHasNextLoad(void){return mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
+bool envHasNextLoad(void){return mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
- assert(mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume"));assert(!strcmp(p,(mode("ds_pages")||mode("nav_resume"))?"sdmc:/switch/z08.nro":"sdmc:/switch/test.nro"));
+ assert(mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume"));assert(!strcmp(p,(mode("ds_pages")||mode("nav_resume"))?"sdmc:/switch/z08.nro":"sdmc:/switch/test.nro"));
  assert(!strcmp(a,(mode("ds_pages")||mode("nav_resume"))?"\"sdmc:/switch/z08.nro\"":"\"sdmc:/switch/test.nro\""));handoff_attempts++;if(mode("launch_rejected"))return 1;loads++;return 0;
 }
 
 /* Recording OS metadata/launch API doubles; real code uses libounce. */
-Result nsInitialize(void){assert(!mode("recovery"));return mode("installed")||mode("installed_resume")||mode("system")?0:1;}
-void nsExit(void){assert(mode("installed")||mode("installed_resume")||mode("system"));}
+static bool card_mode(void){return mode("card_missing")||mode("card_wrong")||mode("card_retry")||mode("card_unknown")||mode("card_present")||mode("card_history");}
+static bool installed_mode(void){return mode("installed")||mode("installed_resume")||card_mode();}
+Result nsIsGameCardInserted(bool*out){
+ card_queries++;
+ if(mode("card_unknown"))return 1;
+ *out=mode("card_wrong")||mode("card_present")||(mode("card_retry")&&loops>=11);
+ return 0;
+}
+Result nsListApplicationIdOnGameCard(u64*out,s32 cap,s32*n){
+ assert(cap>0);*n=1;out[0]=mode("card_wrong")?0x222:0x111;return 0;
+}
+Result nsCountApplicationContentMeta(u64 id,s32*out){
+ assert(id==0x111||id==0x222);*out=1;if(mode("card_history"))return 1;return 0;
+}
+Result nsListApplicationContentMetaStatus(u64 id,s32 offset,NsApplicationContentMetaStatus*out,s32 cap,s32*n){
+ assert(offset==0&&cap==1);*n=1;*out=(NsApplicationContentMetaStatus){.meta_type=NcmContentMetaType_Application,.storageID=(card_mode()&&id==0x111)?NcmStorageId_GameCard:NcmStorageId_BuiltInUser,.application_id=id};
+ return 0;
+}
+Result nsInitialize(void){assert(!mode("recovery"));return installed_mode()||mode("system")?0:1;}
+void nsExit(void){assert(installed_mode()||mode("system"));}
 Result nsListApplicationRecord(NsApplicationRecord*r,s32 cap,s32 offset,s32*out){
- assert((mode("installed")||mode("installed_resume")||mode("system"))&&cap==16&&offset>=0);*out=0;if(mode("system"))return 0;
+ assert((installed_mode()||mode("system"))&&cap==16&&offset>=0);*out=0;if(mode("system"))return 0;
  if(offset==0){r[0].application_id=0x111;r[1].application_id=0x222;*out=2;}
  return 0;
 }
 Result nsGetApplicationControlData(NsApplicationControlSource source,u64 id,NsApplicationControlData*d,size_t size,u64*actual){
- assert((mode("installed")||mode("installed_resume"))&&(source==NsApplicationControlSource_Storage||source==NsApplicationControlSource_StorageOnly)&&size==sizeof*d);
+ assert(installed_mode()&&(source==NsApplicationControlSource_Storage||source==NsApplicationControlSource_StorageOnly)&&size==sizeof*d);
  if(id==0x111){strcpy(d->nacp.lang_data.lang[0].name,"Alpha system game");strcpy(d->nacp.lang_data.lang[0].author,"Publisher");d->nacp.apparent_platform=0;}
  else if(id==0x222){d->nacp.titles_data_format=1;d->nacp.apparent_platform=1;}
  else return 1;
@@ -163,10 +208,10 @@ Result nsGetApplicationControlData(NsApplicationControlSource source,u64 id,NsAp
 }
 Result nsGetApplicationControlData2(NsApplicationControlSource source,u64 id,NsApplicationControlData*d,size_t size,uint8_t flag,uint8_t idx,u64*actual,u32*unk){assert(flag<=1&&idx<=1);*unk=0;return nsGetApplicationControlData(source,id,d,size,actual);}
 Result nsGetApplicationDesiredLanguage(NacpStruct*n,NacpLanguageEntry**e){assert(n->titles_data_format==0);*e=&n->lang_data.lang[0];return 0;}
-Result pdmqryInitialize(void){return mode("installed")||mode("installed_resume")?0:1;}void pdmqryExit(void){assert(mode("installed")||mode("installed_resume"));}
+Result pdmqryInitialize(void){return installed_mode()?0:1;}void pdmqryExit(void){assert(installed_mode());}
 Result pdmqryQueryLastPlayTime(bool flag,PdmLastPlayTime*p,const u64*id,s32 count,s32*n){assert(!flag&&count==1);*n=1;*p=(PdmLastPlayTime){.application_id=*id,.last_played_minutes=20,.flag=1};return 0;}
 AppletType appletGetAppletType(void){return AppletType_Application;}
-Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert((mode("installed")||mode("installed_resume"))&&id==0x111&&!s);system_launches++;return 0;}
+Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert(installed_mode()&&id==0x111&&!s);system_launches++;return 0;}
 
 /* Synthetic system service readings used only to verify adapter paths. */
 Result timeInitialize(void){return mode("system")?0:1;}void timeExit(void){assert(mode("system"));}

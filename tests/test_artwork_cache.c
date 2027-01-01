@@ -52,6 +52,7 @@ int main(void){
  PlzIcon*icon=malloc(sizeof*icon),*out=malloc(sizeof*out);assert(icon&&out&&plz_icon_decode(png,sizeof png,icon));
  PlzArtworkCache*c=plz_artwork_cache_open(root,sd,2);assert(c);path(cache,root,"cache");path(dir,cache,"artwork-v2");cache_name(af,dir,&ea);cache_name(bf,dir,&eb);cache_name(df,dir,&ed);
  PlzArtworkToken ta,tb,td;PlzCachedMetadata m;assert(plz_artwork_cache_source(c,&ea,&ta)&&plz_artwork_cache_store(c,&ea,&ta,icon));
+ struct stat measured;assert(!stat(af,&measured));PlzArtworkCacheStats stats=plz_artwork_cache_stats(c);assert(stats.known&&stats.complete&&stats.records==1&&stats.bytes==(uint64_t)measured.st_size);
  PlzArtworkCache*reader=plz_artwork_cache_open_readonly(root,sd);assert(reader&&plz_artwork_cache_read_metadata(reader,&ea,&m)&&m.icon_available&&!m.content_only&&!plz_artwork_cache_store(reader,&ea,&ta,icon)&&!plz_artwork_cache_clear(reader));plz_artwork_cache_close(reader);
  plz_artwork_cache_close(c);c=plz_artwork_cache_open(root,sd,2);assert(c&&plz_artwork_cache_read(c,&ea,out,&m)&&out->w==icon->w&&out->h==icon->h&&!memcmp(icon->rgba,out->rgba,icon->w*icon->h*4u)&&m.source_metadata_known&&!strcmp(m.name,"Real A"));
  struct utimbuf missing_time={0,0};assert(!utime(a,&missing_time)&&!plz_artwork_cache_source(c,&ea,&tb));
@@ -65,7 +66,7 @@ int main(void){
  /* Wrong identity in another file name is not accepted or overwritten. */
  copy(af,bf);assert(!plz_artwork_cache_read(c,&eb,out,&m));assert(plz_artwork_cache_source(c,&eb,&tb)&&!plz_artwork_cache_store(c,&eb,&tb,icon));assert(!unlink(bf));
  assert(plz_artwork_cache_store(c,&eb,&tb,icon)&&files(dir)==2);assert(plz_artwork_cache_source(c,&ed,&td)&&plz_artwork_cache_store(c,&ed,&td,icon)&&files(dir)==2&&plz_artwork_cache_read(c,&ed,out,&m));
- assert(plz_artwork_cache_clear(c)&&files(dir)==0);
+ assert(plz_artwork_cache_clear(c)&&files(dir)==0);stats=plz_artwork_cache_stats(c);assert(stats.known&&stats.complete&&!stats.records&&!stats.bytes);put(af,"unknown short",13);stats=plz_artwork_cache_stats(c);assert(stats.known&&!stats.complete&&!stats.records&&!stats.bytes&&!unlink(af));
  eb.icon_available=false;assert(plz_artwork_cache_source(c,&eb,&tb)&&plz_artwork_cache_store_metadata(c,&eb,&tb)&&plz_artwork_cache_read_metadata(c,&eb,&m)&&!strcmp(m.name,"Real B"));
  assert(!plz_artwork_cache_read(c,&eb,out,NULL)&&!out->w);
  eb.publisher[0]=eb.version[0]=0;assert(!plz_artwork_cache_store_metadata(c,&eb,&tb));assert(plz_artwork_cache_clear(c));

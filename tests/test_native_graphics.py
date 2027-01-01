@@ -3,14 +3,14 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
-    subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D__SWITCH2__","-DPLZ_HOST_RECORDING","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
+    subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -165,11 +165,52 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert style()==1
     for p in extra:p.unlink()
     reset("plz-library.v1");reset("navigation.v1")
+    run("placement",0)
+    placement=config.parent/"home-placement.v1"
+    raw=placement.read_bytes()
+    assert raw.startswith(b"PLZHOM01") and zlib.crc32(raw[:-4])==struct.unpack_from("<I",raw,len(raw)-4)[0]
+    pos=16;maps=[]
+    for i in range(6):
+        mode,records=struct.unpack_from("<II",raw,pos);pos+=8
+        entries=[]
+        for _ in range(records):
+            slot,kind,fid,n=struct.unpack_from("<IIII",raw,pos);pos+=16
+            identity=raw[pos:pos+n].decode();pos+=n;entries.append((slot,kind,fid,identity))
+        maps.append((mode,entries))
+    assert maps[1][0]==2 and any(slot==4 and identity=="sdmc:/switch/test.nro" for slot,_,_,identity in maps[1][1]), maps
+    assert all(mode==0 for i,(mode,_) in enumerate(maps) if i!=1), maps
+    run("placement_resume",0,"loads=1")
+    assert nav_state()[3]=="sdmc:/switch/test.nro"
+    reset("home-placement.v1");reset("navigation.v1");reset("plz-library.v1")
     run("installed",0,"begins=8 ends=8 loads=0 system=1")
     kind,folder,_,identity,_,flags=nav_state()
     assert kind==7 and folder==0xffffffff and identity=="title:0000000000000111" and flags&1
     run("installed_resume",0,"begins=7 ends=7 loads=0 system=1")
     assert nav_state()[3]=="title:0000000000000111"
+    reset("navigation.v1")
+    run("card_missing",0,"CARTRIDGE queries=")
+    card=config.parent/"cartridge.v1"
+    assert card.read_bytes().startswith(b"PLZCARD1")
+    assert not nav.exists(), "missing cartridge must never persist navigation"
+    for mode in ("card_wrong","card_unknown","card_history"):
+        run(mode,0,"CARTRIDGE queries=")
+        assert not nav.exists(), "blocked physical launch must never persist navigation"
+    run("card_retry",0,"CARTRIDGE queries=")
+    assert nav_state()[3]=="title:0000000000000111"
+    reset("navigation.v1")
+    run("card_present",0,"CARTRIDGE queries=")
+    assert nav_state()[3]=="title:0000000000000111"
+    reset("cartridge.v1")
+    protected=d/"sdmc:/switch/private-save.bin"
+    protected.write_bytes(b"synthetic read-only file")
+    run("browser",0)
+    assert protected.read_bytes()==b"synthetic read-only file" and nro.exists()
+    protected.unlink()
+    run("diagnostics",0)
+    logs=sorted(config.parent.glob("diagnostic-*.txt"))
+    assert len(logs)==2 and logs[0].read_bytes().startswith(b"Plaza-NX2"), logs
+    assert all(b"sdmc:" not in x.read_bytes() and b"test.nro" not in x.read_bytes() for x in logs)
+    for x in logs: x.unlink()
     run("system",0,"begins=13 ends=13 loads=0 system=0")
     music=config.parent.parent/"music.wav"
     with wave.open(str(music),"wb") as w:
@@ -191,4 +232,4 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("hotunsupported",0,"HOT_RELOAD requests=0 home_exit=0")
     run("hotcancel",0,"HOT_RELOAD requests=0 home_exit=0")
     run("hotstuck",0,"HOT_RELOAD requests=1 home_exit=1")
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, first-launch tutorial persistence, central settings and accessibility/controls restart, L/R paging/no style change, DS >4 apps and actual later-page launch, folder create/move/multiselect/open/back and launch, search-to-launch and exact navigation restart (Home page, custom folder, search, auto game folder), rejected launch no navigation write, color cancel/save, known title launch, Hot Reload outcomes, guarded storage refresh, PCM worker, audio prefs, custom layout, async wallpaper and icon pixels, no style rescan, mouse/Joy-Con/touch double-tap paths and read-only recovery.")
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, first-launch tutorial persistence, central settings and accessibility/controls restart, L/R paging/no style change, DS >4 apps and actual later-page launch, folder create/move/multiselect/open/back and launch, search-to-launch and exact navigation restart (Home page, custom folder, search, auto game folder), rejected launch no navigation write, color cancel/save, known title launch, physical cartridge missing/different/unknown/history blocks with retry/cancel and exact accepted ID, DS manual placement across pages and restart launch, read-only browser and private diagnostics export, Hot Reload outcomes, guarded storage refresh, PCM worker, audio prefs, custom layout, async wallpaper and icon pixels, no style rescan, mouse/Joy-Con/touch double-tap paths and read-only recovery.")

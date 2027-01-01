@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -41,6 +41,14 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_async_scan
 	./$(BUILD)/test_navigation_state
 	./$(BUILD)/test_raster_glyph_cache
+	./$(BUILD)/test_home_placement
+	./$(BUILD)/test_file_browser
+	./$(BUILD)/test_diagnostics
+	./$(BUILD)/test_cartridge
+	./$(BUILD)/test_icon_state
+	./$(BUILD)/test_system_icons
+	./$(BUILD)/test_home_placement_view
+	./$(BUILD)/test_pointer_drag
 	python3 tests/test_audio_timing.py
 	python3 tests/test_installed_ns.py
 	python3 tests/test_native_smoke.py
@@ -183,6 +191,22 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_navigation_state_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -Isrc/ui src/ui/raster.c tests/test_raster_glyph_cache.c -o $(BUILD)/test_raster_glyph_cache_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_glyph_cache_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/app/home_placement.c tests/test_home_placement.c  -o $(BUILD)/test_home_placement_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_home_placement_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -DPLZ_BROWSER_ASYNC_HOST_TEST -Itests/native_graphics_stub -Isrc/core -Isrc/app -Isrc/ui src/core/library.c src/app/file_browser.c src/ui/file_browser_view.c src/ui/menu_view.c src/ui/raster.c tests/test_file_browser.c -Wl,--wrap=opendir,--wrap=fdopendir,--wrap=open -o $(BUILD)/test_file_browser_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_file_browser_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/ui src/core/library.c src/app/diagnostics.c src/ui/diagnostics_view.c src/ui/menu_view.c src/ui/raster.c tests/test_diagnostics.c  -o $(BUILD)/test_diagnostics_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_diagnostics_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -D_POSIX_C_SOURCE=200809L -Itests/cartridge_ns_stub src/app/cartridge.c src/platform/cartridge_ns.c tests/test_cartridge.c -Wl,--wrap=rename -o $(BUILD)/test_cartridge_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_cartridge_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/ui src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c  -o $(BUILD)/test_icon_state_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_icon_state_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_system_icons.c  -o $(BUILD)/test_system_icons_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_system_icons_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/ui/menu_view.c src/ui/pointer_input.c src/ui/home_placement_view.c tests/test_home_placement_view.c -o $(BUILD)/test_home_placement_view_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_home_placement_view_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Itests/native_graphics_stub -Isrc/ui -Isrc/platform src/ui/menu_view.c src/ui/pointer_input.c src/platform/pointer_switch2.c tests/test_pointer_drag.c -o $(BUILD)/test_pointer_drag_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_pointer_drag_sanitize
 $(BUILD)/test_background: src/ui/background.c src/ui/icon_decode.c src/ui/raster.c src/ui/menu_view.c tests/test_background.c tests/icon_fixtures.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/background.c src/ui/icon_decode.c src/ui/raster.c src/ui/menu_view.c tests/test_background.c -o $@
@@ -234,5 +258,31 @@ $(BUILD)/test_navigation_state: src/core/library.c src/app/library_view.c src/ap
 $(BUILD)/test_raster_glyph_cache: src/ui/raster.c tests/test_raster_glyph_cache.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -pthread -Isrc/ui src/ui/raster.c tests/test_raster_glyph_cache.c -o $@
+$(BUILD)/test_home_placement: src/core/library.c src/app/library_view.c src/app/home_placement.c tests/test_home_placement.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/app/home_placement.c tests/test_home_placement.c  -o $@
+$(BUILD)/test_file_browser: src/core/library.c src/app/file_browser.c src/ui/file_browser_view.c src/ui/menu_view.c src/ui/raster.c tests/test_file_browser.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_BROWSER_ASYNC_HOST_TEST -Itests/native_graphics_stub -Isrc/core -Isrc/app -Isrc/ui src/core/library.c src/app/file_browser.c src/ui/file_browser_view.c src/ui/menu_view.c src/ui/raster.c tests/test_file_browser.c -Wl,--wrap=opendir,--wrap=fdopendir,--wrap=open -o $@
+$(BUILD)/test_diagnostics: src/core/library.c src/app/diagnostics.c src/ui/diagnostics_view.c src/ui/menu_view.c src/ui/raster.c tests/test_diagnostics.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/ui src/core/library.c src/app/diagnostics.c src/ui/diagnostics_view.c src/ui/menu_view.c src/ui/raster.c tests/test_diagnostics.c  -o $@
+$(BUILD)/test_cartridge: src/app/cartridge.c src/platform/cartridge_ns.c tests/test_cartridge.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -D_POSIX_C_SOURCE=200809L -Itests/cartridge_ns_stub src/app/cartridge.c src/platform/cartridge_ns.c tests/test_cartridge.c -Wl,--wrap=rename -o $@
+$(BUILD)/test_icon_state: src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c  -o $@
+$(BUILD)/test_system_icons: src/ui/menu_view.c src/ui/raster.c tests/test_system_icons.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_system_icons.c  -o $@
 clean:
 	rm -rf $(BUILD)
+
+$(BUILD)/test_home_placement_view: src/ui/menu_view.c src/ui/pointer_input.c src/ui/home_placement_view.c tests/test_home_placement_view.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/ui/menu_view.c src/ui/pointer_input.c src/ui/home_placement_view.c tests/test_home_placement_view.c -o $@
+
+$(BUILD)/test_pointer_drag: src/ui/menu_view.c src/ui/pointer_input.c src/platform/pointer_switch2.c tests/test_pointer_drag.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Itests/native_graphics_stub -Isrc/ui -Isrc/platform src/ui/menu_view.c src/ui/pointer_input.c src/platform/pointer_switch2.c tests/test_pointer_drag.c -o $@

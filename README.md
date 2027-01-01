@@ -21,9 +21,10 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Feature | Development status |
 |---|---|
 | Six distinct console-inspired layouts and customizable RGB colors | Host-tested |
-| Homebrew discovery, favourites, virtual folders and categories | Host-tested core, folder editor/color presets, display aliases and saved manual/category/recent ordering |
+| Homebrew discovery, favourites, virtual folders and categories | Host-tested core, folder editor/color presets, display aliases and saved automatic/manual/hybrid positions for each style |
 | NRO, NUP, NSP, NSZ and XCI inventory | Read-only header recognition and bounded NUP metadata/cover reading; host-tested |
 | Switch 1 / Switch 2 / unknown game categories | Native NS adapter exercised against host doubles; console verification pending |
+| Physical game-card guard | Host-tested exact card identity, missing/different/unknown guard, Retry/Cancel; device NS availability pending |
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
 | Local WAV / Ogg Opus music and sound effects | Mixer and native audio worker exercised against host recording doubles; physical playback pending |
 | In-menu Update Center | Menu, release parser and direct kaiHEN 1.0.0 Hot Reload and ordinary BreRun NRO handoff host-tested; native HTTPS and installation pending |
@@ -87,14 +88,14 @@ make -f Makefile.graphics-switch2
 
 Expected output: `build/switch2-graphics/PlazaNX2-graphics-smoke.nro`. See [toolchain and smoke testing](docs/SWITCH2-SMOKE.md) and [graphics diagnostic controls](docs/GRAPHICS-SMOKE.md).
 
-If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. R34 was positively received for its updated visuals; R35 corrected several device regressions. R36 still requires physical acceptance of the full UX, playback and discovery path.
+If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. R34 was positively received for its updated visuals; R35 corrected several device regressions. R37 adds persistent per-style manual/hybrid home layouts, individual artwork retry, diagnostics, a read-only file browser and a verified-source cartridge guard. Physical acceptance of the full UX, playback, NS services and discovery path is still required.
 
 ## Documentation
 
 - [Launcher architecture and session lifecycle](docs/SESSION.md)
 - [Menu and appearance](docs/MENU-VIEW.md) · [Appearance settings](docs/APPEARANCE.md) · [Custom layouts](docs/CUSTOM-LAYOUT.md) · [Pointer controls](docs/POINTER.md)
 - [Library and organization](docs/LIBRARY-VIEWS.md) · [Discovery](docs/DISCOVERY.md) · [Local icons](docs/LOCAL-ICONS.md) · [Config format](docs/LIBRARY-CONFIG.md)
-- [Game integration and compatibility](docs/SWITCH-GAME-INTEGRATION.md)
+- [Game integration and compatibility](docs/SWITCH-GAME-INTEGRATION.md) · [Physical game-card guard](docs/CARTRIDGE.md)
 - [Audio](docs/AUDIO.md) · [Update Center](docs/UPDATES.md) · [System information](docs/SYSTEM-STATUS.md)
 - [NRO handoff](docs/NRO-HANDOFF.md) · [Safety](docs/SAFETY.md)
 

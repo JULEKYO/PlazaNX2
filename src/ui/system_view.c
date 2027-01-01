@@ -9,5 +9,5 @@ void plz_system_paint(const PlzSystemStatus*s,const PlzPaint*p,PlzStyle st,const
  char time[32],date[32],battery[64],internal[100],sd[100];plz_status_time(s,time,sizeof time);plz_status_date(s,date,sizeof date);plz_status_battery_text(s,battery,sizeof battery);plz_status_space(&s->internal,internal,sizeof internal);plz_status_space(&s->sd,sd,sizeof sd);
  const char*names[]={"Local time","Date","Battery","Console storage","microSD"};const char*values[]={time,date,battery,internal,sd};
  for(unsigned i=0;i<5;i++){int y=110+96*(int)i;rect(p,65,y,1150,86,14,surface);txt(p,85,y+8,430,68,24,text,names[i]);txt(p,540,y+8,650,68,22,text,values[i]);}
- txt(p,65,640,1150,42,19,text,"X  Refresh storage    B  Back");
+ txt(p,65,640,1150,42,19,text,"X Refresh storage    Y Browse SD    B Back");
 }

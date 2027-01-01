@@ -13,7 +13,8 @@ void plz_settings_paint(unsigned selected,const PlzPaint*p,PlzStyle st,const Plz
  uint32_t surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  const char*names[]={"Appearance","Themes","Layout","Library","Audio","Accessibility","Controls","Storage","Advanced","About"};
  const char*details[]={"Six menu styles and colors","Custom assets, wallpaper and palettes","Density and icon geometry","Categories, search and folder organization","Music and sound effects","Text, contrast, motion and input","Controller assignments and navigation","SD and device information","Updates, reload, diagnostics and exit","Project information"};
- for(unsigned i=0;i<10;i++){int y=92+52*(int)i;rect(p,65,y,1150,47,12,i==selected?accent:surface);rect(p,69,y+3,1142,41,9,surface);txt(p,90,y+4,350,38,21,text,names[i]);txt(p,443,y+4,745,38,17,text,details[i]);}
+ const PlzSystemIcon glyphs[]={PLZ_SYS_THEME,PLZ_SYS_FOLDER,PLZ_SYS_LAYOUT,PLZ_SYS_LIBRARY,PLZ_SYS_AUDIO,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_CONTROL,PLZ_SYS_STORAGE,PLZ_SYS_OPTIONS,PLZ_SYS_HELP};
+ for(unsigned i=0;i<10;i++){int y=92+52*(int)i;rect(p,65,y,1150,47,12,i==selected?accent:surface);rect(p,69,y+3,1142,41,9,surface);plz_system_icon_paint(p,glyphs[i],(PlzRect){82,y+7,32,32},i==selected?accent:text,surface,PLZ_SYS_NORMAL);txt(p,125,y+4,315,38,21,text,names[i]);txt(p,443,y+4,745,38,17,text,details[i]);}
  txt(p,65,635,1150,40,20,text,"Up / Down  Select     A  Open     B  Back");
 }
 void plz_update_paint(const PlzUpdateCenter*c,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){

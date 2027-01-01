@@ -5,21 +5,31 @@
 #define INPUT_LIMIT (256u*1024u)
 #define FAIL_SLOTS 128u
 typedef struct {char identity[PLZ_PATH_CAP];PlzIcon icon;uint64_t used;bool occupied,source_available;} Slot;
-typedef struct {char identity[PLZ_PATH_CAP];bool occupied,source_available;} Failed;
-struct PlzIconCache {Slot slot[PLZ_ICON_CACHE_SLOTS];Failed failed[FAIL_SLOTS];size_t next_failed;unsigned char input[INPUT_LIMIT];uint64_t tick,generation;bool pending;char pending_identity[PLZ_PATH_CAP];};
+typedef struct {char identity[PLZ_PATH_CAP];bool occupied,source_available,retryable;unsigned attempts;uint64_t retry_ms;} Failed;
+struct PlzIconCache {Slot slot[PLZ_ICON_CACHE_SLOTS];Failed failed[FAIL_SLOTS];size_t next_failed;unsigned char input[INPUT_LIMIT];uint64_t tick,generation,clock_ms,next_token,pending_token;bool pending,loading;char pending_identity[PLZ_PATH_CAP],force_identity[PLZ_PATH_CAP];};
 PlzIconCache*plz_icon_cache_new(void){PlzIconCache*c=calloc(1,sizeof*c);if(c)c->generation=1;return c;}
 void plz_icon_cache_clear(PlzIconCache*c){if(c){uint64_t gen=c->generation+1;memset(c,0,sizeof*c);c->generation=gen?gen:1;}}
 void plz_icon_cache_free(PlzIconCache*c){free(c);}
 static bool valid_entry(const PlzEntry*e){return e&&e->path[0]&&memchr(e->path,0,sizeof e->path)!=NULL;}
 static Slot*find(PlzIconCache*c,const PlzEntry*e){if(!valid_entry(e))return NULL;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++){Slot*s=&c->slot[i];if(s->occupied&&!strcmp(e->path,s->identity)){if(s->source_available!=e->icon_available){s->occupied=false;return NULL;}return s;}}return NULL;}
-static bool failed(PlzIconCache*c,const PlzEntry*e){if(!valid_entry(e))return false;for(size_t i=0;i<FAIL_SLOTS;i++){Failed*f=&c->failed[i];if(f->occupied&&!strcmp(e->path,f->identity)){if(f->source_available!=e->icon_available){f->occupied=false;return false;}return true;}}return false;}
+static Failed*failure(PlzIconCache*c,const PlzEntry*e){if(!valid_entry(e))return NULL;for(size_t i=0;i<FAIL_SLOTS;i++){Failed*f=&c->failed[i];if(f->occupied&&!strcmp(e->path,f->identity)){if(f->source_available!=e->icon_available){f->occupied=false;return NULL;}return f;}}return NULL;}
+static bool failed(PlzIconCache*c,const PlzEntry*e){Failed*f=failure(c,e);return f&&(!f->retryable||f->attempts>=3||c->clock_ms<f->retry_ms);}
+void plz_icon_cache_clock(PlzIconCache*c,uint64_t milliseconds){if(c)c->clock_ms=milliseconds;}
+PlzIconState plz_icon_cache_state(PlzIconCache*c,const PlzEntry*e){if(!c||!valid_entry(e))return PLZ_ICON_NOT_REQUESTED;if(find(c,e))return PLZ_ICON_READY;if(c->pending&&!strcmp(c->pending_identity,e->path))return c->loading?PLZ_ICON_LOADING:PLZ_ICON_QUEUED;if(failed(c,e))return PLZ_ICON_FAILED;return PLZ_ICON_NOT_REQUESTED;}
+void plz_icon_cache_mark_loading(PlzIconCache*c,const PlzIconJob*j){if(c&&j&&c->pending&&j->generation==c->generation&&j->token==c->pending_token&&!strcmp(c->pending_identity,j->entry.path))c->loading=true;}
+bool plz_icon_cache_reload_entry(PlzIconCache*c,const PlzEntry*e){
+ if(!c||!valid_entry(e))return false;
+ Slot*s=find(c,e);if(s)s->occupied=false;Failed*f=failure(c,e);if(f)f->occupied=false;
+ if(c->pending&&!strcmp(c->pending_identity,e->path)){c->pending=false;c->loading=false;c->pending_identity[0]=0;}
+ strcpy(c->force_identity,e->path);return true;
+}
 const PlzIcon*plz_icon_cache_lookup(PlzIconCache*c,const PlzEntry*e){
  if(!c||!valid_entry(e))return NULL;
  Slot*s=find(c,e);if(!s||!s->icon.w||!s->icon.h)return NULL;s->used=c->tick?c->tick:1;return &s->icon;
 }
 static bool queue(PlzIconCache*c,const PlzEntry*e,bool overrides,bool preload,PlzIconJob*out){
  if(!c||!out||c->pending||!valid_entry(e)||(!e->icon_available&&!overrides)||find(c,e)||failed(c,e))return false;
- c->pending=true;strcpy(c->pending_identity,e->path);out->entry=*e;out->generation=c->generation;out->preload=preload;return true;
+ c->pending=true;c->loading=false;strcpy(c->pending_identity,e->path);out->entry=*e;out->generation=c->generation;if(++c->next_token==0)c->next_token=1;c->pending_token=c->next_token;out->token=c->pending_token;out->preload=preload;out->force_refresh=!strcmp(c->force_identity,e->path);if(out->force_refresh)c->force_identity[0]=0;return true;
 }
 bool plz_icon_cache_request_entry(PlzIconCache*c,const PlzEntry*e,bool overrides,PlzIconJob*out){return queue(c,e,overrides,true,out);}
 static Slot*victim(PlzIconCache*c){Slot*old=&c->slot[0];for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++){Slot*s=&c->slot[i];if(!s->occupied)return s;if(s->used<old->used)old=s;}return old;}
@@ -58,12 +68,23 @@ bool plz_icon_cache_request_preload(PlzIconCache*c,const PlzMenuLayout*l,const P
  }
  return false;
 }
-void plz_icon_cache_publish(PlzIconCache*c,const PlzIconJob*job,const PlzIcon*icon){
- if(!c||!job||job->generation!=c->generation||!valid_entry(&job->entry)||!c->pending||strcmp(c->pending_identity,job->entry.path))return;
- c->pending=false;c->pending_identity[0]=0;
- const PlzEntry*e=&job->entry;
- if(!icon||!icon->w||!icon->h||icon->w>PLZ_ICON_EDGE||icon->h>PLZ_ICON_EDGE){Failed*f=&c->failed[c->next_failed++%FAIL_SLOTS];f->occupied=true;f->source_available=e->icon_available;strcpy(f->identity,e->path);return;}
+void plz_icon_cache_publish_result(PlzIconCache*c,const PlzIconJob*job,const PlzIcon*icon,bool retryable){
+ if(!c||!job||job->generation!=c->generation||job->token!=c->pending_token||!valid_entry(&job->entry)||!c->pending||strcmp(c->pending_identity,job->entry.path))return;
+ c->pending=false;c->loading=false;c->pending_identity[0]=0;
+ const PlzEntry*e=&job->entry;Failed*f=failure(c,e);
+ if(!icon||!icon->w||!icon->h||icon->w>PLZ_ICON_EDGE||icon->h>PLZ_ICON_EDGE){
+  if(!f){f=&c->failed[c->next_failed++%FAIL_SLOTS];*f=(Failed){0};f->occupied=true;f->source_available=e->icon_available;strcpy(f->identity,e->path);}
+  if(f->attempts<3)++f->attempts;
+  f->retryable=retryable&&e->icon_available;f->retry_ms=c->clock_ms+(uint64_t)f->attempts*1000u;return;
+ }
+ if(f)f->occupied=false;
  Slot*s=find(c,e);if(!s)s=victim(c);s->occupied=true;s->source_available=e->icon_available;strcpy(s->identity,e->path);s->used=c->tick;s->icon=*icon;
+}
+void plz_icon_cache_publish(PlzIconCache*c,const PlzIconJob*job,const PlzIcon*icon){plz_icon_cache_publish_result(c,job,icon,false);}
+void plz_icon_cache_progress(PlzIconCache*c,const PlzMenuLayout*l,const PlzEntry*const*e,size_t n,PlzIconProgress*out){
+ if(!out)return;
+ *out=(PlzIconProgress){0};size_t count;if(!c||!e||!range(l,n,&count))return;
+ for(size_t j=0;j<count;j++){const PlzEntry*entry=e[l->start+j];if(!entry)continue;switch(plz_icon_cache_state(c,entry)){case PLZ_ICON_READY:++out->ready;break;case PLZ_ICON_QUEUED:++out->queued;break;case PLZ_ICON_LOADING:++out->loading;break;case PLZ_ICON_FAILED:++out->failed;break;case PLZ_ICON_NOT_REQUESTED:++out->not_requested;break;}}
 }
 void plz_icon_cache_page_with_override(PlzIconCache*c,const PlzMenuLayout*l,const PlzEntry*const*e,PlzVisualEntry*v,size_t n,PlzIconRead read,PlzIconRead override,void*ctx){
  PlzIconJob job;if(!read||!plz_icon_cache_request(c,l,e,v,n,override!=NULL,&job))return;

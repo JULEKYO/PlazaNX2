@@ -1,0 +1,75 @@
+/* SPDX-License-Identifier: ISC */
+#define _POSIX_C_SOURCE 200809L
+#include "file_browser_view.h"
+#include "raster.h"
+#include <assert.h>
+#include <dirent.h>
+#include <fcntl.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include <time.h>
+#include <unistd.h>
+#ifdef PLZ_BROWSER_ASYNC_HOST_TEST
+#include <switch.h>
+#include <pthread.h>
+#include <stdatomic.h>
+static pthread_t main_thread;static atomic_uint dirs,joins;
+DIR*__real_opendir(const char*);DIR*__real_fdopendir(int);
+DIR*__wrap_opendir(const char*p){assert(!pthread_equal(pthread_self(),main_thread));atomic_fetch_add(&dirs,1);return __real_opendir(p);}
+DIR*__wrap_fdopendir(int fd){assert(!pthread_equal(pthread_self(),main_thread));atomic_fetch_add(&dirs,1);return __real_fdopendir(fd);}
+int __real_open(const char*,int,...);
+int __wrap_open(const char*p,int flags,...){assert(!pthread_equal(pthread_self(),main_thread));assert((flags&O_DIRECTORY)&&!(flags&O_WRONLY)&&!(flags&O_RDWR)&&!(flags&O_CREAT));return __real_open(p,flags);}
+static void*start(void*arg){Thread*t=arg;t->entry(t->arg);return NULL;}
+Result threadCreate(Thread*t,void(*fn)(void*),void*arg,void*stack,size_t bytes,int priority,int cpu){(void)stack;(void)bytes;(void)priority;(void)cpu;t->entry=fn;t->arg=arg;return 0;}
+Result threadStart(Thread*t){return (Result)pthread_create(&t->id,NULL,start,t);}Result threadWaitForExit(Thread*t){Result r=(Result)pthread_join(t->id,NULL);atomic_fetch_add(&joins,1);return r;}Result threadClose(Thread*t){(void)t;return 0;}
+void mutexInit(Mutex*m){assert(!pthread_mutex_init(m,NULL));}void mutexLock(Mutex*m){assert(!pthread_mutex_lock(m));}void mutexUnlock(Mutex*m){assert(!pthread_mutex_unlock(m));}
+void svcSleepThread(int64_t ns){if(ns>0){struct timespec t={ns/1000000000,ns%1000000000};nanosleep(&t,NULL);}}
+#endif
+static void path(char*out,const char*a,const char*b){assert(snprintf(out,2048,"%s/%s",a,b)>0);}
+static void put(const char*p,const void*d,size_t n){FILE*f=fopen(p,"wb");assert(f&&fwrite(d,1,n,f)==n&&!fclose(f));}
+static void files(const char*dir,unsigned n,bool remove_files){char name[64],p[2048];for(unsigned i=0;i<n;i++){snprintf(name,sizeof name,"item%04u.bin",i);path(p,dir,name);if(remove_files)assert(!unlink(p));else put(p,"fixture",7);}}
+static void complete(PlzFileBrowser*b){for(unsigned n=0;n<10000;n++){plz_file_browser_tick(b,16);if(plz_file_browser_state(b)!=PLZ_BROWSER_LOADING)return;
+#ifdef PLZ_BROWSER_ASYNC_HOST_TEST
+ svcSleepThread(1000000);
+#endif
+ }assert(!"browser timeout");}
+static size_t find(PlzFileBrowser*b,const char*name){for(size_t i=0;i<plz_file_browser_count(b);i++)if(!strcmp(plz_file_browser_row(b,i)->name,name))return i;return SIZE_MAX;}
+static void choose(PlzFileBrowser*b,const char*name){size_t i=find(b,name);assert(i!=SIZE_MAX&&plz_file_browser_choose(b,i));}
+static void paint(PlzFileBrowser*b){size_t n=1280*720*4;unsigned char*pix=malloc(n+16);assert(pix);memset(pix,0xab,n+16);PlzRaster r;assert(plz_raster_init(&r,pix,1280*4,1280,720));PlzPaint p=plz_raster_paint(&r);for(unsigned i=0;i<PLZ_STYLE_COUNT;i++)plz_file_browser_paint(b,&p,(PlzStyle)i,NULL);for(size_t i=n;i<n+16;i++)assert(pix[i]==0xab);free(pix);}
+int main(void){
+#ifdef PLZ_BROWSER_ASYNC_HOST_TEST
+ main_thread=pthread_self();
+#endif
+ char root[]="/tmp/plz-browser-XXXXXX";assert(mkdtemp(root));char games[2048],big[2048],nintendo[2048],sw[2048],plaza[2048],themes[2048],saves[2048],file[2048],secret[2048],link[2048],moved[2048];
+ path(games,root,"Games");path(big,root,"Big");path(nintendo,root,"Nintendo");path(sw,root,"switch");assert(!mkdir(games,0700)&&!mkdir(big,0700)&&!mkdir(nintendo,0700)&&!mkdir(sw,0700));
+ path(plaza,sw,"Plaza-NX2");assert(!mkdir(plaza,0700));path(themes,plaza,"themes");assert(!mkdir(themes,0700));path(saves,games,"saves");assert(!mkdir(saves,0700));path(secret,saves,"private.sav");put(secret,"DO NOT READ",11);path(file,games,"ordinary.nsp");put(file,"original file",13);path(link,root,"symlink");assert(!symlink(games,link));files(games,20,false);files(big,1100,false);
+ PlzFileBrowser*b=plz_file_browser_open(root);assert(b&&plz_file_browser_state(b)==PLZ_BROWSER_LOADING);complete(b);assert(plz_file_browser_state(b)==PLZ_BROWSER_READY&&!strcmp(plz_file_browser_path(b),"sdmc:/")&&plz_file_browser_count(b)==4&&find(b,"symlink")==SIZE_MAX);
+ choose(b,"Nintendo");assert(plz_file_browser_row(b,plz_file_browser_selected(b))->kind==PLZ_BROWSER_PROTECTED&&plz_file_browser_accept(b)==PLZ_BROWSER_BLOCKED&&!strcmp(plz_file_browser_path(b),"sdmc:/"));
+ choose(b,"Games");assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);assert(!strcmp(plz_file_browser_path(b),"sdmc:/Games")&&plz_file_browser_count(b)==22&&find(b,"private.sav")==SIZE_MAX);paint(b);
+ assert(plz_file_browser_choose(b,0));plz_file_browser_page(b,1);assert(plz_file_browser_selected(b)==8);plz_file_browser_page(b,-1);assert(plz_file_browser_selected(b)==0);plz_file_browser_move(b,1);assert(plz_file_browser_selected(b)==1);plz_file_browser_move(b,-1);assert(plz_file_browser_selected(b)==0);
+ choose(b,"saves");assert(plz_file_browser_accept(b)==PLZ_BROWSER_BLOCKED);choose(b,"ordinary.nsp");assert(plz_file_browser_accept(b)==PLZ_BROWSER_INFO);const PlzBrowserRow*info=plz_file_browser_info(b);assert(info&&info->kind==PLZ_BROWSER_FILE&&info->bytes==13&&!strcmp(info->name,"ordinary.nsp"));paint(b);assert(plz_file_browser_touch(b,60,620)==PLZ_BROWSER_TOUCH_BACK);assert(plz_file_browser_back(b)&&!plz_file_browser_info(b));assert(plz_file_browser_back(b));complete(b);
+ choose(b,"Big");assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);
+#ifdef PLZ_BROWSER_ASYNC_HOST_TEST
+ for(unsigned i=0;i<1000&&plz_file_browser_stats(b).visited<32;i++){plz_file_browser_tick(b,0);svcSleepThread(1000000);}assert(plz_file_browser_stats(b).visited>=32&&plz_file_browser_stats(b).visited<=34&&!plz_file_browser_count(b));
+#else
+ plz_file_browser_tick(b,16);assert(plz_file_browser_count(b)<=16);
+#endif
+ /* Navigate away while old enumeration is queued; stale Big results cannot
+    leak into root. Then enumerate Big to its explicit hard limit. */
+ assert(plz_file_browser_back(b));complete(b);assert(plz_file_browser_count(b)==4&&find(b,"item0000.bin")==SIZE_MAX);
+ choose(b,"Big");assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);assert(plz_file_browser_state(b)==PLZ_BROWSER_TRUNCATED&&plz_file_browser_count(b)==PLZ_FILE_BROWSER_LIMIT&&plz_file_browser_stats(b).visited<=4096);paint(b);
+ assert(plz_file_browser_choose(b,PLZ_FILE_BROWSER_LIMIT-1));plz_file_browser_page(b,1);assert(plz_file_browser_selected(b)==PLZ_FILE_BROWSER_LIMIT-1);assert(plz_file_browser_touch(b,60,620)==PLZ_BROWSER_TOUCH_PREV);assert(plz_file_browser_back(b));complete(b);
+ choose(b,"switch");assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);choose(b,"Plaza-NX2");assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);assert(find(b,"themes")!=SIZE_MAX&&plz_file_browser_back(b));complete(b);assert(plz_file_browser_back(b));complete(b);
+ /* A listed directory replaced by symlink before navigation is rejected. */
+ choose(b,"Games");path(moved,root,"Games-old");assert(!rename(games,moved)&&!symlink(moved,games));assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);assert(plz_file_browser_state(b)==PLZ_BROWSER_UNAVAILABLE&&!plz_file_browser_count(b));assert(plz_file_browser_back(b));complete(b);assert(!unlink(games)&&!rename(moved,games));assert(!plz_file_browser_back(b));
+ plz_file_browser_close(b);
+#ifdef PLZ_BROWSER_ASYNC_HOST_TEST
+ assert(atomic_load(&dirs)>0&&atomic_load(&joins)==1);
+#endif
+ FILE*f=fopen(file,"rb");char readback[16]={0};assert(f&&fread(readback,1,13,f)==13&&!strcmp(readback,"original file")&&!fclose(f));f=fopen(secret,"rb");memset(readback,0,sizeof readback);assert(f&&fread(readback,1,11,f)==11&&!strcmp(readback,"DO NOT READ")&&!fclose(f));
+ files(games,20,true);files(big,1100,true);assert(!unlink(file)&&!unlink(secret)&&!unlink(link)&&!rmdir(saves)&&!rmdir(games)&&!rmdir(big)&&!rmdir(nintendo)&&!rmdir(themes)&&!rmdir(plaza)&&!rmdir(sw)&&!rmdir(root));
+ puts("PASS read-only SD browser ordinary/protected folders, symlinks, bounded listing, stale-generation cancellation, paging/touch/info and all theme rendering");
+}

@@ -31,10 +31,10 @@ static void home(void){
  assert(plz_entry_discover(l,private_file,"Private",PLZ_ARCHIVE_INVENTORY)==PLZ_OK);
  assert(plz_entry_on_home(l,content,true)==PLZ_INVALID&&plz_entry_on_home(l,private_file,true)==PLZ_INVALID&&plz_entry_on_home(l,a,true)==PLZ_INVALID);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&v.count==6);
- assert(!plz_library_view_entry(&v,l,0)&&plz_library_view_folder(&v,l,0));
+ assert(plz_library_view_entry(&v,l,0)&&!strcmp(plz_library_view_entry(&v,l,0)->path,z)&&plz_library_view_folder(&v,l,1));
  uint32_t auto1=folder_for(&v,l,"Switch games"),auto2=folder_for(&v,l,"Switch 2 games"),autou=folder_for(&v,l,"Unknown games");
  assert(auto1&&auto2&&autou&&folder_for(&v,l,"Tools")==f&&plz_library_view_is_auto_folder(autou));
- assert(row_for(&v,l,z)==4&&row_for(&v,l,a)==5&&row_for(&v,l,hidden)==SIZE_MAX&&row_for(&v,l,grouped)==SIZE_MAX&&row_for(&v,l,sw1)==SIZE_MAX);
+ assert(row_for(&v,l,z)==0&&row_for(&v,l,a)==5&&row_for(&v,l,hidden)==SIZE_MAX&&row_for(&v,l,grouped)==SIZE_MAX&&row_for(&v,l,sw1)==SIZE_MAX);
  assert(plz_library_view_open_folder(&v,l,auto1)&&v.generated_folder&&v.home_origin&&v.count==1&&row_for(&v,l,sw1)==0);
  plz_org_open(&o,&v,l);action(&o,PLZ_ORG_PIN_HOME);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&plz_entry_find(l,sw1)->on_home);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&v.count==7&&row_for(&v,l,sw1)==6);

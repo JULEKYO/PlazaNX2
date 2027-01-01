@@ -81,6 +81,19 @@ static PlzArtworkCache*open_cache(const char*root,const char*sd,size_t limit,boo
 }
 PlzArtworkCache*plz_artwork_cache_open(const char*root,const char*sd,size_t limit){return open_cache(root,sd,limit,false);}
 PlzArtworkCache*plz_artwork_cache_open_readonly(const char*root,const char*sd){return open_cache(root,sd,PLZ_ARTWORK_CACHE_LIMIT,true);}
+PlzArtworkCacheStats plz_artwork_cache_stats(PlzArtworkCache*c){
+ PlzArtworkCacheStats s={0};if(!safe_dir(c))return s;DIR*d=opendir(c->dir);if(!d)return s;s.known=s.complete=true;size_t visited=0;struct dirent*entry;
+ for(;;){errno=0;entry=readdir(d);if(!entry){if(errno)s.complete=false;break;}if(++visited>ENUM_LIMIT){s.complete=false;break;}
+  char key[65],p[DIR_CAP];if(!named_key(entry->d_name,key))continue;struct stat st;
+  if(!join(p,sizeof p,c->dir,entry->d_name)||lstat(p,&st)){s.complete=false;continue;}
+  if(!S_ISREG(st.st_mode)||S_ISLNK(st.st_mode))continue;
+  if(st.st_size<40){s.complete=false;continue;}
+  int fd=read_open(p);if(fd<0){s.complete=false;continue;}unsigned char h[40],expected[32];key_bytes(key,expected);bool read=read_exact(fd,h,sizeof h);close(fd);if(!read){s.complete=false;continue;}
+  if(memcmp(h,MAGIC,8)||memcmp(h+8,expected,32))continue;
+  if(st.st_size<0||(uint64_t)st.st_size>UINT64_MAX-s.bytes){s.complete=false;continue;}s.records++;s.bytes+=(uint64_t)st.st_size;
+ }
+ closedir(d);return s;
+}
 void plz_artwork_cache_close(PlzArtworkCache*c){free(c);}
 bool plz_artwork_cache_source(PlzArtworkCache*c,const PlzEntry*e,PlzArtworkToken*out){
  if(!c||!e||!out||!plz_icon_key(e->path,out->key))return false;

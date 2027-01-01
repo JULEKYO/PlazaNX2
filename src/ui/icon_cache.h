@@ -6,7 +6,9 @@
 #include "library.h"
 #define PLZ_ICON_CACHE_SLOTS 40
 typedef struct PlzIconCache PlzIconCache;
-typedef struct {PlzEntry entry;uint64_t generation;bool preload;} PlzIconJob;
+typedef struct {PlzEntry entry;uint64_t generation,token;bool preload,force_refresh;} PlzIconJob;
+typedef enum {PLZ_ICON_NOT_REQUESTED,PLZ_ICON_QUEUED,PLZ_ICON_LOADING,PLZ_ICON_READY,PLZ_ICON_FAILED} PlzIconState;
+typedef struct {size_t ready,queued,loading,failed,not_requested;} PlzIconProgress;
 typedef bool(*PlzIconRead)(void*,const PlzEntry*,unsigned char*,size_t,size_t*);
 PlzIconCache*plz_icon_cache_new(void);
 void plz_icon_cache_clear(PlzIconCache*c);
@@ -23,6 +25,12 @@ const PlzIcon*plz_icon_cache_lookup(PlzIconCache*c,const PlzEntry*entry);
  * is allowed; cached, failed and already queued entries return false. */
 bool plz_icon_cache_request_entry(PlzIconCache*c,const PlzEntry*entry,bool overrides,PlzIconJob*out);
 void plz_icon_cache_publish(PlzIconCache*c,const PlzIconJob*job,const PlzIcon*icon);
+void plz_icon_cache_publish_result(PlzIconCache*c,const PlzIconJob*job,const PlzIcon*icon,bool retryable);
+void plz_icon_cache_clock(PlzIconCache*c,uint64_t milliseconds);
+void plz_icon_cache_mark_loading(PlzIconCache*c,const PlzIconJob*job);
+PlzIconState plz_icon_cache_state(PlzIconCache*c,const PlzEntry*entry);
+void plz_icon_cache_progress(PlzIconCache*c,const PlzMenuLayout*l,const PlzEntry*const*e,size_t n,PlzIconProgress*out);
+bool plz_icon_cache_reload_entry(PlzIconCache*c,const PlzEntry*entry);
 void plz_icon_cache_bind(PlzIconCache*c,const PlzMenuLayout*l,const PlzEntry*const*e,PlzVisualEntry*v,size_t n);
 /* Synchronous compatibility path for host tests and minimal builds. */
 void plz_icon_cache_page_with_override(PlzIconCache*c,const PlzMenuLayout*l,const PlzEntry *const *entry,PlzVisualEntry*visual,size_t n,PlzIconRead read,PlzIconRead override,void*context);

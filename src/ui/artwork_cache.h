@@ -6,12 +6,15 @@
 #define PLZ_ARTWORK_CACHE_LIMIT 128u
 #define PLZ_ARTWORK_CACHE_BYTES_MAX ((PLZ_ARTWORK_CACHE_LIMIT+1u)*(PLZ_ICON_EDGE*PLZ_ICON_EDGE*4u+512u))
 typedef struct PlzArtworkCache PlzArtworkCache;
+typedef struct {bool known,complete;size_t records;uint64_t bytes;} PlzArtworkCacheStats;
 typedef struct {char key[65];unsigned char source[32];} PlzArtworkToken;
 typedef struct {char name[PLZ_NAME_CAP],publisher[PLZ_NAME_CAP],version[24];bool source_metadata_known,icon_available,content_only;PlzGamePlatform platform;} PlzCachedMetadata;
 /* Worker only. Own cache dir under dedicated Plaza root, never user icon paths. */
 PlzArtworkCache*plz_artwork_cache_open(const char*plaza_root,const char*sd_root,size_t limit);
 /* Scanner-owned read-only handle; no mkdir, writes, eviction or clear. */
 PlzArtworkCache*plz_artwork_cache_open_readonly(const char*plaza_root,const char*sd_root);
+/* Worker-only measured owned regular cache files; no mutation. */
+PlzArtworkCacheStats plz_artwork_cache_stats(PlzArtworkCache*c);
 void plz_artwork_cache_close(PlzArtworkCache*c);
 bool plz_artwork_cache_source(PlzArtworkCache*c,const PlzEntry*entry,PlzArtworkToken*out);
 bool plz_artwork_cache_read(PlzArtworkCache*c,const PlzEntry*entry,PlzIcon*out,PlzCachedMetadata*meta);

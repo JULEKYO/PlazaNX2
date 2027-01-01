@@ -4,7 +4,7 @@ from pathlib import Path
 import tempfile,subprocess
 from PIL import Image
 root=Path(__file__).resolve().parents[1]
-names=["library-big","folder","palette","music","settings","gamepad-2","heart","sliders-horizontal"]
+names=["library-big","folder","palette","music","settings","gamepad-2","heart","sliders-horizontal","search","folder-plus","accessibility","eye-off","eye","refresh-cw","arrow-down-a-z","filter","hard-drive","arrow-left","arrow-right","circle-help","log-out","folder-open","circle-play","star","layout-grid","gamepad","circle-x"]
 data=[];starts=[]
 with tempfile.TemporaryDirectory() as tmp:
     for name in names:

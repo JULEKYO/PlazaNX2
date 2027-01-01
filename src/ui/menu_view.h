@@ -12,7 +12,9 @@ typedef enum { PLZ_BG,PLZ_SURFACE,PLZ_TEXT,PLZ_ACCENT,PLZ_MUTED,PLZ_COLOR_COUNT 
 typedef struct { uint32_t color[PLZ_COLOR_COUNT]; uint32_t mask; } PlzCustomColors;
 typedef struct { int x,y,w,h; } PlzRect;
 typedef struct {bool enabled;unsigned cols,rows,gap,icon_scale,title_px,corner,border,ds3_cols,ds3_rows;PlzRect grid,info,status,actions;unsigned ds_cols,ds_rows;} PlzLayoutSpec;
-typedef enum {PLZ_DOCK_LIBRARY,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_SETTINGS,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_TOOLS} PlzDockAction;
+typedef enum {PLZ_DOCK_LIBRARY,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_SETTINGS,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_TOOLS,PLZ_DOCK_SEARCH} PlzDockAction;
+typedef enum {PLZ_SYS_LIBRARY,PLZ_SYS_FOLDER,PLZ_SYS_THEME,PLZ_SYS_AUDIO,PLZ_SYS_SETTINGS,PLZ_SYS_GAMES,PLZ_SYS_FAVOURITE,PLZ_SYS_OPTIONS,PLZ_SYS_SEARCH,PLZ_SYS_NEW_FOLDER,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_HIDDEN,PLZ_SYS_SHOW,PLZ_SYS_REFRESH,PLZ_SYS_SORT,PLZ_SYS_FILTER,PLZ_SYS_STORAGE,PLZ_SYS_PREVIOUS,PLZ_SYS_NEXT,PLZ_SYS_HELP,PLZ_SYS_EXIT,PLZ_SYS_FOLDER_OPEN,PLZ_SYS_OPEN,PLZ_SYS_STAR,PLZ_SYS_LAYOUT,PLZ_SYS_CONTROL,PLZ_SYS_CANCEL,PLZ_SYS_ICON_COUNT} PlzSystemIcon;
+typedef enum {PLZ_SYS_NORMAL,PLZ_SYS_FOCUSED,PLZ_SYS_PRESSED,PLZ_SYS_DISABLED} PlzSystemIconState;
 typedef struct { PlzStyle style; unsigned cols,rows,capacity,visible,page,pages; size_t start,selected; PlzRect tiles[PLZ_VIEW_TILES],info,actions,grid,status; bool custom;unsigned icon_scale,title_px,corner,border;const uint8_t*background_rgba;unsigned background_w,background_h;bool dock_focus,original_grid;unsigned dock_selected;const char*category,*notice,*page_hint_text,*search_hint_text,*footer_hint_text;
  /* Page controls share exact paint/hit geometry. Scroll layouts use column-
   * major 3DS slots or one-row carousel windows; entry indices remain contiguous. */
@@ -23,6 +25,7 @@ typedef struct { PlzStyle style; unsigned cols,rows,capacity,visible,page,pages;
 typedef struct { const char *name; const char *kind; uint32_t icon_color; const char *symbol; bool favourite; const uint8_t *icon_rgba;unsigned icon_w,icon_h;unsigned folder_shape; } PlzVisualEntry;
 typedef enum { PLZ_TEXT_LEFT,PLZ_TEXT_CENTER,PLZ_TEXT_RIGHT } PlzTextAlign;
 typedef struct {void (*rect)(void *ctx,PlzRect r,int radius,uint32_t color);void (*text)(void *ctx,PlzRect r,int font_px,uint32_t color,PlzTextAlign alignment,const char *label);void *ctx;void (*image)(void *ctx,PlzRect r,int radius,const uint8_t *rgba,unsigned w,unsigned h);} PlzPaint;
+void plz_system_icon_paint(const PlzPaint*p,PlzSystemIcon icon,PlzRect r,uint32_t color,uint32_t surface,PlzSystemIconState state);
 const char *plz_style_name(PlzStyle style);
 bool plz_custom_color_set(PlzCustomColors *colors,PlzColorSlot slot,const char *hex);
 void plz_custom_color_clear(PlzCustomColors *colors,PlzColorSlot slot);

@@ -101,7 +101,14 @@ static int compare(const PlzLibraryView*v,const PlzLibrary*l,size_t a,size_t b){
  int order;
  if(v->kind==PLZ_VIEW_SEARCH)return compare_search(v,l,a,b);
  if(v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_HIDDEN){
-  bool af=a>=HOME_FOLDER_BASE,bf=b>=HOME_FOLDER_BASE;if(af!=bf)return af?-1:1;
+  bool af=a>=HOME_FOLDER_BASE,bf=b>=HOME_FOLDER_BASE;
+  if(v->kind==PLZ_VIEW_HOME){
+   const PlzEntry*ea=af?NULL:plz_entry_at(l,a),*eb=bf?NULL:plz_entry_at(l,b);
+   int ar=af?1:ea->favourite?0:ea->kind==PLZ_HOME_BREW?2:3;
+   int br=bf?1:eb->favourite?0:eb->kind==PLZ_HOME_BREW?2:3;
+   if(ar!=br)return ar<br?-1:1;
+  }
+  if(af!=bf)return af?-1:1;
   if(af){
    size_t ai=a-HOME_FOLDER_BASE,bi=b-HOME_FOLDER_BASE;
    if(ai>=AUTO_INDEX1||bi>=AUTO_INDEX1){if(ai>=AUTO_INDEX1&&bi>=AUTO_INDEX1)return (ai>bi)-(ai<bi);return ai>=AUTO_INDEX1?-1:1;}
