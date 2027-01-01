@@ -44,7 +44,7 @@ const PlzFolder *plz_folder_at(const PlzLibrary*l,size_t i){return l&&i<l->folde
 static ptrdiff_t find_index(const PlzLibrary*l,const char*p){if(!l||!p||bounded_len(p,PLZ_PATH_CAP)>=PLZ_PATH_CAP)return -1;for(size_t i=0;i<l->count;i++)if(equal_fold(l->entries[i].path,p))return (ptrdiff_t)i;return -1;}
 const PlzEntry *plz_entry_find(const PlzLibrary*l,const char*p){ptrdiff_t i=find_index(l,p);return i<0?NULL:&l->entries[i];}
 PlzResult plz_entry_discover(PlzLibrary*l,const char*p,const char*n,PlzEntryKind k){if(!l||!valid_path(p,k)||!valid_name(n))return PLZ_INVALID;ptrdiff_t i=find_index(l,p);
- if(i>=0){/* Refresh metadata only. Never lose user organization. */if(l->entries[i].kind!=k)return PLZ_INVALID;strcpy(l->entries[i].name,n);l->entries[i].platform=PLZ_PLATFORM_UNKNOWN;l->entries[i].publisher[0]=0;l->entries[i].version[0]=0;l->entries[i].icon_available=false;return PLZ_OK;}
+ if(i>=0){/* Refresh metadata only. Never lose user organization. */if(l->entries[i].kind!=k)return PLZ_INVALID;strcpy(l->entries[i].name,n);l->entries[i].platform=PLZ_PLATFORM_UNKNOWN;l->entries[i].publisher[0]=0;l->entries[i].version[0]=0;l->entries[i].icon_available=false;l->entries[i].content_only=false;return PLZ_OK;}
  if(l->count==l->capacity)return PLZ_LIMIT;
  PlzEntry*e=&l->entries[l->count++];strcpy(e->path,p);strcpy(e->name,n);e->kind=k;return PLZ_OK;
 }
@@ -54,6 +54,7 @@ PlzResult plz_entry_game_platform(PlzLibrary*l,const char*identity,PlzGamePlatfo
  PlzEntry*e=&l->entries[i];if(e->kind==PLZ_HOME_BREW)return PLZ_INVALID;
  e->platform=platform;return PLZ_OK;
 }
+PlzResult plz_entry_content_only(PlzLibrary*l,const char*p,bool value){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(l->entries[i].kind!=PLZ_NUP_INVENTORY)return PLZ_INVALID;l->entries[i].content_only=value;return PLZ_OK;}
 PlzResult plz_entry_metadata(PlzLibrary*l,const char*p,const char*publisher,const char*version,bool icon_available){
  ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;
  PlzEntry*e=&l->entries[i];

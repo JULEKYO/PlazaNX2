@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "scan.h"
 #include "nro_metadata.h"
+#include "nup_metadata.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -81,6 +82,12 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
  if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW&&plz_nro_metadata_read(local,&meta,NULL,0,NULL)){
   if(*meta.name)item.display_name=meta.name;
   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;
+ }
+ else if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_NUP_INVENTORY){
+  bool base=false;if(plz_nup_metadata_read(local,&meta,NULL,0,NULL,&base)){
+   if(*meta.name)item.display_name=meta.name;
+   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;item.content_only=!base;
+  }
  }
  s->stats.candidates++;if(s->found)s->found(&item,s->context);
 }
@@ -164,4 +171,23 @@ bool plz_scan_read_nro_icon(const char*root,const char*canonical,unsigned char*i
  int n=snprintf(path,sizeof path,"%s%s%s",root,root[strlen(root)-1]=='/'?"":"/",canonical+6);
  if(n<0||(size_t)n>=sizeof path)return false;
  PlzNroMetadata meta;return plz_nro_metadata_read(path,&meta,icon,cap,size)&&*size>0;
+}
+
+bool plz_scan_read_nup_icon(const char*root,const char*canonical,unsigned char*icon,size_t cap,size_t*size){
+ if(size)*size=0;
+ if(!root||!*root||strlen(root)>=ROOT_CAP||!canonical||strncmp(canonical,"sdmc:/",6)||strlen(canonical)>=PLZ_PATH_CAP||!suffix(canonical,".nup")||!icon||!size)return false;
+ const char*rel=canonical+6;if(!*rel||strchr(rel,'\\')||strchr(rel,':')||strchr(rel,'"'))return false;
+ char path[ROOT_CAP+PLZ_PATH_CAP],prefix_path[PLZ_PATH_CAP];struct stat st;
+ if(lstat(root,&st)||!S_ISDIR(st.st_mode))return false;
+ int n=snprintf(path,sizeof path,"%s%s",root,root[strlen(root)-1]=='/'?"":"/");if(n<=0||(size_t)n>=sizeof path)return false;
+ size_t full=(size_t)n;const char*p=rel;
+ while(*p){const char*slash=strchr(p,'/');size_t part=slash?(size_t)(slash-p):strlen(p);
+  if(!part||(part==1&&p[0]=='.')||(part==2&&p[0]=='.'&&p[1]=='.')||full+part+2>sizeof path)return false;
+  size_t plen=(size_t)(p-rel)+part;if(plen>=sizeof prefix_path)return false;memcpy(prefix_path,rel,plen);prefix_path[plen]=0;if(reserved(prefix_path))return false;
+  memcpy(path+full,p,part);full+=part;path[full]=0;if(lstat(path,&st)||S_ISLNK(st.st_mode))return false;
+  if(!slash){if(!S_ISREG(st.st_mode))return false;break;}
+  if(!S_ISDIR(st.st_mode)||!slash[1])return false;
+  path[full++]='/';path[full]=0;p=slash+1;
+ }
+ PlzNroMetadata meta;bool base=false;return plz_nup_metadata_read(path,&meta,icon,cap,size,&base)&&*size>0;
 }

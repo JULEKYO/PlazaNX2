@@ -1,0 +1,37 @@
+#define _POSIX_C_SOURCE 200809L
+#include "nup_metadata.h"
+#include "sha256.h"
+#include "scan.h"
+#include "icon_fixtures.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/stat.h>
+static void le(unsigned char*p,uint64_t x,unsigned n){for(unsigned i=0;i<n;i++)p[i]=(unsigned char)(x>>(8*i));}
+static void hash_toc(unsigned char*raw,size_t n){PlzSha256 h;plz_sha256_init(&h);plz_sha256_update(&h,raw+128,n);plz_sha256_final(&h,raw+24);}
+static size_t tlv(unsigned char*p,unsigned type,const unsigned char*b,size_t n){le(p,type,2);le(p+4,n,4);memcpy(p+8,b,n);return n+8;}
+static void write_file(const char*p,const unsigned char*b,size_t n){FILE*f=fopen(p,"wb");assert(f&&fwrite(b,1,n,f)==n&&!fclose(f));}
+typedef struct {unsigned found;bool base;} Found;
+static void found(const PlzScanItem*i,void*c){Found*f=c;if(i->kind==PLZ_NUP_INVENTORY&&i->status==PLZ_HEADER_RECOGNIZED){assert(!strcmp(i->display_name,"Sample game")&&i->icon_available&&!i->content_only);f->found++;}}
+int main(void){
+ static const unsigned char expected[]={0xba,0x78,0x16,0xbf,0x8f,0x01,0xcf,0xea,0x41,0x41,0x40,0xde,0x5d,0xae,0x22,0x23,0xb0,0x03,0x61,0xa3,0x96,0x17,0x7a,0x9c,0xb4,0x10,0xff,0x61,0xf2,0x00,0x15,0xad};
+ PlzSha256 h;unsigned char dig[32];plz_sha256_init(&h);plz_sha256_update(&h,"a",1);plz_sha256_update(&h,"bc",2);plz_sha256_final(&h,dig);assert(!memcmp(dig,expected,32));
+ char root[]="/tmp/plaza-nup-meta-XXXXXX";assert(mkdtemp(root));char p[256];snprintf(p,sizeof p,"%s/test.nup",root);
+ unsigned char raw[2048]={0};const size_t toc_len=136,blob=272;
+ memcpy(raw,"NUP\x01",4);le(raw+4,128,2);le(raw+6,1,2);le(raw+8,128,8);le(raw+16,toc_len,8);le(raw+56,blob,8);le(raw+72,1,4);
+ unsigned char*t=raw+128;memcpy(t,"TOC\x01",4);le(t+4,1,4);le(t+8,1,8);le(t+24,toc_len,8);
+ unsigned char*pack=t+48;le(pack,0x1234,8);le(pack+12,UINT32_MAX,4);le(pack+16,UINT32_MAX,4);le(pack+32,blob,8);
+ size_t used=0;used+=tlv(raw+blob+used,5,(const unsigned char*)"Sample game",11);used+=tlv(raw+blob+used,6,(const unsigned char*)"Maker",5);used+=tlv(raw+blob+used,4,(const unsigned char*)"1.0",3);used+=tlv(raw+blob+used,3,png,sizeof png);
+ le(pack+40,used,4);le(raw+64,blob+used,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);
+ PlzNroMetadata m;unsigned char image[1024];size_t n=0;bool base=false;
+ assert(plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base)&&base&&!strcmp(m.name,"Sample game")&&!strcmp(m.publisher,"Maker")&&!strcmp(m.version,"1.0")&&n==sizeof png&&!memcmp(image,png,n));
+ Found f={0};PlzScan*s=plz_scan_new(root,0,0,found,&f);assert(s);while(plz_scan_step(s,8)==PLZ_SCAN_ACTIVE){}assert(f.found==1);plz_scan_free(s);
+ assert(plz_scan_read_nup_icon(root,"sdmc:/test.nup",image,sizeof image,&n)&&n==sizeof png);
+ t[47]=1;write_file(p,raw,blob+used);assert(!plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base)&&!m.icon_available&&!n);t[47]=0;
+ le(pack+32,UINT64_MAX,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);assert(!plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base));
+ le(pack+32,blob,8);pack[24]=1;pack[25]=1;hash_toc(raw,toc_len);write_file(p,raw,blob+used);assert(plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base)&&!base);
+ pack[24]=0;pack[25]=0;size_t dup=tlv(raw+blob+used,5,(const unsigned char*)"Duplicate",9);le(pack+40,used+dup,4);le(raw+64,blob+used+dup,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used+dup);assert(!plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base));
+ unlink(p);rmdir(root);puts("PASS SHA-256 reference vector, actual NUP TOC hash and bounded metadata/icon TLVs, corruption and duplicate rejection, content-only separation");
+}

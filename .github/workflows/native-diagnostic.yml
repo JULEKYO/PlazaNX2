@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile local icons, native audio and declarative custom layout editor.
+# Compile NUP metadata-only reader and SHA-256 integrity checks.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:

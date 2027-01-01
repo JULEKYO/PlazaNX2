@@ -7,7 +7,7 @@
 #include "library.h"
 typedef enum { PLZ_SCAN_ACTIVE, PLZ_SCAN_DONE, PLZ_SCAN_PARTIAL, PLZ_SCAN_CAPPED, PLZ_SCAN_CANCELLED } PlzScanState;
 typedef enum { PLZ_HEADER_RECOGNIZED, PLZ_HEADER_MALFORMED, PLZ_HEADER_UNSUPPORTED, PLZ_HEADER_UNREADABLE } PlzHeaderStatus;
-typedef struct { const char *path; const char *display_name; PlzEntryKind kind; PlzHeaderStatus status; uint64_t bytes; const char *publisher,*version; bool icon_available; } PlzScanItem;
+typedef struct { const char *path; const char *display_name; PlzEntryKind kind; PlzHeaderStatus status; uint64_t bytes; const char *publisher,*version; bool icon_available,content_only; } PlzScanItem;
 typedef struct { uint64_t visited, candidates, excluded, symlinks, errors, depth_skipped; } PlzScanStats;
 typedef struct PlzScan PlzScan;
 typedef void (*PlzScanFound)(const PlzScanItem *item,void *context);
@@ -18,6 +18,7 @@ PlzScanState plz_scan_step(PlzScan *scan,unsigned budget);
 PlzScanStats plz_scan_stats(const PlzScan *scan);
 /* Revalidate an ordinary NRO header immediately before handing to documented loader. */
 bool plz_scan_revalidate_nro(const char *root,const char *sd_path);
+bool plz_scan_read_nup_icon(const char *root,const char *sd_path,unsigned char *icon,size_t cap,size_t *size);
 bool plz_scan_read_nro_icon(const char *root,const char *sd_path,unsigned char *icon,size_t cap,size_t *size);
 void plz_scan_cancel(PlzScan *scan);
 void plz_scan_free(PlzScan *scan);

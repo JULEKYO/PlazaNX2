@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -22,29 +22,30 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_icon_metadata
 	./$(BUILD)/test_audio_preferences
 	./$(BUILD)/test_layout_config
+	./$(BUILD)/test_nup_metadata
 	python3 tests/test_native_smoke.py
 	python3 tests/test_native_graphics.py
 $(BUILD)/test_library: src/core/library.c src/core/library.h tests/test_library.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core src/core/library.c tests/test_library.c -o $@
-$(BUILD)/test_scan: src/core/library.c src/core/library.h src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/scan.h tests/test_scan.c
+$(BUILD)/test_scan: src/core/library.c src/core/library.h src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/discovery/scan.h tests/test_scan.c
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c tests/test_scan.c -o $@
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c tests/test_scan.c -o $@
 $(BUILD)/test_library_config: src/core/library.c src/core/library.h tests/test_library_config.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core src/core/library.c tests/test_library_config.c -o $@
-$(BUILD)/test_session: src/core/library.c src/core/library.h src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/scan.h src/app/session.c src/app/session.h tests/test_session.c
+$(BUILD)/test_session: src/core/library.c src/core/library.h src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/discovery/scan.h src/app/session.c src/app/session.h tests/test_session.c
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/app/session.c tests/test_session.c -o $@
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c tests/test_session.c -o $@
 $(BUILD)/test_menu_view: src/ui/menu_view.c src/ui/menu_view.h tests/test_menu_view.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c tests/test_menu_view.c -o $@
 $(BUILD)/test_appearance: src/ui/menu_view.c src/ui/menu_view.h src/ui/appearance.c src/ui/appearance.h tests/test_appearance.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/appearance.c tests/test_appearance.c -o $@
-$(BUILD)/test_launch: src/core/library.c src/core/library.h src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/scan.h src/app/session.c src/app/session.h src/app/launch.c src/app/launch.h tests/test_launch.c
+$(BUILD)/test_launch: src/core/library.c src/core/library.h src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/discovery/scan.h src/app/session.c src/app/session.h src/app/launch.c src/app/launch.h tests/test_launch.c
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/app/session.c src/app/launch.c tests/test_launch.c -o $@
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/app/launch.c tests/test_launch.c -o $@
 $(BUILD)/test_library_view: src/core/library.c src/app/library_view.c tests/test_library_view.c src/core/library.h src/app/library_view.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c tests/test_library_view.c -o $@
@@ -54,9 +55,9 @@ $(BUILD)/test_raster: src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c tes
 $(BUILD)/test_mixer: src/audio/mixer.c tests/test_mixer.c src/audio/mixer.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/audio src/audio/mixer.c tests/test_mixer.c -o $@
-$(BUILD)/test_game_library: src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c
+$(BUILD)/test_game_library: src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c -o $@
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c -o $@
 $(BUILD)/test_update_center: src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/ui/update_view.c src/ui/menu_view.c tests/test_update_center.c src/app/update_center.h src/ui/update_view.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/ui src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/ui/update_view.c src/ui/menu_view.c tests/test_update_center.c -o $@
@@ -78,21 +79,24 @@ $(BUILD)/test_audio_preferences: src/audio/preferences.c src/ui/audio_view.c src
 $(BUILD)/test_layout_config: src/ui/menu_view.c src/ui/layout_config.c tests/test_layout_config.c src/ui/layout_config.h src/ui/menu_view.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/layout_config.c tests/test_layout_config.c -o $@
+$(BUILD)/test_nup_metadata: src/core/library.c src/core/sha256.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c tests/test_nup_metadata.c src/discovery/nup_metadata.h src/core/sha256.h tests/icon_fixtures.h
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery src/core/library.c src/core/sha256.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c tests/test_nup_metadata.c -o $@
 test-sanitize:
 	mkdir -p $(BUILD)
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library.c -o $(BUILD)/test_library_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_library_sanitize
-	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c tests/test_scan.c -o $(BUILD)/test_scan_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c tests/test_scan.c -o $(BUILD)/test_scan_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_scan_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library_config.c -o $(BUILD)/test_library_config_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_library_config_sanitize
-	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/app/session.c tests/test_session.c -o $(BUILD)/test_session_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c tests/test_session.c -o $(BUILD)/test_session_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_session_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c tests/test_menu_view.c -o $(BUILD)/test_menu_view_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_menu_view_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c src/ui/appearance.c tests/test_appearance.c -o $(BUILD)/test_appearance_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_appearance_sanitize
-	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/app/session.c src/app/launch.c tests/test_launch.c -o $(BUILD)/test_launch_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/app/launch.c tests/test_launch.c -o $(BUILD)/test_launch_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_launch_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c tests/test_library_view.c -o $(BUILD)/test_library_view_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_library_view_sanitize
@@ -100,7 +104,7 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/audio src/audio/mixer.c tests/test_mixer.c -o $(BUILD)/test_mixer_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_mixer_sanitize
-	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c -o $(BUILD)/test_game_library_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c -o $(BUILD)/test_game_library_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_game_library_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/app -Isrc/ui src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/ui/update_view.c src/ui/menu_view.c tests/test_update_center.c -o $(BUILD)/test_update_center_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_update_center_sanitize
@@ -116,5 +120,7 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_audio_preferences_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c src/ui/layout_config.c tests/test_layout_config.c -o $(BUILD)/test_layout_config_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_layout_config_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery src/core/library.c src/core/sha256.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c tests/test_nup_metadata.c -o $(BUILD)/test_nup_metadata_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_nup_metadata_sanitize
 clean:
 	rm -rf $(BUILD)

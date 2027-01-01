@@ -91,3 +91,22 @@ UTF-8, unavailable metadata and stale launch rejection. This does not establish
 device service permissions, actual installed status, native compilation,
 compressed-title parsing, icon rendering or real launch performance. NS calls
 are bounded per update but their device latency still needs profiling.
+
+## R23: NUP metadata and local artwork
+The metadata-only reader follows the pinned public
+[NUP v1 specification](https://github.com/a55uka/nup/blob/a4840f06c94ddeb414eea5b33c9704ffe995f11c/SPEC.md).
+Before using package offsets it streams and verifies the TOC SHA-256, with a
+strict 8 MiB metadata-processing budget, a bounded package count and checked
+region/metadata extents. It uses only default title/publisher/display-version
+and JPEG/PNG icon TLVs; duplicate relevant fields, malformed lengths,
+overlapping metadata and integrity failures are rejected. An update/add-on
+only container is marked content-only, and the platform remains Unknown unless
+a separate supported provider confirms it. No program tree or payload is
+extracted or executed. This is not a full NUP validator or runtime compatibility
+test, and the TOC hash is not an authenticity signature. Oversized or split
+sets without a supported metadata reader retain inventory-only fallback.
+
+Tests construct a synthetic v1 metadata container and check a known SHA-256
+vector, valid default metadata, original local icon bytes, rejected corrupt TOC
+and offsets, duplicate TLVs, and content-only classification. The same
+visible-page cache handles NUP icons without copying art into the project.

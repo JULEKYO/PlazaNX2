@@ -11,7 +11,7 @@
 typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PLZ_INSTALLED_TITLE=4 } PlzEntryKind;
 typedef enum { PLZ_PLATFORM_UNKNOWN, PLZ_PLATFORM_SWITCH1, PLZ_PLATFORM_SWITCH2 } PlzGamePlatform;
 typedef enum { PLZ_OK, PLZ_INVALID, PLZ_EXISTS, PLZ_NOT_FOUND, PLZ_LIMIT, PLZ_NO_MEMORY } PlzResult;
-typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available; } PlzEntry;
+typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available,content_only; } PlzEntry;
 typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color; } PlzFolder;
 typedef struct PlzLibrary PlzLibrary;
 void plz_display_text(char*out,size_t cap,const char*in,size_t input_cap);
@@ -26,6 +26,7 @@ PlzResult plz_entry_discover(PlzLibrary *library,const char *path,const char *na
 /* Platform is verified current-session metadata, never inferred from extension.
  * Installed titles have a separate, non-filesystem identity. */
 PlzResult plz_entry_game_platform(PlzLibrary *library,const char *identity,PlzGamePlatform platform);
+PlzResult plz_entry_content_only(PlzLibrary*library,const char*identity,bool value);
 PlzResult plz_entry_metadata(PlzLibrary *library,const char *identity,const char *publisher,const char *version,bool icon_available);
 PlzResult plz_entry_discover_installed(PlzLibrary *library,uint64_t title_id,const char *name,PlzGamePlatform platform);
 PlzResult plz_folder_create(PlzLibrary *library,const char *name,uint32_t color,uint32_t *id);

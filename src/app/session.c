@@ -19,6 +19,7 @@ static void on_discover(const PlzScanItem*item,void*context){
  if(item->status!=PLZ_HEADER_RECOGNIZED)return;
  if(plz_entry_discover(s->library,item->path,item->display_name,item->kind)!=PLZ_OK)return;
  if(item->publisher&&item->version)(void)plz_entry_metadata(s->library,item->path,item->publisher,item->version,item->icon_available);
+ if(item->kind==PLZ_NUP_INVENTORY)(void)plz_entry_content_only(s->library,item->path,item->content_only);
  size_t index=index_for(s,plz_entry_find(s->library,item->path));if(index<s->capacity)s->fresh[index]=1;
 }
 PlzSession *plz_session_new(const char*sd_root,const char*config_dir,size_t capacity){
@@ -65,7 +66,7 @@ bool plz_session_homebrew_path(PlzSession*s,const char*selected,char*out,size_t 
 bool plz_session_rescan(PlzSession*s){
  if(!s||!s->fresh)return false;
  plz_session_stop_scan(s);memset(s->fresh,0,s->capacity);
- for(size_t i=0;i<plz_entry_count(s->library);i++){const PlzEntry*e=plz_entry_at(s->library,i);if(e->kind!=PLZ_HOME_BREW)(void)plz_entry_game_platform(s->library,e->path,PLZ_PLATFORM_UNKNOWN);(void)plz_entry_metadata(s->library,e->path,"","",false);}
+ for(size_t i=0;i<plz_entry_count(s->library);i++){const PlzEntry*e=plz_entry_at(s->library,i);if(e->kind!=PLZ_HOME_BREW)(void)plz_entry_game_platform(s->library,e->path,PLZ_PLATFORM_UNKNOWN);if(e->kind==PLZ_NUP_INVENTORY)(void)plz_entry_content_only(s->library,e->path,false);(void)plz_entry_metadata(s->library,e->path,"","",false);}
  s->scan_stats=(PlzScanStats){0};s->scan=plz_scan_new(s->root,0,0,on_discover,s);
  s->scan_state=s->scan?PLZ_SCAN_ACTIVE:PLZ_SCAN_PARTIAL;return s->scan!=NULL;
 }

@@ -75,7 +75,7 @@ static void entries(View*v,PlzSession*s){
   if(f){v->visual[i]=(PlzVisualEntry){f->name,"Virtual folder",f->color?f->color:0xb38b42,"F",false,NULL,0,0};continue;}
   if(!e){v->visual[i]=(PlzVisualEntry){"Unavailable","Unknown",0x555555,"?",false,NULL,0,0};continue;}
   bool hb=e->kind==PLZ_HOME_BREW;
-  const char*kind=hb?"Homebrew NRO":e->kind==PLZ_INSTALLED_TITLE?(plz_installed_fresh(&v->installed,e->path)?(e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 system title":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 system title":"System title"):"Cached system record"):e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 inventory":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory":"Game inventory - unknown";
+  const char*kind=hb?"Homebrew NRO":e->kind==PLZ_INSTALLED_TITLE?(plz_installed_fresh(&v->installed,e->path)?(e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 system title":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 system title":"System title"):"Cached system record"):e->content_only?"NUP content only":e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 inventory":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory":"Game inventory - unknown";
   v->visual[i]=(PlzVisualEntry){e->name,kind,hb?0x4879bb:0x556b78,hb?"HB":"G",e->favourite,NULL,0,0};
  }
 }
@@ -265,6 +265,7 @@ static void label(const PlzPaint*p,int x,int y,int w,int h,int size,uint32_t c,c
 static bool read_icon(void*context,const PlzEntry*e,unsigned char*out,size_t cap,size_t*n){
  View*v=context;if(!v||!e||!n)return false;
  if(e->kind==PLZ_HOME_BREW)return plz_scan_read_nro_icon("sdmc:/",e->path,out,cap,n);
+ if(e->kind==PLZ_NUP_INVENTORY)return plz_scan_read_nup_icon("sdmc:/",e->path,out,cap,n);
  if(e->kind==PLZ_INSTALLED_TITLE&&plz_installed_fresh(&v->installed,e->path)){uint64_t id=0;return plz_installed_id(e->path,&id)&&plz_installed_ns_icon(v->ns,id,out,cap,n);}
  return false;
 }

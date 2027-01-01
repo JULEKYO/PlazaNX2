@@ -9,7 +9,7 @@ import hashlib
 
 root=Path(__file__).resolve().parents[1]
 src=[root/"src/platform/switch2_smoke.c", root/"src/app/session.c",
-     root/"src/core/library.c", root/"src/discovery/scan.c",root/"src/discovery/nro_metadata.c",
+     root/"src/core/library.c", root/"src/discovery/scan.c",root/"src/discovery/nro_metadata.c",root/"src/discovery/nup_metadata.c",root/"src/core/sha256.c",
      root/"tests/native_smoke_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-native-smoke-") as tmp:
     d=Path(tmp)
