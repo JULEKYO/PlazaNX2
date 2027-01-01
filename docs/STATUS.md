@@ -50,3 +50,10 @@ The six stock styles have visible page/scroll controls; Wii and Wii U keep chann
 The launcher now has per-style automatic/manual/hybrid home placement (including empty slots, swap, cross-page controller and pointer editing, undo and reset), shared system icons, explicit icon loading/failed/retry states, read-only storage browsing and redacted diagnostic exports. Game-card identity is checked via reviewed NS interfaces; verified physical-only titles cannot request a launch with a missing, different or unverified required game card. Retry and Cancel remain inside Plaza. No game files or existing saves are modified.
 
 Host strict and sanitizer test suites exercise the source; native recording doubles exercise the actual application event loop, not real hardware. A device test remains necessary for NS access, UI, audio, touch, performance, discovery, supported launch and return. Existing NUP files remain inventory where a compatible launch interface cannot be verified. No production release or root HBMenu replacement is implied.
+
+
+## R38 settings and animated navigation refinement
+
+Settings displays live preference values and offers explicit, scoped default resets. Appearance resets style while retaining palettes and tile placement; Themes resets only palette preferences; Layout resets geometry without rearranging saved home slots; Audio, Accessibility and Controls each reset only their own config. Confirmed resets keep previous live settings if persistence fails. A separate global visual/audio reset reports the number of successful categories. No reset writes game data, saves, folder membership or user audio. The appearance picker renders the real candidate layout at preview scale without rescanning, decoding artwork, or changing the active theme. Swipe/carousel hit testing and overlay indicators share the actually rendered animated tile geometry; manual placement has fixed geometry.
+
+Host tests cover menu/preview bounds across six styles, actual category reset/Cancel and persisted settings, unrelated files unchanged, and animated hit targets. Native compilation and actual Switch 2 acceptance remain separate requirements.

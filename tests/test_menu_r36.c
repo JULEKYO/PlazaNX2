@@ -51,5 +51,6 @@ int main(void){
   if(l.scrolling){size_t prev=l.style==PLZ_3DS?49:52;plz_menu_apply_motion(&l,prev,0,160,false);assert(l.motion_shift&&l.motion_window);Record shifted=render(&l,entries,100,&palette);assert(shifted.hash!=large.hash);plz_menu_apply_motion(&l,prev,80,160,false);assert(render(&l,entries,100,&palette).hash!=shifted.hash);plz_menu_apply_motion(&l,prev,160,160,false);assert(render(&l,entries,100,&palette).hash==large.hash);}
   plz_menu_background_phase(&l,1000,true);Record bg=render(&l,entries,100,&palette);if(s==PLZ_WII||s==PLZ_WII_U)assert(bg.hash!=large.hash);
  }
+ for(unsigned st=0;st<PLZ_STYLE_COUNT;st++)for(unsigned ms=0;ms<=160;ms+=20){PlzMenuLayout l;assert(plz_menu_layout((PlzStyle)st,100,60,&l));plz_menu_apply_motion(&l,40,ms,160,false);for(unsigned i=0;i<l.visible;i++){PlzRect r=plz_menu_visual_tile_rect(&l,i);if(r.w<40||r.h<40)continue;size_t hit=SIZE_MAX;assert(plz_menu_touch(&l,r.x+r.w/2,r.y+r.h/2,1280,720,&hit)&&hit==l.start+i);}}
  printf("PASS %zu reachable index states across six styles, all 16 DS densities, 1..4352 entries, page controls, scaled hit targets, custom/large text and motion/reduced motion\n",visited+1000);
 }

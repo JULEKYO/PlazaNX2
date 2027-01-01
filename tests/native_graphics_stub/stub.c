@@ -59,6 +59,9 @@ void*framebufferBegin(Framebuffer*f,u32*s){
 void framebufferEnd(Framebuffer*f){
  assert(f->in_frame);f->in_frame=false;ends++;
  unsigned char*p=f->pixels;
+ /* Optional synthetic-only framebuffer captures from this test driver. */
+ const char*out=getenv("PLZ_PREVIEW_DIR");const char*shot=mode("themegrid")&&ends==1?"settings":mode("themegrid")&&ends==3?"style-preview":mode("preview_demo")&&ends==13?"style-preview-library":mode("access_reset_cancel")&&ends==7?"category-reset":NULL;
+ if(out&&*out&&shot){char path[1024];int n=snprintf(path,sizeof path,"%s/%s.ppm",out,shot);assert(n>0&&n<(int)sizeof path);FILE*file=fopen(path,"wb");assert(file);fprintf(file,"P6\n%u %u\n255\n",f->width,f->height);for(u32 yy=0;yy<f->height;yy++)for(u32 xx=0;xx<f->width;xx++)assert(fwrite(p+(size_t)yy*f->stride+(size_t)xx*4,1,3,file)==3);assert(!fclose(file));}
  if(mode("icon")&&!icon_drawn){for(u32 yy=0;yy<f->height&&!icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>220&&q[1]<115&&q[2]<100){icon_drawn=true;break;}}}
  if(mode("background")){
   /* Portrait fixture is fitted in the centre; sample clear points away
@@ -115,6 +118,7 @@ u64 padGetButtons(const PadState*p){return mode("recovery")&&p->frame==1?HidNpad
 static const char*script(void){
  if(mode("tutorial"))return "B";
  if(mode("tutorial_reopen"))return "PUAAX";
+ if(mode("preview_demo"))return "..........PAD";
  if(mode("themegrid"))return "PADAB";
  if(mode("theme_custom"))return "PAUAB";
  if(mode("cancel"))return "PAXrBBBP UUAUA";
@@ -138,6 +142,13 @@ static const char*script(void){
  if(mode("audio"))return "PDDDDA DrAB BPUUAUA";
  if(mode("layout"))return "PDDA rDrABPUUAUA";
  if(mode("access")||mode("access_restart"))return "PDDDDDA rAB";
+ if(mode("appearance_reset"))return "PXAB";
+ if(mode("theme_reset"))return "PDXAB";
+ if(mode("layout_reset"))return "PDDXAB";
+ if(mode("audio_reset"))return "PDDDDXAB";
+ if(mode("access_reset_cancel"))return "PDDDDDXBB";
+ if(mode("access_reset"))return "PDDDDDXAB";
+ if(mode("controls_reset"))return "PDDDDDDXAB";
  if(mode("controls"))return "PDDDDDDA rAB";
  if(mode("controls_restart"))return "......Aq";
  if(mode("search"))return "......MDDrrrrrAYA";

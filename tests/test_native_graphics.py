@@ -94,12 +94,20 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert access.read_bytes().startswith(b"PLZACC01") and struct.unpack_from("<H",access.read_bytes(),8)[0]==110
     run("access_restart",0,"begins=14 ends=14 loads=0")
     assert struct.unpack_from("<H",access.read_bytes(),8)[0]==120
+    before=access.read_bytes()
+    run("access_reset_cancel",0,"begins=14 ends=14 loads=0")
+    assert access.read_bytes()==before, "cancelled reset cannot save"
+    run("access_reset",0,"begins=14 ends=14 loads=0")
+    assert struct.unpack_from("<H",access.read_bytes(),8)[0]==100
+    assert not config.exists() and not layout_file.exists(), "scoped reset changed unrelated preferences"
     reset("accessibility.v1")
     run("controls",0,"begins=14 ends=14 loads=0")
     controls=config.parent/"controls.v1"
     assert controls.read_bytes().startswith(b"PLZCTR01") and controls.read_bytes()[8]==6 # Open -> ZL
     run("controls_restart",0,"begins=7 ends=7 loads=1")
     assert nav_state()[3]=="sdmc:/switch/test.nro"
+    run("controls_reset",0,"begins=14 ends=14 loads=0")
+    assert controls.read_bytes()[8]==0, "controller default restored"
     reset("controls.v1");reset("plz-library.v1");reset("navigation.v1")
     run("updates",0,"begins=16 ends=16 loads=0")
     assert style()==1
@@ -223,6 +231,21 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     layout_saved=(config.parent/"layout.v1").read_text()
     assert "enabled=1" in layout_saved and "columns=6" in layout_saved
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
+    # Category reset changes only that file; original game and virtual library remain untouched.
+    before_appearance=config.read_bytes();before_layout=layout_file.read_bytes()
+    before_audio=(config.parent/"audio.v1").read_bytes()
+    before_library=lib.read_bytes()
+    run("audio_reset",0,"begins=14 ends=14 loads=0")
+    assert (config.parent/"audio.v1").read_bytes()[8:12]==bytes((70,70,1,0))
+    assert before_appearance==config.read_bytes() and before_layout==layout_file.read_bytes() and before_library==lib.read_bytes()
+    run("layout_reset",0,"begins=14 ends=14 loads=0")
+    assert "enabled=0" in layout_file.read_text() and config.read_bytes()==before_appearance
+    run("appearance_reset",0,"begins=14 ends=14 loads=0")
+    assert style()==5 and config.read_bytes()[12:-4]==before_appearance[12:-4]
+    run("theme_reset",0,"begins=14 ends=14 loads=0")
+    assert style()==5 and not any(config.read_bytes()[12:-4])
+    assert before_library==lib.read_bytes() and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
+    assert music.exists(), "scoped reset may not delete user audio"
     before={p.name:p.read_bytes() for p in config.parent.iterdir() if p.is_file()}
     run("recovery",0,"begins=8 ends=8 loads=0")
     assert before=={p.name:p.read_bytes() for p in config.parent.iterdir() if p.is_file()}
@@ -232,4 +255,9 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("hotunsupported",0,"HOT_RELOAD requests=0 home_exit=0")
     run("hotcancel",0,"HOT_RELOAD requests=0 home_exit=0")
     run("hotstuck",0,"HOT_RELOAD requests=1 home_exit=1")
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, first-launch tutorial persistence, central settings and accessibility/controls restart, L/R paging/no style change, DS >4 apps and actual later-page launch, folder create/move/multiselect/open/back and launch, search-to-launch and exact navigation restart (Home page, custom folder, search, auto game folder), rejected launch no navigation write, color cancel/save, known title launch, physical cartridge missing/different/unknown/history blocks with retry/cancel and exact accepted ID, DS manual placement across pages and restart launch, read-only browser and private diagnostics export, Hot Reload outcomes, guarded storage refresh, PCM worker, audio prefs, custom layout, async wallpaper and icon pixels, no style rescan, mouse/Joy-Con/touch double-tap paths and read-only recovery.")
+    if os.environ.get("PLZ_PREVIEW_DIR"):
+        for i,name in enumerate(("File Manager","Audio Studio","Workshop","Clock","Retro Library","System Tools","Puzzle Lab","Photo Gallery","Network Tools","Calculator")):
+            demo=bytearray(nro.read_bytes());at=128+56+len(jpeg);demo[at:at+0x200]=bytes(0x200);demo[at:at+len(name)]=name.encode();(nro.parent/f"preview-{i}.nro").write_bytes(demo)
+        reset("navigation.v1");reset("plz-library.v1");reset("plz-appearance.v1");reset("layout.v1")
+        run("preview_demo",0,"begins=14 ends=14 loads=0")
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, first-launch tutorial persistence, central settings, six scoped reset actions, Cancel and accessibility/controls restart, L/R paging/no style change, DS >4 apps and actual later-page launch, folder create/move/multiselect/open/back and launch, search-to-launch and exact navigation restart (Home page, custom folder, search, auto game folder), rejected launch no navigation write, color cancel/save, known title launch, physical cartridge missing/different/unknown/history blocks with retry/cancel and exact accepted ID, DS manual placement across pages and restart launch, read-only browser and private diagnostics export, Hot Reload outcomes, guarded storage refresh, PCM worker, audio prefs, custom layout, async wallpaper and icon pixels, no style rescan, mouse/Joy-Con/touch double-tap paths and read-only recovery.")

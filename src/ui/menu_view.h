@@ -46,6 +46,7 @@ void plz_menu_apply_motion(PlzMenuLayout*l,size_t previous_selected,uint64_t ela
 void plz_menu_background_phase(PlzMenuLayout*l,uint64_t elapsed_ms,bool enabled);
 bool plz_menu_page_touch(const PlzMenuLayout*l,int x,int y,int viewport_w,int viewport_h,int*direction);
 bool plz_menu_down_to_dock(const PlzMenuLayout*l);
+PlzRect plz_menu_visual_tile_rect(const PlzMenuLayout *layout,unsigned local);
 bool plz_menu_touch(const PlzMenuLayout *layout,int x,int y,int viewport_w,int viewport_h,size_t *entry);
 void plz_menu_paint_status(const PlzMenuLayout *layout,const PlzCustomColors *custom,const PlzVisualEntry *entries,size_t count,const PlzPaint *paint,const char*clock,const char*date,const char*battery);
 void plz_menu_paint(const PlzMenuLayout *layout,const PlzCustomColors *custom,const PlzVisualEntry *entries,size_t count,const PlzPaint *paint);

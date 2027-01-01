@@ -7,15 +7,54 @@ static void heading(const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const
  rect(p,0,0,1280,720,0,plz_theme_color(st,pal,PLZ_BG));
  txt(p,65,35,1150,60,35,plz_theme_color(st,pal,PLZ_TEXT),name);
 }
-void plz_settings_paint(unsigned selected,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+static const char*const settings_names[]={"Appearance","Themes","Layout","Library","Audio","Accessibility","Controls","Storage","Advanced","About"};
+static const char*const settings_details[]={"Menu style and visual identity","Palettes and local theme assets","Density and icon geometry","Categories, search and folders","Music and sound effects","Text, contrast, motion and input","Controller assignments and navigation","SD and device information","Updates, reload, diagnostics and exit","Project information and tutorial"};
+const char*plz_settings_name(unsigned category){return category<PLZ_SETTINGS_COUNT?settings_names[category]:"";}
+bool plz_settings_can_reset(unsigned category){return category==0||category==1||category==2||category==4||category==5||category==6;}
+void plz_settings_paint_summary(unsigned selected,const PlzSettingsSummary*sum,const char*notice,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  if(!p||!p->rect||!p->text)return;
  heading(p,st,pal,"Plaza-NX2  /  Settings");
  uint32_t surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- const char*names[]={"Appearance","Themes","Layout","Library","Audio","Accessibility","Controls","Storage","Advanced","About"};
- const char*details[]={"Six menu styles and colors","Custom assets, wallpaper and palettes","Density and icon geometry","Categories, search and folder organization","Music and sound effects","Text, contrast, motion and input","Controller assignments and navigation","SD and device information","Updates, reload, diagnostics and exit","Project information"};
  const PlzSystemIcon glyphs[]={PLZ_SYS_THEME,PLZ_SYS_FOLDER,PLZ_SYS_LAYOUT,PLZ_SYS_LIBRARY,PLZ_SYS_AUDIO,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_CONTROL,PLZ_SYS_STORAGE,PLZ_SYS_OPTIONS,PLZ_SYS_HELP};
- for(unsigned i=0;i<10;i++){int y=92+52*(int)i;rect(p,65,y,1150,47,12,i==selected?accent:surface);rect(p,69,y+3,1142,41,9,surface);plz_system_icon_paint(p,glyphs[i],(PlzRect){82,y+7,32,32},i==selected?accent:text,surface,PLZ_SYS_NORMAL);txt(p,125,y+4,315,38,21,text,names[i]);txt(p,443,y+4,745,38,17,text,details[i]);}
- txt(p,65,635,1150,40,20,text,"Up / Down  Select     A  Open     B  Back");
+ for(unsigned i=0;i<PLZ_SETTINGS_COUNT;i++){int y=92+52*(int)i;rect(p,65,y,1150,47,12,i==selected?accent:surface);rect(p,69,y+3,1142,41,9,surface);plz_system_icon_paint(p,glyphs[i],(PlzRect){82,y+7,32,32},i==selected?accent:text,surface,PLZ_SYS_NORMAL);txt(p,125,y+4,260,38,21,text,settings_names[i]);txt(p,392,y+4,475,38,17,text,settings_details[i]);if(sum&&sum->value[i][0])p->text(p->ctx,(PlzRect){875,y+4,315,38},16,text,PLZ_TEXT_RIGHT,sum->value[i]);}
+ if(notice&&*notice)txt(p,65,612,1150,19,15,text,notice);
+ txt(p,65,635,600,40,20,text,"Up / Down  Select    A  Open");
+ if(plz_settings_can_reset(selected)){rect(p,680,635,350,40,8,surface);txt(p,695,635,320,40,19,text,"X  Restore category");}
+ rect(p,1050,635,165,40,8,surface);txt(p,1065,635,135,40,19,text,"B  Back");
+}
+void plz_settings_paint(unsigned selected,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){plz_settings_paint_summary(selected,NULL,NULL,p,st,pal);}
+void plz_settings_reset_paint(unsigned category,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+ if(!p||!p->rect||!p->text||!plz_settings_can_reset(category))return;
+ heading(p,st,pal,"Plaza-NX2  /  Restore category");
+ uint32_t text=plz_theme_color(st,pal,PLZ_TEXT),surface=plz_theme_color(st,pal,PLZ_SURFACE),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ const char*what[]={"Default menu style only; custom tile positions stay saved.","Default color palettes only; wallpaper and music files remain.","Default grid geometry; custom tile positions remain saved.","","Default sound/music settings; existing audio files remain.","Default text, contrast, motion and navigation preferences.","Default controller button assignments."};
+ char title[100];snprintf(title,sizeof title,"Restore %s defaults?",plz_settings_name(category));
+ txt(p,65,154,1150,55,30,text,title);txt(p,65,234,1150,50,21,text,what[category]);txt(p,65,292,1150,50,19,text,"This changes only Plaza preferences. Games, saves, folders and favourites remain untouched.");
+ rect(p,65,437,555,85,14,accent);rect(p,69,441,547,77,11,surface);rect(p,660,437,555,85,14,surface);
+ txt(p,92,453,500,50,23,text,"A  Confirm reset");txt(p,687,453,500,50,23,text,"B  Cancel");
+}
+/* Preview uses the actual style layout/renderer, transformed to a bounded
+ * viewport. No file I/O, artwork decode, audio changes or config mutations. */
+typedef struct {const PlzPaint*outer;PlzRect view;} PreviewPaint;
+static PlzRect preview_rect(PreviewPaint*a,PlzRect r){
+ int x=r.x<0?0:r.x,y=r.y<0?0:r.y,x2=r.x+r.w,y2=r.y+r.h;if(x2>1280)x2=1280;if(y2>720)y2=720;
+ if(x>=x2||y>=y2)return(PlzRect){0,0,0,0};
+ int l=a->view.x+x*a->view.w/1280,t=a->view.y+y*a->view.h/720,rr=a->view.x+x2*a->view.w/1280,bb=a->view.y+y2*a->view.h/720;
+ return(PlzRect){l,t,rr-l,bb-t};
+}
+static void preview_round(void*ctx,PlzRect r,int radius,uint32_t color){PreviewPaint*a=ctx;PlzRect z=preview_rect(a,r);if(z.w>0&&z.h>0)a->outer->rect(a->outer->ctx,z,radius*a->view.w/1280,color);}
+static void preview_text(void*ctx,PlzRect r,int px,uint32_t color,PlzTextAlign align,const char*text){PreviewPaint*a=ctx;PlzRect z=preview_rect(a,r);int font=px*a->view.w/1280;if(font>z.h)font=z.h;if(font<1)font=1;if(z.w>0&&z.h>0)a->outer->text(a->outer->ctx,z,font,color,align,text);}
+static void preview_image(void*ctx,PlzRect r,int radius,const uint8_t*rgba,unsigned w,unsigned h){PreviewPaint*a=ctx;PlzRect z=preview_rect(a,r);if(a->outer->image&&z.w>0&&z.h>0)a->outer->image(a->outer->ctx,z,radius*a->view.w/1280,rgba,w,h);}
+void plz_settings_style_preview(const PlzPaint*p,PlzRect viewport,PlzStyle st,const PlzCustomColors*pal,const PlzLayoutSpec*spec,const PlzVisualEntry*entries,size_t count){
+ if(!p||!p->rect||!p->text||viewport.x<0||viewport.y<0||viewport.w<1||viewport.h<1||viewport.w>1280-viewport.x||viewport.h>720-viewport.y||(!entries&&count))return;
+ PlzMenuLayout l;if(!plz_menu_layout_config(st,count,0,spec,&l))return;
+ PreviewPaint transform={p,viewport};PlzPaint preview={preview_round,preview_text,&transform,p->image?preview_image:NULL};
+ /* The normal menu renderer supplies names, selection, layout, page controls
+  * and actual built-in glyphs. Only first-page visible entries are copied;
+  * their artwork pointers are explicitly removed before the rendering call. */
+ PlzVisualEntry sample[PLZ_VIEW_TILES]={0};size_t visible=count<PLZ_VIEW_TILES?count:PLZ_VIEW_TILES;
+ for(size_t i=0;i<visible;i++){sample[i]=entries[i];sample[i].icon_rgba=NULL;sample[i].icon_w=sample[i].icon_h=0;}
+ plz_menu_paint(&l,pal,sample,visible,&preview);
 }
 void plz_update_paint(const PlzUpdateCenter*c,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  if(!c||!p||!p->rect||!p->text)return;

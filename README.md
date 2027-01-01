@@ -46,7 +46,7 @@ Existing compatible HBMenu `.filename.nro.star` files are imported for newly dis
 
 Audio → Music source supports Default / theme and Homebrew Channel. Add your own `menu.opus` or `music.wav` and optional `homebrew-channel.opus` or `homebrew-channel.wav` to `switch/Plaza-NX2/`. Audio content is not bundled.
 
-Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. Developer performance overlay reports measured CPU paint, scan/NS and present intervals, not a purported GPU timer.
+Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. The central settings list displays current values; X opens a confirmed, scoped default reset for Appearance, Themes, Layout, Audio, Accessibility or Controls. The appearance picker previews the actual layout geometry (cover images omitted) before applying it. Developer performance overlay reports measured CPU paint, scan/NS and present intervals, not a purported GPU timer.
 
 ## Project status
 

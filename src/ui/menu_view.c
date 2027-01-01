@@ -126,11 +126,11 @@ bool plz_menu_touch(const PlzMenuLayout*l,int x,int y,int w,int h,size_t*entry){
  if(vw*PLZ_VIEW_H>vh*PLZ_VIEW_W)vw=vh*PLZ_VIEW_W/PLZ_VIEW_H;else vh=vw*PLZ_VIEW_H/PLZ_VIEW_W;
  int64_t ox=(w-vw)/2,oy=(h-vh)/2;if(!vw||!vh||x<ox||y<oy||x>=ox+vw||y>=oy+vh)return false;
  int px=(int)(((int64_t)x-ox)*PLZ_VIEW_W/vw),py=(int)(((int64_t)y-oy)*PLZ_VIEW_H/vh);
- for(unsigned i=0;i<l->visible;i++){PlzRect r=l->tiles[i];if(px>=r.x&&px<r.x+r.w&&py>=r.y&&py<r.y+r.h){*entry=l->start+i;return true;}}
+ for(unsigned i=0;i<l->visible;i++){PlzRect r=plz_menu_visual_tile_rect(l,i);if(r.w<40||r.h<40)continue;if(px>=r.x&&px<r.x+r.w&&py>=r.y&&py<r.y+r.h){*entry=l->start+i;return true;}}
  /* Larger touch targets consume only gaps between actual visible tiles. */
  if(l->touch_pct>100&&px>=l->grid.x&&px<l->grid.x+l->grid.w&&py>=l->grid.y&&py<l->grid.y+l->grid.h){
   int best=2147483647;unsigned slot=0;
-  for(unsigned i=0;i<l->visible;i++){PlzRect r=l->tiles[i];int pad=(int)(l->touch_pct-100)/3;
+  for(unsigned i=0;i<l->visible;i++){PlzRect r=plz_menu_visual_tile_rect(l,i);if(r.w<40||r.h<40)continue;int pad=(int)(l->touch_pct-100)/3;
    if(px>=r.x-pad&&px<r.x+r.w+pad&&py>=r.y-pad&&py<r.y+r.h+pad){int dx=px-r.x-r.w/2,dy=py-r.y-r.h/2,d=dx*dx+dy*dy;if(d<best){best=d;slot=i;}}}
   if(best<2147483647){*entry=l->start+slot;return true;}
  }
@@ -200,6 +200,10 @@ static PlzRect animated_tile(const PlzMenuLayout*l,PlzRect r,bool active){
  int offset=l->motion_window?(int)(left*4u/1000):0;
  /* Page/selection transitions stay within a fixed tile hit area. */
  r.x+=inset+(l->motion_direction>0?offset:0);r.w-=2*inset+offset;r.y+=inset;r.h-=2*inset;return r;
+}
+PlzRect plz_menu_visual_tile_rect(const PlzMenuLayout*l,unsigned local){
+ if(!l||local>=l->capacity||local>=PLZ_VIEW_TILES)return(PlzRect){0,0,0,0};
+ return animated_tile(l,l->tiles[local],!l->dock_focus&&l->start+local==l->selected);
 }
 static void arrow(const PlzPaint*p,PlzRect r,int dir,bool enabled,uint32_t card,uint32_t accent,uint32_t muted){
  uint32_t fill=enabled?accent:blend(card,muted,34),ink=enabled?card:muted;
@@ -344,7 +348,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   q=l->info;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);T(p,q.x+10,q.y+3,q.w-20,q.h/2-3,24,txt,PLZ_TEXT_LEFT,title);T(p,q.x+10,q.y+q.h/2,q.w-150,q.h/2-3,17,muted,PLZ_TEXT_LEFT,sel?sel->kind:"Library empty");if(l->show_hints)T(p,q.x+q.w-130,q.y+q.h/2,120,q.h/2-3,17,txt,PLZ_TEXT_RIGHT,l->search_hint_text?l->search_hint_text:"- Search");
   q=l->actions;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);
   for(unsigned i=0;i<l->capacity;i++){
-   PlzRect r=l->tiles[i];const PlzVisualEntry*en=e&&l->start+i<count&&e[l->start+i].name?&e[l->start+i]:NULL;bool active=en&&!l->dock_focus&&l->start+i==l->selected;r=animated_tile(l,r,active);if(r.w<40||r.h<40)continue;int b=active?(int)l->border+(l->strong_outline?2:0):2;
+   PlzRect r=l->tiles[i];const PlzVisualEntry*en=e&&l->start+i<count&&e[l->start+i].name?&e[l->start+i]:NULL;bool active=en&&!l->dock_focus&&l->start+i==l->selected;r=plz_menu_visual_tile_rect(l,i);if(r.w<40||r.h<40)continue;int b=active?(int)l->border+(l->strong_outline?2:0):2;
    R(p,r.x,r.y,r.w,r.h,(int)l->corner,active?accent:line);R(p,r.x+b,r.y+b,r.w-2*b,r.h-2*b,(int)l->corner,card);
    if(!en)continue;
    int label=(int)l->title_px+8;int d=r.h-label-2*b-8;if(d>r.w-2*b-8)d=r.w-2*b-8;int max=d;d=d*(int)l->icon_scale/100;d=scaled_icon(l,d,max);
@@ -420,7 +424,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
  for(unsigned i=0;i<l->capacity;i++){
   if((s==PLZ_SWITCH||s==PLZ_SWITCH_2)&&i>=l->visible)continue;
   PlzRect r=l->tiles[i];const PlzVisualEntry*en=e&&l->start+i<count&&e[l->start+i].name?&e[l->start+i]:NULL;bool active=en&&!l->dock_focus&&l->start+i==l->selected;
-  r=animated_tile(l,r,active);if(r.w<40||r.h<40)continue;int radius=s==PLZ_DS?0:s==PLZ_SWITCH?3:s==PLZ_SWITCH_2?16:s==PLZ_WII?18:s==PLZ_WII_U?23:12;
+  r=plz_menu_visual_tile_rect(l,i);if(r.w<40||r.h<40)continue;int radius=s==PLZ_DS?0:s==PLZ_SWITCH?3:s==PLZ_SWITCH_2?16:s==PLZ_WII?18:s==PLZ_WII_U?23:12;
   if(s==PLZ_WII||s==PLZ_WII_U||s==PLZ_3DS)R(p,r.x,r.y+4,r.w,r.h,radius,blend(bg,muted,72));
   R(p,r.x,r.y,r.w,r.h,radius,active?accent:line);
   int b=active?(l->strong_outline?8:5):2;R(p,r.x+b,r.y+b,r.w-2*b,r.h-2*b,radius>2?radius-2:0,en?card:blend(bg,card,125));

@@ -15,3 +15,15 @@ cc -std=c11 -O2 -Isrc/ui src/ui/menu_view.c src/ui/raster.c \
 ```
 
 The six PPM outputs may be combined into a contact sheet.
+
+The R38 settings contact sheet is captured directly from the native host
+recording harness. It shows synthetic applications only, including its
+live layout preview and scoped reset dialog. To reproduce the source
+captures (the test creates temporary fixtures):
+
+```sh
+mkdir -p preview
+PLZ_PREVIEW_DIR="$PWD/preview" python3 tests/test_native_graphics.py
+```
+
+[Settings contact sheet](r38-settings-preview.jpg)
