@@ -52,13 +52,14 @@ def draw(txt,style):
     return im.resize((1280,720),Image.Resampling.LANCZOS)
 with tempfile.TemporaryDirectory() as td:
   exe=Path(td)/'preview'
-  subprocess.run(['cc','-std=c11','-pedantic','-Wall','-Wextra','-Werror','-I'+str(ROOT/'src/ui'),str(ROOT/'src/ui/menu_view.c'),str(ROOT/'tools/preview_menu.c'),'-o',str(exe)],check=True)
+  subprocess.run(['cc','-std=c11','-pedantic','-Wall','-Wextra','-Werror','-I'+str(ROOT/'src/ui'),str(ROOT/'src/ui/menu_view.c'),str(ROOT/'src/ui/appearance.c'),str(ROOT/'tools/preview_menu.c'),'-o',str(exe)],check=True)
   imgs=[]
   for i,name in enumerate(names):
     im=draw(subprocess.check_output([str(exe),str(i)],text=True),i);im.save(OUT/(name+'.png'));imgs.append(im)
     # Stress actual selected title and tile text without storing additional pictures.
     draw(subprocess.check_output([str(exe),str(i),'long'],text=True),i)
   custom=draw(subprocess.check_output([str(exe),'5','custom'],text=True),5);custom.save(OUT/'Custom-Colors.png')
+  editor=draw(subprocess.check_output([str(exe),'5','editor'],text=True),5);editor.save(OUT/'Color-Editor.png')
   sheet=Image.new('RGB',(1400,1312),'#151b26');d=ImageDraw.Draw(sheet);f=ImageFont.truetype(str(fontroot/'DejaVuSans-Bold.ttf'),26)
   d.text((25,14),'PLAZA-NX2  /  Six clean rewrite styles',font=f,fill='white')
   sf=ImageFont.truetype(str(fontroot/'DejaVuSans.ttf'),15);d.text((26,49),'Source-rendered host previews • sample icons • not Switch 2 hardware screenshots',font=sf,fill='#aab9cc')
@@ -67,4 +68,4 @@ with tempfile.TemporaryDirectory() as td:
     d.text((x+3,y),name.replace('-',' '),font=f,fill='white')
     sheet.paste(im.resize((660,371),Image.Resampling.LANCZOS),(x,y+35))
   sheet.save(OUT/'Six-Menu-Styles.png')
-  print('PASS: six previews, six long-name stress scenes, custom palette; glyph bounds and zero text-box overlaps')
+  print('PASS: six previews, six long-name stress scenes, custom palette and editor; glyph bounds and zero text-box overlaps')

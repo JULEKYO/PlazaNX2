@@ -3,12 +3,13 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
 	./$(BUILD)/test_session
 	./$(BUILD)/test_menu_view
+	./$(BUILD)/test_appearance
 	python3 tests/test_native_smoke.py
 $(BUILD)/test_library: src/core/library.c src/core/library.h tests/test_library.c
 	mkdir -p $(BUILD)
@@ -25,6 +26,9 @@ $(BUILD)/test_session: src/core/library.c src/core/library.h src/discovery/scan.
 $(BUILD)/test_menu_view: src/ui/menu_view.c src/ui/menu_view.h tests/test_menu_view.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c tests/test_menu_view.c -o $@
+$(BUILD)/test_appearance: src/ui/menu_view.c src/ui/menu_view.h src/ui/appearance.c src/ui/appearance.h tests/test_appearance.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/appearance.c tests/test_appearance.c -o $@
 test-sanitize:
 	mkdir -p $(BUILD)
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library.c -o $(BUILD)/test_library_sanitize
@@ -37,5 +41,7 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_session_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c tests/test_menu_view.c -o $(BUILD)/test_menu_view_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_menu_view_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c src/ui/appearance.c tests/test_appearance.c -o $(BUILD)/test_appearance_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_appearance_sanitize
 clean:
 	rm -rf $(BUILD)

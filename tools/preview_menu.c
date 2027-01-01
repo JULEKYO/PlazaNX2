@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: ISC */
 #include "menu_view.h"
+#include "appearance.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -20,6 +21,8 @@ int main(int argc,char**argv){
  PlzCustomColors color={0};
  if(argc==3&&!strcmp(argv[2],"custom")){plz_custom_color_set(&color,PLZ_BG,"#21152F");plz_custom_color_set(&color,PLZ_SURFACE,"#322643");plz_custom_color_set(&color,PLZ_ACCENT,"#FFB84C");plz_custom_color_set(&color,PLZ_TEXT,"#FFF4E8");plz_custom_color_set(&color,PLZ_MUTED,"#D0A9DC");}
  PlzMenuLayout l;if(!plz_menu_layout((PlzStyle)style,sizeof examples/sizeof examples[0],1,&l))return 1;
- PlzPaint p={rect,text,NULL};plz_menu_paint(&l,&color,examples,sizeof examples/sizeof examples[0],&p);
+ PlzPaint p={rect,text,NULL};
+ if(argc==3&&!strcmp(argv[2],"editor")){PlzAppearance app;PlzColorEditor ed;plz_appearance_defaults(&app);plz_appearance_style(&app,(PlzStyle)style);plz_color_editor_start(&ed);plz_color_editor_paint(&app,&ed,&p);}
+ else plz_menu_paint(&l,&color,examples,sizeof examples/sizeof examples[0],&p);
  return 0;
 }

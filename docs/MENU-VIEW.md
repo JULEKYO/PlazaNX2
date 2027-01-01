@@ -1,4 +1,4 @@
-# Six original rewrite menu surfaces — R6
+# Six original rewrite menu surfaces — R7
 
 One new C draw-command interface (src/ui/menu_view.c/.h), six separate geometry/navigation/render branches:
 - Wii: 4x3 channel badges, central clock area and wide curved dock.
@@ -8,7 +8,7 @@ One new C draw-command interface (src/ui/menu_view.c/.h), six separate geometry/
 - Switch: one-row five-item carousel and separate round lower action strip.
 - Switch 2: six rounded square applications in one row, light default palette and separate eight-item quick strip.
 
-The code uses only original abstract sample icon graphics. Actual NRO icon extraction and native textures are future integration tasks. Custom colors override independent background, surface (cards), text, accent and muted/secondary slots through validated #RRGGBB input with per-slot reset. These RGB choices affect draw commands now. The in-game color editor and persistence are not yet implemented. Hit testing transforms screen coordinates through aspect-fit scaling; layout tests cover all six styles, count/page bounds, 720p, 1080p and scaled/letterboxed touch mapping, and draw command clipping. The preview adapter checks exact glyph bounds and rejects any actual text bounding-box overlap, including long selected-name stress cases in each style and custom palette.
+The code uses only original abstract sample icon graphics. Actual NRO icon extraction and native textures are future integration tasks. Custom colors override independent background, surface (cards), text, accent and muted/secondary slots through validated #RRGGBB input with per-slot reset. These RGB choices affect draw commands now. R7 adds a controller-driven RGB editor state and paint view, five independent slots per style, channel stepping/clamp and per-slot reset. Actual versioned settings store a separate palette for each menu style, with tested primary/backup recovery and exact Switch config directory. Native event/graphics binding remains a separate task. Hit testing transforms screen coordinates through aspect-fit scaling; layout tests cover all six styles, count/page bounds, 720p, 1080p and scaled/letterboxed touch mapping, and draw command clipping. The preview adapter checks exact glyph bounds and rejects any actual text bounding-box overlap, including long selected-name stress cases in each style and custom palette.
 
 To reproduce the host visuals:
 

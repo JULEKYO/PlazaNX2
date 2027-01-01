@@ -1,0 +1,35 @@
+#define _POSIX_C_SOURCE 200809L
+#include "appearance.h"
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)color;(void)radius;assert(r.w>0&&r.h>0&&r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);(*(unsigned*)ctx)++;}
+static void text(void*ctx,PlzRect r,int font,uint32_t c,PlzTextAlign a,const char*t){(void)c;(void)a;assert(font>0&&t);rect(ctx,r,0,c);}
+int main(void){
+ char dir[]="/tmp/plz-appearance-XXXXXX";assert(mkdtemp(dir));char main_path[1024],back[1024],temp[1024];snprintf(main_path,sizeof main_path,"%s/plz-appearance.v1",dir);snprintf(back,sizeof back,"%s/plz-appearance.v1.bak",dir);snprintf(temp,sizeof temp,"%s/plz-appearance.v1.tmp",dir);
+ PlzAppearance a,b;plz_appearance_defaults(&a);plz_appearance_defaults(&b);
+ assert(plz_appearance_load(&a,dir)==PLZ_APPEAR_MISSING&&access(main_path,F_OK)<0);
+ assert(plz_appearance_style(&a,PLZ_WII));
+ PlzColorEditor e;plz_color_editor_start(&e);uint32_t orig=plz_theme_color(a.style,NULL,PLZ_BG);
+ assert(plz_color_editor_adjust(&a,&e,-32));uint32_t changed=plz_theme_color(a.style,&a.palettes[a.style],PLZ_BG);assert(changed!=orig);
+ plz_color_editor_slot(&e,1);assert(e.slot==PLZ_SURFACE);plz_color_editor_channel(&e,1);assert(e.channel==1);
+ assert(plz_color_editor_adjust(&a,&e,-999));assert((plz_theme_color(a.style,&a.palettes[a.style],PLZ_SURFACE)>>8&255)==0);
+ assert(plz_color_editor_adjust(&a,&e,999));assert((plz_theme_color(a.style,&a.palettes[a.style],PLZ_SURFACE)>>8&255)==255);
+ plz_color_editor_reset(&a,&e);assert(!(a.palettes[PLZ_WII].mask&(1u<<PLZ_SURFACE)));
+ assert(plz_appearance_style(&a,PLZ_SWITCH_2));assert(a.palettes[a.style].mask==0);
+ assert(plz_custom_color_set(&a.palettes[a.style],PLZ_ACCENT,"#FFB84C"));
+ unsigned cmds=0;PlzPaint paint={rect,text,&cmds};plz_color_editor_paint(&a,&e,&paint);assert(cmds>30);
+ assert(plz_appearance_save(&a,dir)==PLZ_APPEAR_OK);assert(!access(main_path,F_OK));
+ assert(plz_appearance_load(&b,dir)==PLZ_APPEAR_OK);
+ assert(b.style==PLZ_SWITCH_2&&b.palettes[PLZ_SWITCH_2].color[PLZ_ACCENT]==0xffb84c&&b.palettes[PLZ_WII].color[PLZ_BG]==changed);
+ assert(plz_appearance_style(&a,PLZ_DS));assert(plz_appearance_save(&a,dir)==PLZ_APPEAR_OK);assert(!access(back,F_OK));
+ FILE*f=fopen(main_path,"wb");assert(f&&fputs("bad",f)>=0&&!fclose(f));
+ assert(plz_appearance_load(&b,dir)==PLZ_APPEAR_BACKUP&&b.style==PLZ_SWITCH_2);
+ assert(plz_appearance_save(&b,dir)==PLZ_APPEAR_OK);
+ assert(plz_appearance_load(&a,dir)==PLZ_APPEAR_OK&&a.style==PLZ_SWITCH_2);
+ f=fopen(temp,"wb");assert(f&&fputs("other",f)>=0&&!fclose(f));assert(plz_appearance_save(&a,dir)==PLZ_APPEAR_IO);assert(!unlink(temp));
+ assert(!unlink(main_path)&&!unlink(back)&&!rmdir(dir));
+ puts("PASS per-style RGB controller editor, clamp/reset, actual editor draw commands, versioned roundtrip, corruption recovery and temp guard");
+}

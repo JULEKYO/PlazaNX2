@@ -1,0 +1,7 @@
+# Per-style colors and persistence (R7)
+
+The actual appearance model keeps six independent RGB palettes; changing the Wii theme does not affect DS or Switch. Five color slots: background, cards/surfaces, text, accent/selection, secondary text. Controller editor operations choose a slot, RGB channel, clamp changes to 0–255 and reset the selected slot. The paint view draws actual RGB sliders, swatches and hex values. Up/Down selects a slot; L/R selects a channel; Left/Right changes the value; X resets. Those are the intended bindings in the native UI adapter, not yet hardware verified.
+
+Only the exact rewrite config directory on Switch is permitted: sdmc:/switch/Plaza-NX2/config. Separate fixed appearance file plz-appearance.v1, validated binary magic, selected style, six masks and five RGB colors per style, checksum, exact size; little-endian. The codec writes exclusive temporary files and preserves the validated prior primary as a backup before atomic rename; invalid primary without valid backup refuses overwrite. Invalid files do not partially replace current state. The checksum detects accidental damage only. Natural FAT crash consistency is still unverified on hardware.
+
+Host tests verified independent palettes, controller step/clamp/reset, actual editor draw commands, save/load, validated backup recovery and unexpected-temp guard. The host preview adapter also measured exact glyph bounds and zero text-box overlaps for the editor and all six menu layouts, long title stress inputs and custom palette; these are not Switch hardware screenshots.
