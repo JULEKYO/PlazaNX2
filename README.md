@@ -1,6 +1,6 @@
 # Plaza-NX2 — complete rewrite
 
-This branch is the fresh implementation requested 2027-01-01. It does not contain the previous launcher, menu, renderer, or patches. The old branch remains recoverable through main/history until the new launcher is physically tested. The same repository and optional user-provided local SFX/audio choices are retained. The complete specification is [docs/MEGAPROMPT-2027-01-01.md](docs/MEGAPROMPT-2027-01-01.md).
+This branch is the fresh implementation requested 2027-01-01. It does not contain the previous launcher, menu, renderer, or patches. The old branch remains recoverable through main/history until the new launcher is physically tested. The same repository and optional user-provided local SFX/audio choices are retained. Current public development documentation is available on main.
 
 ## R3: foundation, not a release
 
