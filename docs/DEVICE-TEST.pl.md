@@ -92,3 +92,35 @@ potrzebna będzie kopia oryginalnego hbmenu.nro i osobna instrukcja recovery.
   kopię, anulowanie, Kosz i przywrócenie. Nie testuj na jedynych kopiach danych.
 - Przytrzymaj aplikację we własnym wirtualnym folderze, wybierz strefę Home,
   zwolnij i potwierdź. Sprawdź anulowanie i Undo po przeniesieniu.
+
+## Dodatkowa bramka V1 — biblioteka, wydajność i bezpieczeństwo
+
+Wykonuj na osobnym NRO, przy fabrycznych zegarach. Po pierwszym starcie
+zanotuj czas do pierwszego używalnego menu i czas do zakończenia skanu;
+po restarcie sprawdź, czy cache przyspieszył start. W ustawieniach
+włącz nakładkę wydajności, utrzymując jej czytelność (domyślnie 50%).
+Dla każdego z sześciu stylów wykonaj 30 sekund zwykłej nawigacji,
+zmiany stron L/R, otwarcie ustawień i powrót. Zapisz obserwowane FPS,
+p95 czasu klatki (jeżeli jest widoczne), maksymalny procent pojedynczego
+rdzenia, GPU i temperaturę po około 2 minutach. Brak danych zanotuj jako N/A.
+Nie używaj OC do zaliczenia celu 60 FPS oraz docelowo 40% na rdzeń,
+z krótkimi skokami najwyżej 60%; pomiar hosta nie zalicza tych kryteriów.
+
+- [ ] DS wyświetla wszystkie aplikacje, także na kolejnych stronach.
+- [ ] L/R zmieniają strony, nie style; każda pozycja toolbar dostępna.
+- [ ] Ulubione, foldery i ręczny układ przetrwały restart; B wraca w menu.
+- [ ] Japońskie nazwy są czytelne; NUP używa dostępnych lokalnych metadanych.
+- [ ] Brak karty gry pokazuje komunikat Retry/Cancel bez wyjścia do HOME.
+- [ ] Własna muzyka nie przerywa płynności przy przełączaniu ekranów.
+- [ ] Jeżeli wcześniej utworzono link BreRun i metadane zmieniły się,
+  Plaza może wymagać jawnego ponownego potwierdzenia dokładnie tego samego
+  skrótu. Nigdy nie zmieniaj profilu gry, ścieżki ani slotu zapisu.
+- [ ] Test Home ROM pin wykonuj tylko na legalnym, własnym materiale
+  testowym i kompatybilnym zainstalowanym backendzie.
+- [ ] Klient aktualizacji lokalnej może wyłącznie przygotować staging;
+  nie wykonuj automatycznej podmiany hbmenu ani plików zapisów.
+
+Osobne eksperymenty (FTP, GPU scale, MTP, HTTPS, desktop companion) nie są
+wymagane do testu podstawowego launchera. MTP i nowe HTTPS nie mają jeszcze
+potwierdzonego natywnego transportu; nie szukaj ich jako działających
+funkcji w zwykłym menu.

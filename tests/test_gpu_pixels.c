@@ -21,6 +21,24 @@ int main(void){EGLDisplay d=eglGetDisplay(EGL_DEFAULT_DISPLAY);assert(d!=EGL_NO_
  pixel(624,150,17,34,51);pixel(675,150,17,34,51);pixel(650,110,0,255,0);pixel(650,190,255,255,0);pixel(625,100,17,34,51);pixel(628,104,0,255,0);
  // No aspect fit stretching in a matching non-square destination either.
  assert(plz_gpu_begin(p,1280,720,0x112233));paint.image(paint.ctx,(PlzRect){400,100,120,60},0,landscape,2,1);st=plz_gpu_end(p);assert(!st.error&&st.uploads==0);pixel(410,101,255,0,0);pixel(510,159,0,0,255);pixel(399,100,17,34,51);
+ /* Ordered mixed solid/sampled batch: intervening solid rectangles and
+    overlays cannot cause a texture flush or reorder alpha composition. */
+ const uint8_t red[4]={255,0,0,255},blue[4]={0,0,255,255};
+ assert(plz_gpu_image_register(p,red,1,1,41)&&plz_gpu_image_register(p,blue,1,1,42));
+ assert(plz_gpu_begin(p,1280,720,0));paint.image(paint.ctx,(PlzRect){0,0,20,20},0,red,1,1);paint.image(paint.ctx,(PlzRect){25,0,20,20},0,blue,1,1);assert(!plz_gpu_end(p).error);
+ assert(plz_gpu_begin(p,1280,720,0));paint.rect(paint.ctx,(PlzRect){0,0,100,100},0,0x010203);
+ paint.image(paint.ctx,(PlzRect){0,0,60,60},0,red,1,1);paint.rect(paint.ctx,(PlzRect){10,10,20,20},0,0x00ff00);
+ paint.image(paint.ctx,(PlzRect){40,0,20,20},0,red,1,1);plz_gpu_overlay_rect(p,(PlzRect){0,0,10,10},0x0000ff,128);
+ paint.image(paint.ctx,(PlzRect){50,50,20,20},0,blue,1,1);paint.rect(paint.ctx,(PlzRect){55,55,5,5},0,0xffffff);
+ st=plz_gpu_end(p);assert(!st.error&&st.draws==2&&st.uploads==0);pixel(5,5,127,0,128);pixel(15,15,0,255,0);pixel(45,5,255,0,0);pixel(52,52,0,0,255);pixel(56,56,255,255,255);
+ /* Registered source invalidation flushes queued consumers before deleting
+    their texture; a following solid-only batch must never bind that name. */
+ assert(plz_gpu_begin(p,1280,720,0));paint.image(paint.ctx,(PlzRect){0,0,20,20},0,red,1,1);
+ plz_gpu_image_forget(p,red);paint.rect(paint.ctx,(PlzRect){25,0,20,20},0,0x00ff00);st=plz_gpu_end(p);
+ assert(!st.error&&st.draws==2);pixel(5,5,255,0,0);pixel(30,5,0,255,0);
+ assert(plz_gpu_begin(p,1280,720,0));for(unsigned i=0;i<2050;i++){paint.rect(paint.ctx,(PlzRect){0,0,20,20},0,0x010203);paint.image(paint.ctx,(PlzRect){0,0,20,20},0,blue,1,1);}
+ st=plz_gpu_end(p);assert(!st.error&&st.draws==3&&st.quads==4100);pixel(5,5,0,0,255);
+ plz_gpu_image_forget(p,blue);
  /* Real Japanese shape, mixed Latin and Polish context; compare against '?'. */
  assert(plz_gpu_begin(p,1280,720,0));const char*names[]={"日","本","語","?","Ł","日本語 Plaza Łódź"};for(unsigned i=0;i<6;i++)paint.text(paint.ctx,(PlzRect){(int)i*100,100, i==5?500:64,64},48,0xffffff,PLZ_TEXT_CENTER,names[i]);st=plz_gpu_end(p);assert(!st.error&&st.glyph_uploads==3&&!st.glyph_deferred);uint32_t a=glyph_pixels(0,100,64,64),b=glyph_pixels(100,100,64,64),g=glyph_pixels(200,100,64,64),q=glyph_pixels(300,100,64,64);assert(a!=b&&a!=g&&b!=g&&a!=q&&b!=q&&g!=q);
  assert(plz_gpu_begin(p,1280,720,0));paint.text(paint.ctx,(PlzRect){0,100,500,64},48,0xffffff,PLZ_TEXT_LEFT,names[5]);st=plz_gpu_end(p);assert(!st.error&&!st.glyph_uploads);

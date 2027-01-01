@@ -22,3 +22,10 @@ R42 dodaje pomiar zajętości dostępnych rdzeni na podstawie liczników systemu
 oraz opcjonalny nieblokujący timer GPU (N/A, jeśli sterownik nie wspiera
 EXT_disjoint_timer_query). To nie jest benchmark z urządzenia: porównaj te
 same ekrany i tryby na stockowych zegarach, nie używaj OC do zaliczenia testu.
+
+R46 ogranicza liczbę wywołań rysowania w rendererze GPU bez zmiany obrazu
+w hostowym GLES. Testuj jednak fizycznie tab switching i idle; wynik
+software Mesa nie jest deklaracją FPS konsoli. Jeżeli paczka zawiera
+osobny GPU scale lab lub FTP diagnostic, są to osobne opcjonalne programy.
+Nie uruchamiaj eksperymentalnego FTP poza zaufaną prywatną siecią;
+nie tworzy ani nie udostępnia innych katalogów.
