@@ -140,6 +140,7 @@ static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok)
   PlzConfigResult saved=dir_ok?plz_session_save(s):PLZ_CONFIG_IO;
   snprintf(v->notice,sizeof v->notice,"%s",saved==PLZ_CONFIG_OK?"Library changes saved":"Library changed in memory - not saved");
   entries(v,s);
+ }else if(r==PLZ_ORG_IMPORT_REQUESTED){size_t n=plz_session_import_hbmenu_favourites(s);PlzConfigResult saved=n&&dir_ok?plz_session_save(s):PLZ_CONFIG_IO;entries(v,s);snprintf(v->notice,sizeof v->notice,"Imported %zu favourite(s)%s",n,n&&saved!=PLZ_CONFIG_OK?" - not saved":"");
  }else if(r==PLZ_ORG_VIEW_CHANGED){PlzConfigResult saved=dir_ok?plz_session_save(s):PLZ_CONFIG_IO;entries(v,s);snprintf(v->notice,sizeof v->notice,"%s",saved==PLZ_CONFIG_OK?"Sort saved":"Sort changed in memory - not saved");}
 }
 static void audio_suspend(View*v){plz_audio_device_close(v->audio);v->audio=NULL;}

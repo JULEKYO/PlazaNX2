@@ -12,6 +12,7 @@ PlzLibrary *plz_session_library(PlzSession *session);
 PlzScanState plz_session_scan_state(const PlzSession *session);
 PlzScanStats plz_session_scan_stats(const PlzSession *session);
 PlzConfigResult plz_session_load_status(const PlzSession *session);
+size_t plz_session_import_hbmenu_favourites(PlzSession*session);
 PlzConfigResult plz_session_save(PlzSession *session);
 /* Return a fresh recognized ordinary homebrew path only, not a launch.
    Platform code must revalidate before a documented loader call. */

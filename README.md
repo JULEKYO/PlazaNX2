@@ -41,6 +41,8 @@ Use the library context menu to rename an entry’s display label (without renam
 
 Hold L+R while opening Plaza to enter a read-only recovery session: default visuals, no custom assets/audio, game scanning, system title service or optional pointer devices. B or PLUS exits recovery. See [device test instructions](docs/DEVICE-TEST.pl.md).
 
+Existing compatible HBMenu `.filename.nro.star` files are imported for newly discovered ordinary NROs. Library tools → Import HBMenu favourites explicitly imports existing markers into Plaza. Removing a Plaza favourite does not remove a marker from HBMenu, and a normal rescan respects Plaza’s choice. See the [upstream marker convention](https://github.com/switchbrew/nx-hbmenu/blob/master/common/menu-entry.c#L574-L581).
+
 ## Project status
 
 **The current main branch is an active, clean rewrite. It is not a production-ready release.** The new implementation has passing host tests and a [successful native diagnostic compilation](https://github.com/JULEKYO/PlazaNX2/actions/runs/53180808570). Physical acceptance and production packaging are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.

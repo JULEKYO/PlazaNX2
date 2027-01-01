@@ -46,5 +46,6 @@ int main(void){
  assert(!strcmp(plz_library_view_entry(&v,l,1)->path,a));
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SORT_CATEGORY);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_VIEW_CHANGED&&plz_library_sort_mode(l)==PLZ_SORT_CATEGORY);
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SHOW_INFO);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY&&o.stage==PLZ_ORG_INFO);paint(&o,l);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CANCEL);
+ plz_org_open(&o,&v,l);select(&o,PLZ_ORG_IMPORT_STARS);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_IMPORT_REQUESTED);
  plz_library_free(l);puts("PASS folder create/rename/move apps and games/delete-confirm, hide/unhide/favourite/sort, exact paths, controller keyboard and nonoverlapping views");
 }

@@ -72,12 +72,21 @@ static PlzHeaderStatus header(const char*path,PlzEntryKind kind,uint64_t*bytes){
  if(le32(b+76))return PLZ_HEADER_UNSUPPORTED;
  return PLZ_HEADER_RECOGNIZED;
 }
+/* Original hbmenu marker format: .filename.star beside the NRO. See upstream
+   common/menu-entry.c. Read metadata only; never open, create, or delete marks. */
+static bool marker_local(const char*local){
+ const char*name=strrchr(local,'/');if(!name||!name[1])return false;name++;
+ char path[ROOT_CAP+PLZ_PATH_CAP];size_t prefix_len=(size_t)(name-local);
+ int n=snprintf(path,sizeof path,"%.*s.%s.star",(int)prefix_len,local,name);
+ struct stat st;return n>0&&(size_t)n<sizeof path&&!lstat(path,&st)&&S_ISREG(st.st_mode);
+}
 static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kind){
  char canonical[PLZ_PATH_CAP];int n=snprintf(canonical,sizeof canonical,"sdmc:/%s",rel);
  if(n<0||(size_t)n>=sizeof canonical){s->stats.depth_skipped++;return;}
  const char*name=strrchr(rel,'/');name=name?name+1:rel;
  PlzScanItem item={.path=canonical,.display_name=name,.kind=kind};
  item.status=header(local,kind,&item.bytes);
+ if(!s->recovery&&item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW)item.hbmenu_favourite=marker_local(local);
  PlzNroMetadata meta={0};
  if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW&&plz_nro_metadata_read(local,&meta,NULL,0,NULL)){
   if(*meta.name)item.display_name=meta.name;
@@ -167,6 +176,12 @@ bool plz_scan_revalidate_nro(const char*root,const char*canonical){
   path[full++]='/';path[full]=0;p=slash+1;
  }
  uint64_t bytes=0;return header(path,PLZ_HOME_BREW,&bytes)==PLZ_HEADER_RECOGNIZED;
+}
+
+bool plz_scan_hbmenu_favourite(const char*root,const char*canonical){
+ if(!plz_scan_revalidate_nro(root,canonical))return false;
+ char path[ROOT_CAP+PLZ_PATH_CAP];int n=snprintf(path,sizeof path,"%s%s%s",root,root[strlen(root)-1]=='/'?"":"/",canonical+6);
+ return n>0&&(size_t)n<sizeof path&&marker_local(path);
 }
 
 bool plz_scan_read_nro_icon(const char*root,const char*canonical,unsigned char*icon,size_t cap,size_t*size){

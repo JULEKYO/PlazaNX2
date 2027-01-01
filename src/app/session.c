@@ -17,7 +17,9 @@ static size_t index_for(const PlzSession*s,const PlzEntry*entry){
 static void on_discover(const PlzScanItem*item,void*context){
  PlzSession*s=context;
  if(item->status!=PLZ_HEADER_RECOGNIZED)return;
+ bool is_new=plz_entry_find(s->library,item->path)==NULL;
  if(plz_entry_discover(s->library,item->path,item->display_name,item->kind)!=PLZ_OK)return;
+ if(is_new&&item->hbmenu_favourite)(void)plz_entry_favourite(s->library,item->path,true);
  if(item->publisher&&item->version)(void)plz_entry_metadata(s->library,item->path,item->publisher,item->version,item->icon_available);
  if(item->kind==PLZ_NUP_INVENTORY)(void)plz_entry_content_only(s->library,item->path,item->content_only);
  size_t index=index_for(s,plz_entry_find(s->library,item->path));if(index<s->capacity)s->fresh[index]=1;
@@ -49,6 +51,15 @@ PlzLibrary *plz_session_library(PlzSession*s){return s?s->library:NULL;}
 PlzScanState plz_session_scan_state(const PlzSession*s){return s?s->scan_state:PLZ_SCAN_PARTIAL;}
 PlzScanStats plz_session_scan_stats(const PlzSession*s){return s?s->scan_stats:(PlzScanStats){0};}
 PlzConfigResult plz_session_load_status(const PlzSession*s){return s?s->load_status:PLZ_CONFIG_IO;}
+size_t plz_session_import_hbmenu_favourites(PlzSession*s){
+ if(!s||s->recovery)return 0;
+ size_t changed=0;
+ for(size_t i=0;i<plz_entry_count(s->library);i++){
+  const PlzEntry*e=plz_entry_at(s->library,i);
+  if(s->fresh[i]&&e->kind==PLZ_HOME_BREW&&!e->favourite&&plz_scan_hbmenu_favourite(s->root,e->path)&&plz_entry_favourite(s->library,e->path,true)==PLZ_OK)changed++;
+ }
+ return changed;
+}
 PlzConfigResult plz_session_save(PlzSession*s){
  if(!s||s->recovery)return PLZ_CONFIG_IO;
  /* Do not replace data that was inaccessible or too large to load. */
