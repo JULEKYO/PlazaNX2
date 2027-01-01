@@ -26,7 +26,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Switch 1 / Switch 2 / unknown game categories | Native NS adapter exercised against host doubles; console verification pending |
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
 | Local WAV music and sound effects | Mixer and native audio worker exercised against host recording doubles; physical playback pending |
-| In-menu Update Center | Menu and release parser tested; native HTTPS and installation pending |
+| In-menu Update Center | Menu, release parser and direct kaiHEN 1.0.0 Hot Reload and ordinary BreRun NRO handoff host-tested; native HTTPS and installation pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
 | Declarative custom layouts and adjustable 3DS grid | Host-tested editor and persistence |
 | USB mouse, Joy-Con 2 pointer and touch | Native API adapter exercised against host doubles; hardware verification pending |

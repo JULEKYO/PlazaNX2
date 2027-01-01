@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile independent folder presentation, icon presets and v5 config migration.
+# Compile direct documented kaiHEN 1.0.0 Hot Reload and safe HOME exit.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:
@@ -39,7 +39,7 @@ jobs:
       - name: Compile native diagnostics (no hardware claim)
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-native-diagnostic-sdk sh -ec '
-            dkp-pacman -Q libounce devkitA64 switch-tools
+            dkp-pacman -Q libounce libkaihen devkitA64 switch-tools
             "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" --version
             make -f Makefile.switch2
             make -f Makefile.graphics-switch2

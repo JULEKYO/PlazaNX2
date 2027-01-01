@@ -26,6 +26,7 @@
 #include "preferences.h"
 #include "layout_config.h"
 #include "pointer_switch2.h"
+#include "hot_reload_switch2.h"
 #include "background.h"
 #ifndef PLZ_FRAME_WIDTH
 #define PLZ_FRAME_WIDTH 1280
@@ -49,7 +50,7 @@ typedef struct {
  PlzAudioDevice*audio;PlzAudioPreferences audio_pref,audio_saved;
  bool show_audio;unsigned audio_selected;
  PlzLayoutSpec layout,layout_editing;size_t layout_selected;bool show_layout,layout_invalid;
- bool show_system,recovery;
+ bool show_system,recovery,reload_confirm;PlzHotReload*hot_reload;
  PlzLibraryView library_view;
  PlzAppearance appearance,editing;
  PlzColorEditor editor;
@@ -145,7 +146,36 @@ static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok)
 }
 static void audio_suspend(View*v){plz_audio_device_close(v->audio);v->audio=NULL;}
 static void audio_resume(View*v){if(!v->recovery&&!v->audio)v->audio=plz_audio_device_open(v->appearance.style,v->audio_pref);}
+static void reload_suspend(View*v,PlzSession*s){
+ audio_suspend(v);release_stop(v);plz_session_stop_scan(s);
+ plz_pointer_device_close(&v->pointer);v->pointer_event=(PlzPointerEvent){0};plz_installed_ns_close(v->ns);v->ns=NULL;plz_installed_init(&v->installed,NULL);
+ plz_system_close(&v->system_device);
+}
+static void reload_resume(View*v,PlzSession*s){
+ PlzInstalledProvider provider={0};v->ns=plz_installed_ns_open(&provider);plz_installed_init(&v->installed,v->ns?&provider:NULL);
+ plz_system_open(&v->system_device);plz_pointer_device_open(&v->pointer,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT);
+ audio_resume(v);(void)plz_session_rescan(s);entries(v,s);
+}
+extern u32 __nx_applet_exit_mode;
 static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
+ if(v->hot_reload){
+  PlzHotReloadStatus h=plz_hot_reload_poll(v->hot_reload);
+  if(h.state==PLZ_HOT_RUNNING)return false;
+  if(keys&(HidNpadButton_A|HidNpadButton_B|HidNpadButton_Plus)){
+   bool exit_home=plz_hot_reload_must_exit(h);plz_hot_reload_close(v->hot_reload);v->hot_reload=NULL;
+   if(exit_home){__nx_applet_exit_mode=1;return true;}
+   reload_resume(v,s);snprintf(v->notice,sizeof v->notice,"Hot Reload not completed; old HEN retained");
+  }
+  return false;
+ }
+ if(v->reload_confirm){
+  if(keys&HidNpadButton_B){v->reload_confirm=false;return false;}
+  if(keys&HidNpadButton_A){
+   v->reload_confirm=false;reload_suspend(v,s);v->hot_reload=plz_hot_reload_start();
+   if(!v->hot_reload){reload_resume(v,s);snprintf(v->notice,sizeof v->notice,"Could not start Hot Reload");}
+  }
+  return false;
+ }
  if(v->recovery){
   if(keys&(HidNpadButton_B|HidNpadButton_Plus))return true;
   keys&=HidNpadButton_A|HidNpadButton_AnyRight|HidNpadButton_AnyLeft|HidNpadButton_AnyUp|HidNpadButton_AnyDown|HidNpadButton_ZL|HidNpadButton_ZR;
@@ -201,12 +231,15 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   if(keys&HidNpadButton_Up)plz_update_move(&v->updates,-1);
   if(keys&HidNpadButton_Down)plz_update_move(&v->updates,1);
   if(keys&HidNpadButton_A){
-   if(v->updates.selected==PLZ_UPDATE_BRERUN){
-    /* Delegate only to the existing normal backend entry, no update arguments. */
+   if(v->updates.selected==PLZ_UPDATE_KAIHEN){v->reload_confirm=true;return false;}
+   const char*path=plz_update_handoff_path((PlzUpdateComponent)v->updates.selected);
+   if(path){
+    /* Delegate only to an existing, freshly recognized ordinary NRO.
+       No special arguments, firmware writes, force-reload or auto update. */
     const PlzLoader loader={loader_available,loader_set_next,NULL};
     audio_suspend(v);
-    PlzLaunchResult r=plz_launch_homebrew(s,"sdmc:/switch/nx2-brerun/nx2-brerun.nro",&loader);
-    if(r==PLZ_LAUNCH_READY){(void)plz_entry_record_launch(plz_session_library(s),"sdmc:/switch/nx2-brerun/nx2-brerun.nro");if(dir_ok)(void)plz_session_save(s);return true;}
+    PlzLaunchResult r=plz_launch_homebrew(s,path,&loader);
+    if(r==PLZ_LAUNCH_READY){(void)plz_entry_record_launch(plz_session_library(s),path);if(dir_ok)(void)plz_session_save(s);return true;}
     audio_resume(v);
     snprintf(v->notice,sizeof v->notice,"Existing BreRun unavailable; use its official updater");
    }else snprintf(v->notice,sizeof v->notice,"Official release source shown; automatic installation unavailable");
@@ -363,6 +396,31 @@ static bool read_icon(void*context,const PlzEntry*e,unsigned char*out,size_t cap
  return false;
 }
 static bool custom_icon(void*context,const PlzEntry*e,unsigned char*out,size_t cap,size_t*n){(void)context;return plz_icon_override_read(CONFIG_ROOT,e,out,cap,n);}
+static void hot_reload_paint(View*v,const PlzPaint*p){
+ uint32_t bg=plz_theme_color(v->appearance.style,&v->appearance.palettes[v->appearance.style],PLZ_BG);
+ uint32_t surface=plz_theme_color(v->appearance.style,&v->appearance.palettes[v->appearance.style],PLZ_SURFACE);
+ uint32_t text=plz_theme_color(v->appearance.style,&v->appearance.palettes[v->appearance.style],PLZ_TEXT);
+ uint32_t accent=plz_theme_color(v->appearance.style,&v->appearance.palettes[v->appearance.style],PLZ_ACCENT);
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);p->rect(p->ctx,(PlzRect){100,135,1080,450},24,surface);
+ label(p,140,165,1000,64,34,text,"kaiHEN Hot Reload");
+ if(v->reload_confirm){
+  label(p,140,260,1000,45,24,text,"Reload running kaiHEN from its existing files?");
+  label(p,140,316,1000,40,19,text,"Plugins restart and Plaza closes to HOME. No console reboot on success.");
+  label(p,140,365,1000,40,19,text,"Close any active game first. No files are installed or replaced.");
+  label(p,140,490,1000,40,24,accent,"A Confirm real reload      B Cancel");
+  return;
+ }
+ PlzHotReloadStatus h=plz_hot_reload_poll(v->hot_reload);char details[160];
+ const char*message=h.state==PLZ_HOT_RUNNING?(h.new_hen?"Starting new kaiHEN...":"Reloading kaiHEN..."):h.state==PLZ_HOT_COMPLETE?"Reload complete":h.state==PLZ_HOT_UNAVAILABLE?"Hot Reload unavailable on this HEN":h.state==PLZ_HOT_RESTART_REQUIRED?"Reload not confirmed; console restart may be required":"Reload failed before handover";
+ label(p,140,260,1000,48,25,text,message);
+ snprintf(details,sizeof details,"Stage %u | result 0x%08x | plugins %u started, %u failed",h.stage,h.result,h.plugins_started,h.plugins_failed);
+ label(p,140,325,1000,36,19,text,details);
+ if(h.state==PLZ_HOT_RUNNING){
+  unsigned progress=h.new_hen?80u:(h.stage>9?72u:5u+h.stage*7u);
+  p->rect(p->ctx,(PlzRect){140,405,1000,24},10,bg);p->rect(p->ctx,(PlzRect){140,405,(int)(10*progress),24},10,accent);
+  label(p,140,475,1000,38,19,text,"Please wait; do not close Plaza during the transition.");
+ }else label(p,140,475,1000,38,22,accent,plz_hot_reload_must_exit(h)?"A / B / + Return to HOME":"A / B / + Back to Plaza");
+}
 static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  PlzRaster full,menu;PlzMenuLayout layout;
  if(!plz_raster_init(&full,pixels,stride,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT))return false;
@@ -371,7 +429,8 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  if(!plz_raster_init(&menu,(uint8_t*)pixels+(size_t)band*stride,stride,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT-2*band))return false;
  PlzPaint p=plz_raster_paint(&menu),overlay=plz_raster_paint(&full);
  char time[32],date[32],battery[64];plz_status_time(&v->system_status,time,sizeof time);plz_status_date(&v->system_status,date,sizeof date);plz_status_battery_text(&v->system_status,battery,sizeof battery);
- if(v->show_layout)plz_layout_editor_paint(&v->layout_editing,v->layout_selected,v->layout_invalid,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ if(v->reload_confirm||v->hot_reload)hot_reload_paint(v,&p);
+ else if(v->show_layout)plz_layout_editor_paint(&v->layout_editing,v->layout_selected,v->layout_invalid,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_audio)plz_audio_paint(v->audio_pref,plz_audio_device_status(v->audio),v->audio_selected,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_system)plz_system_paint(&v->system_status,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->organization.stage!=PLZ_ORG_CLOSED)plz_org_paint(&v->organization,plz_session_library(s),&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
@@ -383,7 +442,7 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
   if(!v->recovery)plz_icon_cache_page_with_override(v->icons,&layout,v->entry,v->visual,v->count,read_icon,custom_icon,v);
   plz_menu_paint_status(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p,time,date,battery);
  }
- label(&overlay,12,2,900,40,16,0xf4f7ff,v->recovery?"RECOVERY | D-pad Move | A Open ordinary NRO | B / + Exit":v->show_layout?"Layout | Left/Right Adjust | A Save | B Cancel":v->show_audio?"Audio | Left/Right Adjust | A Save | X Reload | B Back":v->show_system?"System information | X Refresh | B Back":v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
+ label(&overlay,12,2,900,40,16,0xf4f7ff,v->hot_reload||v->reload_confirm?"kaiHEN Hot Reload":v->recovery?"RECOVERY | D-pad Move | A Open ordinary NRO | B / + Exit":v->show_layout?"Layout | Left/Right Adjust | A Save | B Cancel":v->show_audio?"Audio | Left/Right Adjust | A Save | X Reload | B Back":v->show_system?"System information | X Refresh | B Back":v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open selected updater | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
    "A Save colors | B Cancel":
    "L/R Style | D-pad Move | ZL/ZR Page | B View | X Fav | Y/- Tools | A Open | + Settings");
  char top[120];snprintf(top,sizeof top,"%s  |  %s",time,battery);label(&overlay,922,2,346,40,19,0xf4f7ff,top);
@@ -429,6 +488,7 @@ int main(void){
   if(!first)padUpdate(&pad);
   u64 keys=first&&recovery?0:padGetButtonsDown(&pad);first=false;
   
+  if(!v->hot_reload&&!v->reload_confirm){
   if(plz_session_scan_state(s)==PLZ_SCAN_ACTIVE)plz_session_tick(s,4);
   if(!recovery){plz_system_tick(&v->system_device,&v->system_status);plz_installed_tick(&v->installed,plz_session_library(s));}
   if(v->last_candidates!=plz_session_scan_stats(s).candidates||v->last_installed_revision!=v->installed.revision)entries(v,s);
@@ -436,7 +496,9 @@ int main(void){
   if(v->pointer_event.source==PLZ_POINTER_JOYCON&&v->pointer_event.active)keys&=~(HidNpadButton_L|HidNpadButton_R|HidNpadButton_ZL|HidNpadButton_ZR|HidNpadButton_AnyLeft|HidNpadButton_AnyRight|HidNpadButton_AnyUp|HidNpadButton_AnyDown);
   if(keys)plz_pointer_reset(&v->pointer_click);
   u64 pointer_keys=keys?0:handle_pointer(v,s,&v->pointer_event);
-  if(handle(v,s,keys?keys:pointer_keys,dir_ok))break;
+  if(!keys)keys=pointer_keys;
+  }
+  if(handle(v,s,keys,dir_ok))break;
   if(v->release_check&&plz_release_transport_tick(v->release_check,&v->updates)){release_stop(v);snprintf(v->notice,sizeof v->notice,"Release check complete; inspect each result");}
   uint32_t stride=0;void*pix=framebufferBegin(&framebuffer,&stride);
   if(!pix){result=5;break;}
@@ -445,7 +507,7 @@ int main(void){
   if(!ok){result=6;break;}
  }
  cleanup:
- if(v){plz_pointer_device_close(&v->pointer);audio_suspend(v);release_stop(v);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);plz_background_free(&v->background);free(v->visual);free(v->entry);free(v);}
+ if(v){if(v->hot_reload){if(plz_hot_reload_must_exit(plz_hot_reload_poll(v->hot_reload)))__nx_applet_exit_mode=1;plz_hot_reload_close(v->hot_reload);v->hot_reload=NULL;}plz_pointer_device_close(&v->pointer);audio_suspend(v);release_stop(v);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);plz_background_free(&v->background);free(v->visual);free(v->entry);free(v);}
  plz_session_free(s);
  framebufferClose(&framebuffer);
  return result;

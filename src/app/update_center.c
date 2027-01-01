@@ -12,6 +12,10 @@ static bool valid(PlzUpdateComponent i){return (unsigned)i<PLZ_UPDATE_COUNT;}
 const char*plz_update_name(PlzUpdateComponent i){return valid(i)?sources[i].name:"Unknown";}
 const char*plz_update_url(PlzUpdateComponent i){return valid(i)?sources[i].url:"";}
 const char*plz_update_api(PlzUpdateComponent i){return valid(i)?sources[i].api:"";}
+const char*plz_update_handoff_path(PlzUpdateComponent i){
+ if(i==PLZ_UPDATE_BRERUN)return "sdmc:/switch/nx2-brerun/nx2-brerun.nro";
+ return NULL;
+}
 const char*plz_update_status(PlzUpdateStatus s){
  switch(s){case PLZ_UPDATE_UNCHECKED:return "Not checked";case PLZ_UPDATE_CHECKING:return "Checking official source";case PLZ_UPDATE_CURRENT:return "Up to date";case PLZ_UPDATE_AVAILABLE:return "New release available";case PLZ_UPDATE_UNKNOWN_INSTALLED:return "Installed version unknown";case PLZ_UPDATE_UNCOMPARABLE:return "Check version / fork compatibility";case PLZ_UPDATE_ERROR:return "Release check unavailable";}
  return "Unknown";

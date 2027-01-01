@@ -22,6 +22,7 @@ i NIE zamiennik hbmenu.nro na tym etapie.
 - [ ] Wyjdź i uruchom ponownie jeszcze raz (stary launcher miał problem z wyjściem).
 - [ ] Opcjonalnie otwórz jedno nieszkodliwe, działające wcześniej NRO przez A.
   Nie używaj na razie do testu gry z ważnym zapisem Ocarina of Time.
+- [ ] Dopiero po zaliczeniu poprzednich punktów, bez aktywnej gry lub ważnego zapisu, otwórz Settings → Updates → kaiHEN → A. Najpierw sprawdź B (anuluj). Następnie, tylko na działającym kaiHEN 1.0.0, potwierdź A. HEN powinien się przeładować, a Plaza wrócić do HOME. Nie jest to automatyczna aktualizacja. Jeżeli wynik nie jest potwierdzony, nie ponawiaj bez diagnozy; może być potrzebny zwykły restart.
 - [ ] Wyjdź i uruchom Plaza, trzymając L+R. Powinien pojawić się napis RECOVERY.
   To sesja tymczasowa bez muzyki, customów, gier i zmian konfiguracji.
   B lub PLUS kończy recovery. Ponowny normalny start przywraca ustawienia.

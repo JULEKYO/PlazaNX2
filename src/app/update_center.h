@@ -11,6 +11,8 @@ void plz_update_init(PlzUpdateCenter *c);
 const char *plz_update_name(PlzUpdateComponent i);
 const char *plz_update_url(PlzUpdateComponent i);
 const char *plz_update_api(PlzUpdateComponent i);
+/* Existing ordinary official app; this only requests standard NRO handoff. */
+const char *plz_update_handoff_path(PlzUpdateComponent i);
 const char *plz_update_status(PlzUpdateStatus s);
 /* Installed version must come from local evidence. Release tag must originate
  * from the fixed official API provider. No network, writes or install here. */

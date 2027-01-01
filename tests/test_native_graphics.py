@@ -3,12 +3,12 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
-    subprocess.run(["cc","-pthread","-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
+    subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio"]],
       *[str(root/p) for p in src],"-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
@@ -85,4 +85,10 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("recovery",0,"begins=8 ends=8 loads=0")
     assert before=={p.name:p.read_bytes() for p in config.parent.iterdir() if p.is_file()}
 
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence, theme background pixels and style switching, mouse/Joy-Con/touch double-tap paths and clean return, read-only L+R recovery, fresh NRO and separately revalidated system title request then cleanup")
+    run("hotok",0,"HOT_RELOAD requests=1 home_exit=1")
+    run("hotpartial",0,"HOT_RELOAD requests=1 home_exit=1")
+    run("hotfail",0,"HOT_RELOAD requests=1 home_exit=0")
+    run("hotunsupported",0,"HOT_RELOAD requests=0 home_exit=0")
+    run("hotcancel",0,"HOT_RELOAD requests=0 home_exit=0")
+    run("hotstuck",0,"HOT_RELOAD requests=1 home_exit=1")
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel and direct kaiHEN reload success, partial, prehandover failure, unsupported, cancel and timeout recording paths, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence, theme background pixels and style switching, mouse/Joy-Con/touch double-tap paths and clean return, read-only L+R recovery, fresh NRO and separately revalidated system title request then cleanup")

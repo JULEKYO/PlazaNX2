@@ -16,7 +16,7 @@ production readiness.
 | BreRun | Documented ordinary NRO shortcut handoff and original backend UI as an option | Exact supported native game launch and return validation, same profile/mode/slot |
 | Overlay & exit | Explicit normal NRO cleanup and return; backend overlay limitation documented | Supported backend session tests and accepted runtime overlay/return capability |
 | Status & storage | Actual libounce time/battery/storage adapter against host doubles; common status bar and system panel | Native service availability and performance, additional measured runtime information |
-| Settings & updater | Controller screens, source catalog, version comparison, bounded JSON and optional HTTPS transport | Native TLS, installed version detection, verified staged Plaza update and rollback |
+| Settings & updater | Controller screens, source catalog, version comparison, bounded JSON, optional HTTPS transport and direct kaiHEN 1.0.0 Hot Reload via official protocol with confirmation | Native TLS, installed version detection, native/device Hot Reload and verified staged Plaza update/rollback |
 | Controls/context menu | Basic buttons, paging, view cycle, favourites, palette adjustments and virtual organization context actions | USB/Joy-Con pointer and touch adapter host-tested; complete pointer coverage and custom controls/device validation |
 | Performance & release | Host strict/sanitizer runs, recording integration stubs, pixel bounds | R29 native NRO and separate-app ZIP verified; physical handheld/docked tests, performance and final release |
 
@@ -25,3 +25,10 @@ than delaying or misrepresenting an otherwise stable release. The first
 production release requires a real Switch 2 build, a safe separate-app test,
 repeatable startup/exit, working documented actions and installation/recovery
 instructions.
+
+V1 candidate scope is now frozen. Unsupported runtime integrations, automatic
+installation, extended archive handling, custom fonts/animation and more
+advanced features remain explicitly deferred; they are not claimed as tested.
+Release acceptance requires a current native build and physical Switch 2
+validation of startup, exit/re-entry, preferences, ordinary launch and the
+direct kaiHEN Hot Reload action.

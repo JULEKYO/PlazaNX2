@@ -1,6 +1,7 @@
 /* Host-only recording callbacks; real application/session/raster executes. */
 #define _POSIX_C_SOURCE 200809L
 #include "switch.h"
+#include "kaihen.h"
 #include <time.h>
 #include <assert.h>
 #include <stdio.h>
@@ -8,9 +9,26 @@
 #include <string.h>
 static NWindow win;
 static unsigned loops,begins,ends,loads,system_launches,storage_reads;
+u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls;static bool home_held,sleep_held;
 static bool custom_icon_drawn,background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero;
 static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[3];
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
+static bool hot_mode(void){return mode("hotok")||mode("hotpartial")||mode("hotfail")||mode("hotunsupported")||mode("hotcancel")||mode("hotstuck");}
+Result kaihenGetRoSession(Service*s){assert(hot_mode());s->session=1;return 0;}
+Result kaihenOpenHomebrewSession(Service*ro,Service*s){assert(ro->session==1);s->session=2;return 0;}
+Result henGetStatus(Service*s,HenStatus*out){assert(s->session==2);*out=(HenStatus){1,mode("hotunsupported")?14:15,0};return 0;}
+Result henReloadFromApplication(Service*s,Service*out){assert(s->session==2&&!mode("hotunsupported")&&!mode("hotcancel"));reload_requests++;out->session=3;return 0;}
+Result henGetReloadStatus(Service*s,HenReloadStatus*out){
+ if(s->session==2){if(mode("hotstuck")){svcSleepThread(2000000000);return 1;}old_polls++;if(mode("hotfail")){*out=(HenReloadStatus){.phase=HenReloadPhase_Failed,.stage=2,.result=123};return 0;}if(old_polls>1)return 1;*out=(HenReloadStatus){.phase=HenReloadPhase_Running,.stage=2};return 0;}
+ assert(s->session==3);new_polls++;*out=(HenReloadStatus){.phase=mode("hotpartial")?HenReloadPhase_Failed:HenReloadPhase_Finished,.stage=8,.result=mode("hotpartial")?321:0,.plugins_started=4};return 0;
+}
+Result henCancelReload(Service*s){(void)s;assert(0);return 1;}
+bool serviceIsActive(Service*s){return s&&s->session;}
+void serviceClose(Service*s){assert(s->session==2);s->session=0;}
+Result svcCloseHandle(u32 h){assert(h==2||h==3);return 0;}
+Result appletBeginBlockingHomeButtonShortAndLongPressed(int64_t t){assert(t==0&&hot_mode());home_held=true;return 0;}
+Result appletEndBlockingHomeButtonShortAndLongPressed(void){assert(home_held);home_held=false;return 0;}
+Result appletSetAutoSleepDisabled(bool hold){assert(hot_mode());sleep_held=hold;return 0;}
 NWindow*nwindowGetDefault(void){return mode("windowfail")?NULL:&win;}
 Result framebufferCreate(Framebuffer*f,NWindow*w,u32 width,u32 height,u32 format,u32 n){
  assert(w==&win&&format==PIXEL_FORMAT_RGBA_8888&&n==2);
@@ -40,6 +58,13 @@ void framebufferClose(Framebuffer*f){
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
  if(mode("system"))assert(storage_reads==4);
  if(mode("audio"))assert(audio_started&&audio_stopped&&audio_nonzero&&audio_submitted>=3);
+ if(hot_mode()){
+  assert(!home_held&&!sleep_held&&!loads);
+  assert(reload_requests==(mode("hotcancel")||mode("hotunsupported")?0:1));
+  assert(__nx_applet_exit_mode==(mode("hotok")||mode("hotpartial")||mode("hotstuck")?1u:0u));
+  if(mode("hotok")||mode("hotpartial"))assert(old_polls>=2&&new_polls==1);
+  printf("HOT_RELOAD requests=%u home_exit=%u\n",reload_requests,__nx_applet_exit_mode);
+ }
  if(mode("icon"))assert(icon_drawn);
  if(mode("background"))assert(background_drawn&&background_changed);
  if(mode("customicon"))assert(custom_icon_drawn);
@@ -50,6 +75,7 @@ void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtons(const PadState*p){return mode("recovery")&&p->frame==1?HidNpadButton_L|HidNpadButton_R:0;}
 u64 padGetButtonsDown(PadState*p){
+ if(hot_mode()){if(p->frame==1)return HidNpadButton_Plus;if(p->frame==2||p->frame==4||p->frame==5)return HidNpadButton_Down;if(p->frame==3||p->frame==6)return HidNpadButton_A;if(p->frame==8)return mode("hotcancel")?HidNpadButton_B:HidNpadButton_A;if(p->frame==22&&!mode("hotcancel"))return HidNpadButton_A;return 0;}
  if(mode("recovery"))return p->frame==9?HidNpadButton_Plus:0;
  if(mode("background"))return p->frame==2?HidNpadButton_R:0;
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
@@ -91,7 +117,7 @@ u64 padGetButtonsDown(PadState*p){
  if(p->frame==6)return HidNpadButton_B;
  return 0;
 }
-bool appletMainLoop(void){if(mode("audio"))svcSleepThread(8000000);return ++loops<=14;}
+bool appletMainLoop(void){if(mode("audio")||hot_mode())svcSleepThread(8000000);return ++loops<=(hot_mode()?30u:14u);}
 bool envHasNextLoad(void){return mode("launch")||mode("mouse")||mode("joymouse")||mode("touch");}
 Result envSetNextLoad(const char*p,const char*a){
  assert(mode("launch")||mode("mouse")||mode("joymouse")||mode("touch"));assert(!strcmp(p,"sdmc:/switch/test.nro"));
@@ -125,7 +151,7 @@ Result psmInitialize(void){return mode("system")?0:1;}void psmExit(void){assert(
 Result psmGetBatteryChargePercentage(u32*out){*out=78;return 0;}
 Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*out){out->battery_charging=true;return 0;}
 Result nsGetStorageSize(NcmStorageId id,s64*total,s64*free){assert(mode("system"));storage_reads++;*total=id==NcmStorageId_BuiltInUser?1000:2000;*free=500;return 0;}
-u64 armGetSystemTick(void){return loops*(mode("mouse")||mode("joymouse")||mode("touch")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
+u64 armGetSystemTick(void){return loops*(mode("hotstuck")?UINT64_C(20000000000):mode("mouse")||mode("joymouse")||mode("touch")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
 
 /* Real host worker threads and recording audio service doubles. */
 static void*start_thread(void*ctx){Thread*t=ctx;t->entry(t->arg);return NULL;}
