@@ -58,7 +58,7 @@ bool plz_session_homebrew_path(PlzSession*s,const char*selected,char*out,size_t 
  const PlzEntry*e=plz_entry_find(s->library,selected);
  if(!e||e->kind!=PLZ_HOME_BREW)return false;
  size_t i=index_for(s,e),n=strlen(e->path);
- if(i>=s->capacity||!s->fresh[i]||n>=cap)return false;
+ if(i>=s->capacity||!s->fresh[i]||n>=cap||!plz_scan_revalidate_nro(s->root,e->path))return false;
  memcpy(out,e->path,n+1);return true;
 }
 bool plz_session_rescan(PlzSession*s){

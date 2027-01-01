@@ -24,7 +24,7 @@ int main(void){
  uint32_t folder;assert(plz_folder_create(plz_session_library(s),"Games",0,&folder)==PLZ_OK);
  assert(plz_entry_folder(plz_session_library(s),"sdmc:/switch/Test.nro",folder)==PLZ_OK);
  assert(plz_session_save(s)==PLZ_CONFIG_OK&&!access(cfg,F_OK));
- plz_session_free(s);assert(!unlink(nro));
+ assert(!unlink(nro));assert(!plz_session_homebrew_path(s,"sdmc:/switch/Test.nro",out,sizeof out));plz_session_free(s);
  s=plz_session_new(sd,config,10);assert(s&&plz_session_load_status(s)==PLZ_CONFIG_OK);
  assert(plz_entry_find(plz_session_library(s),"sdmc:/switch/Test.nro")->folder==folder);
  complete(s);assert(!plz_session_homebrew_path(s,"sdmc:/switch/Test.nro",out,sizeof out));

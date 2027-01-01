@@ -16,6 +16,8 @@ typedef void (*PlzScanFound)(const PlzScanItem *item,void *context);
 PlzScan *plz_scan_new(const char *root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void *context);
 PlzScanState plz_scan_step(PlzScan *scan,unsigned budget);
 PlzScanStats plz_scan_stats(const PlzScan *scan);
+/* Revalidate an ordinary NRO header immediately before handing to documented loader. */
+bool plz_scan_revalidate_nro(const char *root,const char *sd_path);
 void plz_scan_cancel(PlzScan *scan);
 void plz_scan_free(PlzScan *scan);
 #endif

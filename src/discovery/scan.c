@@ -116,3 +116,27 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
 PlzScanStats plz_scan_stats(const PlzScan*s){return s?s->stats:(PlzScanStats){0};}
 void plz_scan_cancel(PlzScan*s){if(s&&s->state==PLZ_SCAN_ACTIVE)stop(s,PLZ_SCAN_CANCELLED);}
 void plz_scan_free(PlzScan*s){if(s){plz_scan_cancel(s);free(s);}}
+
+bool plz_scan_revalidate_nro(const char*root,const char*canonical){
+ if(!root||!*root||strlen(root)>=ROOT_CAP||!canonical||strncmp(canonical,"sdmc:/",6)||strlen(canonical)>=PLZ_PATH_CAP||!suffix(canonical,".nro"))return false;
+ const char*rel=canonical+6;
+ /* Only ordinary /switch NRO and exact documented backend NRO paths under legacy roots. */
+ if(!prefix(rel,"switch")&&!equals(rel,"iz2s/modules/nx2-brerun/nx2-brerun.nro")&&!equals(rel,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro"))return false;
+ if(!*rel||strchr(rel,'\\')||strchr(rel,':')||strchr(rel,'"'))return false;
+ char path[ROOT_CAP+PLZ_PATH_CAP];struct stat st;
+ if(lstat(root,&st)||!S_ISDIR(st.st_mode))return false;
+ int n=snprintf(path,sizeof path,"%s%s",root,root[strlen(root)-1]=='/'?"":"/");
+ if(n<=0||(size_t)n>=sizeof path)return false;
+ size_t full=(size_t)n;
+ const char*p=rel;
+ while(*p){
+  const char*slash=strchr(p,'/');size_t part=slash?(size_t)(slash-p):strlen(p);
+  if(!part||(part==1&&p[0]=='.')||(part==2&&p[0]=='.'&&p[1]=='.')||full+part+2>sizeof path)return false;
+  memcpy(path+full,p,part);full+=part;path[full]=0;
+  if(lstat(path,&st)||S_ISLNK(st.st_mode))return false;
+  if(!slash){if(!S_ISREG(st.st_mode))return false;break;}
+  if(!S_ISDIR(st.st_mode)||!slash[1])return false;
+  path[full++]='/';path[full]=0;p=slash+1;
+ }
+ uint64_t bytes=0;return header(path,PLZ_HOME_BREW,&bytes)==PLZ_HEADER_RECOGNIZED;
+}
