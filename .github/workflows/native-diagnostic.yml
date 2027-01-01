@@ -1,0 +1,43 @@
+name: Native Switch 2 diagnostic
+# One automatic smoke build when this workflow is introduced/changed;
+# subsequent diagnostics can be dispatched manually. No release deployment.
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/native-diagnostic.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: plaza-native-diagnostic
+  cancel-in-progress: true
+jobs:
+  diagnostic:
+    # Standard public-repository runner only. No caches, paid runners,
+    # package publication, or stored artifacts.
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Portable source tests
+        run: make test
+      - name: Build official Switch 2 SDK image
+        run: |
+          git clone https://github.com/ouncebrew/ounce-devkit.git "$RUNNER_TEMP/ounce-devkit"
+          git -C "$RUNNER_TEMP/ounce-devkit" checkout --detach 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
+          docker build -t plaza-native-diagnostic-sdk "$RUNNER_TEMP/ounce-devkit"
+      - name: Compile native diagnostics (no hardware claim)
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-native-diagnostic-sdk sh -ec '
+            dkp-pacman -Q libounce devkitA64 switch-tools
+            "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" --version
+            make -f Makefile.switch2
+            make -f Makefile.graphics-switch2
+            test -s build/switch2-smoke/PlazaNX2-smoke.nro
+            test -s build/switch2-graphics/PlazaNX2-graphics-smoke.nro
+            sha256sum build/switch2-smoke/PlazaNX2-smoke.nro build/switch2-graphics/PlazaNX2-graphics-smoke.nro
+          '
