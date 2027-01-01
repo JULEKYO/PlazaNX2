@@ -22,5 +22,6 @@ uint32_t plz_theme_color(PlzStyle style,const PlzCustomColors *colors,PlzColorSl
 bool plz_menu_layout(PlzStyle style,size_t count,size_t selected,PlzMenuLayout *layout);
 size_t plz_menu_move(PlzStyle style,size_t count,size_t selected,int dx,int dy,int page);
 bool plz_menu_touch(const PlzMenuLayout *layout,int x,int y,int viewport_w,int viewport_h,size_t *entry);
+void plz_menu_paint_status(const PlzMenuLayout *layout,const PlzCustomColors *custom,const PlzVisualEntry *entries,size_t count,const PlzPaint *paint,const char*clock,const char*date,const char*battery);
 void plz_menu_paint(const PlzMenuLayout *layout,const PlzCustomColors *custom,const PlzVisualEntry *entries,size_t count,const PlzPaint *paint);
 #endif

@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 static NWindow win;
-static unsigned loops,begins,ends,loads,system_launches;
+static unsigned loops,begins,ends,loads,system_launches,storage_reads;
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
 NWindow*nwindowGetDefault(void){return mode("windowfail")?NULL:&win;}
 Result framebufferCreate(Framebuffer*f,NWindow*w,u32 width,u32 height,u32 format,u32 n){
@@ -31,6 +31,7 @@ void framebufferEnd(Framebuffer*f){
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
+ if(mode("system"))assert(storage_reads==4);
  free(f->pixels);f->ready=false;
 }
 void padConfigureInput(unsigned n,unsigned styles){assert(n==1&&styles==HidNpadStyleSet_NpadStandard);}
@@ -38,6 +39,7 @@ void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtonsDown(PadState*p){
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
+ if(mode("system")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=4)return HidNpadButton_Down;if(p->frame==5)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_X;if(p->frame==7||p->frame==8)return HidNpadButton_B;if(p->frame==10)return HidNpadButton_Plus;if(p->frame==11)return HidNpadButton_Up;if(p->frame==12)return HidNpadButton_A;return 0;}
  if(mode("installed")){if(p->frame>=5&&p->frame<=7)return HidNpadButton_B;return p->frame==8?HidNpadButton_A:0;}
  if(mode("org")){
   if(p->frame==7)return HidNpadButton_Minus;
@@ -79,10 +81,10 @@ Result envSetNextLoad(const char*p,const char*a){
 }
 
 /* Recording OS metadata/launch API doubles; real code uses libounce. */
-Result nsInitialize(void){return mode("installed")?0:1;}
-void nsExit(void){assert(mode("installed"));}
+Result nsInitialize(void){return mode("installed")||mode("system")?0:1;}
+void nsExit(void){assert(mode("installed")||mode("system"));}
 Result nsListApplicationRecord(NsApplicationRecord*r,s32 cap,s32 offset,s32*out){
- assert(mode("installed")&&cap==16&&offset>=0);*out=0;
+ assert((mode("installed")||mode("system"))&&cap==16&&offset>=0);*out=0;if(mode("system"))return 0;
  if(offset==0){r[0].application_id=0x111;r[1].application_id=0x222;*out=2;}
  return 0;
 }
@@ -96,3 +98,13 @@ Result nsGetApplicationControlData(NsApplicationControlSource source,u64 id,NsAp
 Result nsGetApplicationDesiredLanguage(NacpStruct*n,NacpLanguageEntry**e){assert(n->titles_data_format==0);*e=&n->lang_data.lang[0];return 0;}
 AppletType appletGetAppletType(void){return AppletType_Application;}
 Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert(mode("installed")&&id==0x111&&!s);system_launches++;return 0;}
+
+/* Synthetic system service readings used only to verify adapter paths. */
+Result timeInitialize(void){return mode("system")?0:1;}void timeExit(void){assert(mode("system"));}
+Result timeGetCurrentTime(TimeType t,u64*out){assert(mode("system")&&t==TimeType_UserSystemClock);*out=1234;return 0;}
+Result timeToCalendarTimeWithMyRule(u64 stamp,TimeCalendarTime*c,TimeCalendarAdditionalInfo*i){assert(stamp==1234);(void)i;*c=(TimeCalendarTime){2027,1,1,19,15,0,0};return 0;}
+Result psmInitialize(void){return mode("system")?0:1;}void psmExit(void){assert(mode("system"));}
+Result psmGetBatteryChargePercentage(u32*out){*out=78;return 0;}
+Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*out){out->battery_charging=true;return 0;}
+Result nsGetStorageSize(NcmStorageId id,s64*total,s64*free){assert(mode("system"));storage_reads++;*total=id==NcmStorageId_BuiltInUser?1000:2000;*free=500;return 0;}
+u64 armGetSystemTick(void){return loops*UINT64_C(1000000000);}u64 armTicksToNs(u64 t){return t;}

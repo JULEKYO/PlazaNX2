@@ -18,6 +18,8 @@
 #include "release_transport.h"
 #include "organization_view.h"
 #include "installed_ns.h"
+#include "system_switch2.h"
+#include "system_view.h"
 #ifndef PLZ_FRAME_WIDTH
 #define PLZ_FRAME_WIDTH 1280
 #define PLZ_FRAME_HEIGHT 720
@@ -32,6 +34,9 @@ typedef struct {
  size_t last_installed_revision;
  PlzInstalledCatalog installed;
  PlzInstalledNs*ns;
+ PlzSystemDevice system_device;
+ PlzSystemStatus system_status;
+ bool show_system;
  PlzLibraryView library_view;
  PlzAppearance appearance,editing;
  PlzColorEditor editor;
@@ -106,6 +111,11 @@ static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok)
  }else if(r==PLZ_ORG_VIEW_CHANGED){entries(v,s);snprintf(v->notice,sizeof v->notice,"Sort changed for this session");}
 }
 static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
+ if(v->show_system){
+  if(keys&HidNpadButton_B){v->show_system=false;v->show_settings=true;return false;}
+  if(keys&HidNpadButton_X)plz_system_storage(&v->system_device,&v->system_status);
+  return false;
+ }
  if(v->organization.stage!=PLZ_ORG_CLOSED){
   PlzLibrary*l=plz_session_library(s);
   if(keys&HidNpadButton_B){plz_org_cancel(&v->organization);return false;}
@@ -135,13 +145,14 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  }
  if(v->show_settings){
   if(keys&HidNpadButton_B){v->show_settings=false;return false;}
-  if(keys&HidNpadButton_Up)v->settings_selected=(v->settings_selected+3)%4;
-  if(keys&HidNpadButton_Down)v->settings_selected=(v->settings_selected+1)%4;
+  if(keys&HidNpadButton_Up)v->settings_selected=(v->settings_selected+4)%5;
+  if(keys&HidNpadButton_Down)v->settings_selected=(v->settings_selected+1)%5;
   if(keys&HidNpadButton_A){
    v->show_settings=false;
    if(v->settings_selected==1)v->show_updates=true;
    else if(v->settings_selected==2){(void)plz_session_rescan(s);PlzInstalledProvider provider=v->installed.provider;plz_installed_init(&v->installed,&provider);v->library_view.selected=0;entries(v,s);}
-   else if(v->settings_selected==3)return true;
+   else if(v->settings_selected==3){v->show_system=true;plz_system_storage(&v->system_device,&v->system_status);}
+   else if(v->settings_selected==4)return true;
    else{v->editing=v->appearance;plz_color_editor_start(&v->editor);v->show_editor=true;}
   }
   return false;
@@ -209,15 +220,18 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  int band=PLZ_FRAME_HEIGHT/16;
  if(!plz_raster_init(&menu,(uint8_t*)pixels+(size_t)band*stride,stride,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT-2*band))return false;
  PlzPaint p=plz_raster_paint(&menu),overlay=plz_raster_paint(&full);
- if(v->organization.stage!=PLZ_ORG_CLOSED)plz_org_paint(&v->organization,plz_session_library(s),&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ char time[32],date[32],battery[64];plz_status_time(&v->system_status,time,sizeof time);plz_status_date(&v->system_status,date,sizeof date);plz_status_battery_text(&v->system_status,battery,sizeof battery);
+ if(v->show_system)plz_system_paint(&v->system_status,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ else if(v->organization.stage!=PLZ_ORG_CLOSED)plz_org_paint(&v->organization,plz_session_library(s),&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_updates)plz_update_paint(&v->updates,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_settings)plz_settings_paint(v->settings_selected,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_editor)plz_color_editor_paint(&v->editing,&v->editor,&p);
  else if(plz_menu_layout(v->appearance.style,v->count,v->selected,&layout))
-  plz_menu_paint(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p);
- label(&overlay,12,2,1256,40,18,0xf4f7ff,v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
+  plz_menu_paint_status(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p,time,date,battery);
+ label(&overlay,12,2,900,40,16,0xf4f7ff,v->show_system?"System information | X Refresh | B Back":v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
    "A Save colors | B Cancel":
-   "L/R Style | D-pad Move | ZL/ZR Page | B View | X Favourite | Y / - Library tools | A Open | + Settings");
+   "L/R Style | D-pad Move | ZL/ZR Page | B View | X Fav | Y/- Tools | A Open | + Settings");
+ char top[120];snprintf(top,sizeof top,"%s  |  %s",time,battery);label(&overlay,922,2,346,40,19,0xf4f7ff,top);
  PlzScanStats stat=plz_session_scan_stats(s);char text[160];
  snprintf(text,sizeof text,"%s | %zu visible | %" PRIu64 " scanned | %s",view_name(v->library_view.kind),v->count,stat.visited,*v->notice?v->notice:"No NUP launch or FPS claim");
  label(&overlay,12,678,1256,40,16,0xf4f7ff,text);return true;
@@ -238,6 +252,7 @@ int main(void){
  if(!v||!v->visual||!v->entry||!s){result=4;goto cleanup;}
  plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);plz_update_init(&v->updates);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
+ plz_system_open(&v->system_device);
  PlzInstalledProvider provider={0};v->ns=plz_installed_ns_open(&provider);plz_installed_init(&v->installed,v->ns?&provider:NULL);
  entries(v,s);
  PadState pad;padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);
@@ -245,6 +260,7 @@ int main(void){
   padUpdate(&pad);u64 keys=padGetButtonsDown(&pad);
   
   if(plz_session_scan_state(s)==PLZ_SCAN_ACTIVE)plz_session_tick(s,4);
+  plz_system_tick(&v->system_device,&v->system_status);
   plz_installed_tick(&v->installed,plz_session_library(s));
   if(v->last_candidates!=plz_session_scan_stats(s).candidates||v->last_installed_revision!=v->installed.revision)entries(v,s);
   if(handle(v,s,keys,dir_ok))break;
@@ -256,7 +272,7 @@ int main(void){
   if(!ok){result=6;break;}
  }
  cleanup:
- if(v){release_stop(v);plz_installed_ns_close(v->ns);free(v->visual);free(v->entry);free(v);}
+ if(v){release_stop(v);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);free(v->visual);free(v->entry);free(v);}
  plz_session_free(s);
  framebufferClose(&framebuffer);
  return result;

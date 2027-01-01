@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -18,6 +18,7 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_update_center
 	./$(BUILD)/test_organization
 	./$(BUILD)/test_installed_titles
+	./$(BUILD)/test_system_status
 	python3 tests/test_native_smoke.py
 	python3 tests/test_native_graphics.py
 $(BUILD)/test_library: src/core/library.c src/core/library.h tests/test_library.c
@@ -62,6 +63,9 @@ $(BUILD)/test_organization: src/core/library.c src/app/library_view.c src/app/or
 $(BUILD)/test_installed_titles: src/core/library.c src/app/installed_titles.c tests/test_installed_titles.c src/app/installed_titles.h src/core/library.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app src/core/library.c src/app/installed_titles.c tests/test_installed_titles.c -o $@
+$(BUILD)/test_system_status: src/app/system_status.c src/ui/system_view.c src/ui/menu_view.c tests/test_system_status.c src/app/system_status.h src/ui/system_view.h
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/ui src/app/system_status.c src/ui/system_view.c src/ui/menu_view.c tests/test_system_status.c -o $@
 test-sanitize:
 	mkdir -p $(BUILD)
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library.c -o $(BUILD)/test_library_sanitize
@@ -92,5 +96,7 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_organization_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app src/core/library.c src/app/installed_titles.c tests/test_installed_titles.c -o $(BUILD)/test_installed_titles_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_installed_titles_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/app -Isrc/ui src/app/system_status.c src/ui/system_view.c src/ui/menu_view.c tests/test_system_status.c -o $(BUILD)/test_system_status_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_system_status_sanitize
 clean:
 	rm -rf $(BUILD)

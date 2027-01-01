@@ -15,7 +15,7 @@ production readiness.
 | Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, system NS provider and returned control metadata; recorded system title request | Native service verification, split sets, compressed titles, real icons, archive platform metadata |
 | BreRun | Documented ordinary NRO shortcut handoff and original backend UI as an option | Exact supported native game launch and return validation, same profile/mode/slot |
 | Overlay & exit | Explicit normal NRO cleanup and return; backend overlay limitation documented | Supported backend session tests and accepted runtime overlay/return capability |
-| Status & storage | Placeholder rather than fabricated values | Actual time, battery, storage and relevant measured runtime information |
+| Status & storage | Actual libounce time/battery/storage adapter against host doubles; common status bar and system panel | Native service availability and performance, additional measured runtime information |
 | Settings & updater | Controller screens, source catalog, version comparison, bounded JSON and optional HTTPS transport | Native TLS, installed version detection, verified staged Plaza update and rollback |
 | Controls/context menu | Basic buttons, paging, view cycle, favourites, palette adjustments and virtual organization context actions | Complete context menu, custom controls and touch |
 | Performance & release | Host strict/sanitizer runs, recording integration stubs, pixel bounds | Native build validation, physical handheld/docked tests, performance, install/recovery ZIP and release |

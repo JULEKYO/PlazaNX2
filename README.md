@@ -27,7 +27,8 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
 | Local WAV music and sound effects | Mixer tested; device audio output pending |
 | In-menu Update Center | Menu and release parser tested; native HTTPS and installation pending |
-| Custom layout assets, game icons, system information and supported game integration | In development |
+| System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
+| Custom layout assets, game icons and supported game integration | In development |
 
 The launcher does not include commercial games, firmware, keys or proprietary music. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
 
@@ -79,7 +80,7 @@ If you produce a diagnostic build, install it only as a **separate homebrew appl
 - [Menu and appearance](docs/MENU-VIEW.md) · [Appearance settings](docs/APPEARANCE.md)
 - [Library and organization](docs/LIBRARY-VIEWS.md) · [Discovery](docs/DISCOVERY.md) · [Config format](docs/LIBRARY-CONFIG.md)
 - [Game integration and compatibility](docs/SWITCH-GAME-INTEGRATION.md)
-- [Audio](docs/AUDIO.md) · [Update Center](docs/UPDATES.md)
+- [Audio](docs/AUDIO.md) · [Update Center](docs/UPDATES.md) · [System information](docs/SYSTEM-STATUS.md)
 - [NRO handoff](docs/NRO-HANDOFF.md) · [Safety](docs/SAFETY.md)
 
 ## Contributing

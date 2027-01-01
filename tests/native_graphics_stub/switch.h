@@ -6,6 +6,7 @@
 #include <stddef.h>
 typedef uint32_t Result;
 typedef int32_t s32;
+typedef int64_t s64;
 typedef uint32_t u32;
 typedef uint64_t u64;
 #define R_FAILED(x) ((x)!=0)
@@ -59,4 +60,17 @@ Result nsGetApplicationControlData(NsApplicationControlSource,u64,NsApplicationC
 Result nsGetApplicationDesiredLanguage(NacpStruct*,NacpLanguageEntry**);
 AppletType appletGetAppletType(void);
 Result appletRequestLaunchApplication(u64,AppletStorage*);
+typedef enum {TimeType_UserSystemClock} TimeType;
+typedef struct {uint16_t year;uint8_t month,day,hour,minute,second,pad;} TimeCalendarTime;
+typedef struct {uint32_t wday,yday;char timezoneName[8];uint32_t DST;int32_t offset;} TimeCalendarAdditionalInfo;
+typedef struct {bool battery_charging;} PsmBatteryChargeInfoFields;
+typedef enum {NcmStorageId_BuiltInUser=4,NcmStorageId_SdCard=5} NcmStorageId;
+Result timeInitialize(void);void timeExit(void);
+Result timeGetCurrentTime(TimeType,u64*);
+Result timeToCalendarTimeWithMyRule(u64,TimeCalendarTime*,TimeCalendarAdditionalInfo*);
+Result psmInitialize(void);void psmExit(void);
+Result psmGetBatteryChargePercentage(u32*);
+Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*);
+Result nsGetStorageSize(NcmStorageId,s64*,s64*);
+u64 armGetSystemTick(void);u64 armTicksToNs(u64);
 #endif

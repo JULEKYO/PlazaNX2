@@ -86,18 +86,22 @@ static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radi
  R(p,r.x+r.w/9,r.y+r.h/9,r.w*7/9,r.h*7/9,radius/2,blend(base,0xffffff,26));
  T(p,r.x,r.y,r.w,r.h,r.h*48/100,0xffffff,PLZ_TEXT_CENTER,e?e->symbol:"");
 }
-void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p){
+void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p,const char*clock,const char*date,const char*battery){
  if(!l||!p||!p->rect||!p->text||(unsigned)l->style>=PLZ_STYLE_COUNT)return;
  PlzStyle s=l->style;uint32_t bg=plz_theme_color(s,c,PLZ_BG),card=plz_theme_color(s,c,PLZ_SURFACE),txt=plz_theme_color(s,c,PLZ_TEXT),accent=plz_theme_color(s,c,PLZ_ACCENT),muted=plz_theme_color(s,c,PLZ_MUTED),line=blend(card,muted,65);
  const PlzVisualEntry*sel=e&&l->selected<count?&e[l->selected]:NULL;const char*title=sel?sel->name:"No applications";
- char page[64];snprintf(page,sizeof page,"PAGE %u / %u",l->page+1,l->pages);
+ char page[64],status[96];snprintf(page,sizeof page,"PAGE %u / %u",l->page+1,l->pages);
+ if(!clock)clock="--:--";
+ if(!date)date="DATE N/A";
+ if(!battery)battery="BATTERY N/A";
+ snprintf(status,sizeof status,"%s  •  %s",clock,battery);
  R(p,0,0,1280,720,0,bg);
  if(s==PLZ_WII){
   for(int y=0;y<535;y+=5)R(p,0,y,1280,1,0,blend(bg,muted,13));
   T(p,94,5,1092,28,18,muted,PLZ_TEXT_CENTER,page);
   R(p,0,534,1280,186,42,accent);R(p,0,543,1280,177,38,card);
-  T(p,412,551,456,51,43,txt,PLZ_TEXT_CENTER,"--:--");
-  T(p,430,606,420,25,19,muted,PLZ_TEXT_CENTER,"DATE N/A");
+  T(p,412,551,456,51,43,txt,PLZ_TEXT_CENTER,clock);
+  T(p,430,606,420,25,19,muted,PLZ_TEXT_CENTER,date);
   T(p,410,639,460,35,22,txt,PLZ_TEXT_CENTER,title);
   R(p,54,575,116,116,58,line);R(p,59,580,106,106,53,card);T(p,59,580,106,106,24,accent,PLZ_TEXT_CENTER,"Plaza");
   R(p,1110,575,116,116,58,line);R(p,1115,580,106,106,53,card);T(p,1115,580,106,106,20,accent,PLZ_TEXT_CENTER,"Menu");
@@ -110,9 +114,9 @@ void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisua
   R(p,88,157,494,51,2,accent);T(p,103,158,455,49,22,card,PLZ_TEXT_LEFT,"Plaza-NX2");
   R(p,101,224,172,172,86,line);R(p,105,228,164,164,82,card);
   /* Clock face remains un-set; actual system time is never invented in previews. */
-  T(p,105,228,164,164,24,muted,PLZ_TEXT_CENTER,"N/A");
-  T(p,290,226,279,55,34,txt,PLZ_TEXT_CENTER,"--:--");
-  T(p,290,286,279,32,19,muted,PLZ_TEXT_CENTER,"DATE N/A");
+  T(p,105,228,164,164,24,muted,PLZ_TEXT_CENTER,clock);
+  T(p,290,226,279,55,34,txt,PLZ_TEXT_CENTER,clock);
+  T(p,290,286,279,32,19,muted,PLZ_TEXT_CENTER,date);
   R(p,292,326,270,62,3,bg);T(p,302,326,250,62,17,txt,PLZ_TEXT_CENTER,page);
   T(p,91,421,488,39,24,txt,PLZ_TEXT_CENTER,title);T(p,91,465,488,32,18,muted,PLZ_TEXT_CENTER,sel?sel->kind:"Library empty");
   chip(p,82,593,170,"L  SETUP",card,txt,0);chip(p,270,593,170,"R  LIBRARY",card,txt,0);T(p,480,593,320,42,18,txt,PLZ_TEXT_CENTER,"Plaza-NX2");chip(p,822,593,170,"Y  OPTIONS",card,txt,0);chip(p,1010,593,170,"A  OPEN",accent,card,0);
@@ -122,7 +126,7 @@ void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisua
   R(p,354,31,568,142,17,blend(bg,card,110));
   if(sel)draw_icon(p,(PlzRect){369,43,118,118},sel,14,muted);
   T(p,506,46,398,62,28,txt,PLZ_TEXT_LEFT,title);T(p,506,110,398,32,17,muted,PLZ_TEXT_LEFT,sel?sel->kind:"Library empty");
-  T(p,940,40,280,51,33,accent,PLZ_TEXT_RIGHT,"--:--");T(p,940,101,280,32,18,muted,PLZ_TEXT_RIGHT,page);
+  T(p,940,40,280,51,33,accent,PLZ_TEXT_RIGHT,clock);T(p,940,101,280,32,18,muted,PLZ_TEXT_RIGHT,page);
   R(p,146,185,988,430,20,blend(bg,muted,50));R(p,155,194,970,412,17,blend(bg,card,125));
   for(int y=203;y<598;y+=18)R(p,170,y,939,1,0,blend(bg,card,180));
   chip(p,36,637,190,"B  Back",card,txt,15);chip(p,1054,637,190,"A  Open",accent,card,15);T(p,300,637,680,42,17,muted,PLZ_TEXT_CENTER,"X  Favourite     Y  Options     ZL / ZR  Page");
@@ -139,7 +143,7 @@ void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisua
   R(p,46,660,1188,1,0,muted);T(p,50,670,1180,37,18,txt,PLZ_TEXT_RIGHT,"B  Back       A  Open");
  }else{
   R(p,46,25,66,66,33,accent);T(p,46,25,66,66,32,card,PLZ_TEXT_CENTER,"P");T(p,128,26,430,64,25,txt,PLZ_TEXT_LEFT,"Plaza-NX2");
-  T(p,900,31,320,48,20,muted,PLZ_TEXT_RIGHT,"--:--  •  BATTERY N/A");
+  T(p,900,31,320,48,20,muted,PLZ_TEXT_RIGHT,status);
   T(p,70,105,1140,53,33,accent,PLZ_TEXT_LEFT,title);
   R(p,43,438,1194,2,1,line);
   const char*names[]={"Library","Folders","Themes","Audio","Settings","Games","Favourites","Options"};const char*marks[]={"L","+","T","A","S","G","*","Y"};
@@ -162,3 +166,5 @@ void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisua
   if(en->favourite){R(p,r.x+6,r.y+6,20,20,10,accent);T(p,r.x+6,r.y+6,20,20,13,card,PLZ_TEXT_CENTER,"*");}
  }
 }
+
+void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p){plz_menu_paint_status(l,c,e,count,p,NULL,NULL,NULL);}
