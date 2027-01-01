@@ -39,6 +39,8 @@ For a custom cover, open Library tools → Information / custom icon. Copy your 
 
 Use the library context menu to rename an entry’s display label (without renaming its file), restore the original label, or change a virtual folder color. Select manual order and use Move earlier/later in Library tools to reorder entries or folders. Recently requested order tracks accepted launch requests, not confirmed game execution.
 
+Hold L+R while opening Plaza to enter a read-only recovery session: default visuals, no custom assets/audio, game scanning, system title service or optional pointer devices. B or PLUS exits recovery. See [device test instructions](docs/DEVICE-TEST.pl.md).
+
 ## Project status
 
 **The current main branch is an active, clean rewrite. It is not a production-ready release.** The new implementation has passing host tests and a [successful native diagnostic compilation](https://github.com/JULEKYO/PlazaNX2/actions/runs/53180808570). Physical acceptance and production packaging are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.

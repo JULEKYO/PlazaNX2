@@ -36,7 +36,7 @@ $(TARGET).elf: $(OBJECTS)
 	$(CROSS)gcc $(LDFLAGS) $^ $(LIBS) -o $@
 $(TARGET).nacp:
 	mkdir -p $(@D)
-	$(DEVKITPRO)/tools/bin/nacptool --create "Plaza-NX2 Graphics Smoke" "Plaza-NX2" "0.1.0" $@
+	$(DEVKITPRO)/tools/bin/nacptool --create "Plaza-NX2 Test" "Plaza-NX2" "0.1.0" $@
 $(TARGET).nro: $(TARGET).elf $(TARGET).nacp
 	$(DEVKITPRO)/tools/bin/elf2nro $(TARGET).elf $@ --nacp=$(TARGET).nacp
 clean:

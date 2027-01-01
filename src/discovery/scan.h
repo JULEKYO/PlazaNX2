@@ -13,6 +13,7 @@ typedef struct PlzScan PlzScan;
 typedef void (*PlzScanFound)(const PlzScanItem *item,void *context);
 /* Host root maps to sdmc:/ for tests. Console adapter must use sdmc:/.
    Callback values are transient. No game data is loaded or executed. */
+PlzScan *plz_scan_new_mode(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,bool recovery);
 PlzScan *plz_scan_new(const char *root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void *context);
 PlzScanState plz_scan_step(PlzScan *scan,unsigned budget);
 PlzScanStats plz_scan_stats(const PlzScan *scan);

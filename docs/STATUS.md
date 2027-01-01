@@ -9,7 +9,7 @@ production readiness.
 | Core launcher | Portable session, guarded NRO paths, real controller adapter against host doubles | Native diagnostic compiled; device launch, exit/re-entry, physical loader handoff |
 | Six layouts | Source-rendered layouts, clipping and long-name overlap tests | Native UI, touch, cover/asset polish, device profiling |
 | Themes/custom layouts | Per-style RGB editor, declarative custom layouts, controller geometry editor and persistent 3DS density; local PNG/JPEG background reload and actual raster output | External fonts, animations and advanced buttons |
-| Directory/config | Dedicated guarded config and backup, read-only discovery | Final packaging and safe migration of Plaza preferences |
+| Directory/config | Dedicated guarded config and backup, read-only discovery, read-only L+R recovery bypass | Physical recovery test and final packaging |
 | Audio | Bounded stream PCM WAV mixer, actual native audout worker control flow, saved independent gains, theme reload; native compiled | Real device playback, local track selection |
 | Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools, display aliases and folder color presets, persisted manual/category/recent request ordering | Folder icons/styles, drag reorder and hardware controls |
 | Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, system NS provider and returned control metadata; recorded system title request | Native service verification, split sets, compressed titles, archive platform metadata; NUP default metadata and icon read tested, device verification of local icon rendering, user PNG/JPEG overrides and stable identity file keys host-tested |

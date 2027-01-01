@@ -81,4 +81,8 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     layout_saved=(config.parent/"layout.v1").read_text()
     assert "enabled=1" in layout_saved and "columns=6" in layout_saved
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence, theme background pixels and style switching, mouse/Joy-Con/touch double-tap paths and clean return, fresh NRO and separately revalidated system title request then cleanup")
+    before={p.name:p.read_bytes() for p in config.parent.iterdir() if p.is_file()}
+    run("recovery",0,"begins=8 ends=8 loads=0")
+    assert before=={p.name:p.read_bytes() for p in config.parent.iterdir() if p.is_file()}
+
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence, theme background pixels and style switching, mouse/Joy-Con/touch double-tap paths and clean return, read-only L+R recovery, fresh NRO and separately revalidated system title request then cleanup")

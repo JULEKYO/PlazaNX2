@@ -44,6 +44,7 @@ void padConfigureInput(unsigned,unsigned);
 void padInitializeDefault(PadState*);
 void padUpdate(PadState*);
 u64 padGetButtonsDown(PadState*);
+u64 padGetButtons(const PadState*);
 bool appletMainLoop(void);
 bool envHasNextLoad(void);
 Result envSetNextLoad(const char*,const char*);

@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile local icon overrides, metadata information and reserved resource exclusions.
+# Compile read-only recovery and prepare a version-matched device-test bundle.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:
@@ -8,6 +8,11 @@ on:
     paths:
       - ".github/workflows/native-diagnostic.yml"
   workflow_dispatch:
+    inputs:
+      retain_device_test:
+        description: "Retain a short-lived separate-app test bundle (not release)"
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -16,7 +21,7 @@ concurrency:
 jobs:
   diagnostic:
     # Standard public-repository runner only. No caches, paid runners,
-    # package publication, or stored artifacts.
+    # package publication. Optional 1-day test artifact only on explicit request.
     if: github.event.repository.private == false
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -42,3 +47,19 @@ jobs:
             test -s build/switch2-graphics/PlazaNX2-graphics-smoke.nro
             sha256sum build/switch2-smoke/PlazaNX2-smoke.nro build/switch2-graphics/PlazaNX2-graphics-smoke.nro
           '
+      - name: Stage bounded device test (no root replacement)
+        if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[device-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
+        run: |
+          python3 ci/package_device_test.py --nro build/switch2-graphics/PlazaNX2-graphics-smoke.nro --out device-test --commit "$GITHUB_SHA"
+          cp LICENSE.md device-test/
+          cp licenses/DEJAVU-FONT.txt device-test/
+          cp third_party/stb/LICENSE device-test/STB-LICENSE.txt
+          test "$(du -sb device-test | cut -f1)" -lt 10000000
+      - name: Retain separate-app test for one day
+        if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[device-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Plaza-NX2-device-test-${{ github.sha }}
+          path: device-test/
+          if-no-files-found: error
+          retention-days: 1

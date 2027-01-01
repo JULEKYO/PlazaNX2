@@ -16,7 +16,7 @@
 #define ENTRY_CAP 100000u
 #define STEP_CAP 128u
 typedef struct { DIR *dir; char relative[PLZ_PATH_CAP-6]; } Level;
-struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found; void *context; };
+struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found; void *context;bool recovery; };
 static unsigned char lower(unsigned char x){return x>='A'&&x<='Z'?(unsigned char)(x+32):x;}
 static bool prefix(const char *s,const char *p){while(*p){if(!*s||lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;}return *s==0||*s=='/';}
 static bool equals(const char *s,const char *p){while(*s&&*p)if(lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;return !*s&&!*p;}
@@ -95,13 +95,14 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
    with a game-like suffix; only the backend's known ordinary NRO is probed. */
 static bool backend_root(const char*r){return equals(r,"switch/nx2-brerun")||equals(r,"switch/nx2-brerun-test")||equals(r,"iz2s/modules/nx2-brerun")||equals(r,"iz2s/modules/nx2-brerun-test");}
 static bool reserved(const char*r){return prefix(r,"Nintendo")||suffix(r,".nxbrerun")||prefix(r,"BreRun")||prefix(r,"switch/Plaza-NX2/config")||prefix(r,"switch/Plaza-NX2/themes")||prefix(r,"switch/Plaza-NX2/icons")||prefix(r,"switch/Plaza-NX2/sfx")||prefix(r,"switch/Plaza-NX2/cache")||prefix(r,"switch/Plaza-NX2/backups")||prefix(r,"switch/Plaza-NX2/logs")||prefix(r,"config/plazanx2")||prefix(r,"config/plazanx2-rewrite")||backend_root(r);}
-PlzScan *plz_scan_new(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context){
+PlzScan *plz_scan_new_mode(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,bool recovery){
  if(!root||!*root||strlen(root)>=ROOT_CAP)return NULL;
  PlzScan*s=calloc(1,sizeof*s);if(!s)return NULL;strcpy(s->root,root);
- s->depth=max_depth&&max_depth<DEPTH_CAP?max_depth:DEPTH_CAP;s->limit=max_entries&&max_entries<ENTRY_CAP?max_entries:ENTRY_CAP;s->found=found;s->context=context;
+ s->depth=max_depth&&max_depth<DEPTH_CAP?max_depth:DEPTH_CAP;s->limit=max_entries&&max_entries<ENTRY_CAP?max_entries:ENTRY_CAP;s->found=found;s->context=context;s->recovery=recovery;
  struct stat st;if(lstat(root,&st)||!S_ISDIR(st.st_mode)||!push(s,"")){stop(s,PLZ_SCAN_PARTIAL);s->stats.errors++;}
  return s;
 }
+PlzScan *plz_scan_new(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context){return plz_scan_new_mode(root,max_depth,max_entries,found,context,false);}
 PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
  if(!s)return PLZ_SCAN_PARTIAL;
  if(budget>STEP_CAP)budget=STEP_CAP;
@@ -117,9 +118,9 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
   if(n<0||(size_t)n>=sizeof rel||strchr(d->d_name,'/')||!make_path(s,rel,path,sizeof path)){s->stats.depth_skipped++;continue;}
   struct stat st;if(lstat(path,&st)){s->stats.errors++;continue;}if(S_ISLNK(st.st_mode)){s->stats.symlinks++;continue;}
   if(S_ISDIR(st.st_mode)){
-   if(reserved(rel)){
+   if(reserved(rel)||(s->recovery&&!prefix(rel,"switch"))){
     s->stats.excluded++;
-    if(backend_root(rel)){
+    if(!s->recovery&&backend_root(rel)){
      char item[PLZ_PATH_CAP-6],file[ROOT_CAP+PLZ_PATH_CAP];
      int k=snprintf(item,sizeof item,"%s/nx2-brerun.nro",rel);
      struct stat b;
@@ -129,6 +130,8 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
    }
    if(s->count>s->depth)s->stats.depth_skipped++;else push(s,rel);
   }else if(S_ISREG(st.st_mode)){
+   if(equals(rel,"switch/Plaza-NX2/Plaza-NX2.nro"))continue;
+   if(s->recovery){if(prefix(rel,"switch")&&suffix(rel,".nro"))emit_file(s,rel,path,PLZ_HOME_BREW);continue;}
    if(suffix(rel,".nup"))emit_file(s,rel,path,PLZ_NUP_INVENTORY);
    else if((suffix(rel,".nsp")||suffix(rel,".nsz")||suffix(rel,".xci"))&&!suffix(rel,".update.nsp")&&!suffix(rel,".update.nsz")&&!suffix(rel,".update.xci"))emit_file(s,rel,path,PLZ_ARCHIVE_INVENTORY);
    else if(prefix(rel,"switch")&&suffix(rel,".nro"))emit_file(s,rel,path,PLZ_HOME_BREW);
@@ -142,7 +145,7 @@ void plz_scan_free(PlzScan*s){if(s){plz_scan_cancel(s);free(s);}}
 
 bool plz_scan_revalidate_nro(const char*root,const char*canonical){
  if(!root||!*root||strlen(root)>=ROOT_CAP||!canonical||strncmp(canonical,"sdmc:/",6)||strlen(canonical)>=PLZ_PATH_CAP||!suffix(canonical,".nro"))return false;
- const char*rel=canonical+6;
+ const char*rel=canonical+6;if(equals(rel,"switch/Plaza-NX2/Plaza-NX2.nro"))return false;
  /* Only ordinary /switch NRO and exact documented backend NRO paths under legacy roots. */
  if(!prefix(rel,"switch")&&!equals(rel,"iz2s/modules/nx2-brerun/nx2-brerun.nro")&&!equals(rel,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro"))return false;
  if(!*rel||strchr(rel,'\\')||strchr(rel,':')||strchr(rel,'"'))return false;

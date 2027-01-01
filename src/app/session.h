@@ -5,6 +5,7 @@
 #include "scan.h"
 typedef struct PlzSession PlzSession;
 /* Only the dedicated config directory is used; startup never writes. */
+PlzSession *plz_session_new_mode(const char*sd_root,const char*config_dir,size_t capacity,bool recovery);
 PlzSession *plz_session_new(const char *sd_root,const char *config_dir,size_t capacity);
 void plz_session_tick(PlzSession *session,unsigned budget);
 PlzLibrary *plz_session_library(PlzSession *session);

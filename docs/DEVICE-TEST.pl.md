@@ -1,0 +1,46 @@
+# Plaza-NX2 – test na konsoli (osobna aplikacja)
+
+To jest kandydat do pierwszego testu na fizycznym Switchu 2, NIE finalny release
+i NIE zamiennik hbmenu.nro na tym etapie.
+
+## Instalacja (odwracalna)
+1. Zrób kopię potrzebnych danych karty microSD własnym, sprawdzonym sposobem.
+   W szczególności zachowaj obecny hbmenu.nro i zapisy gier. Nie importuj ani
+   nie przenoś zapisów w ramach testu. Plaza nie wymaga ich modyfikacji.
+2. Skopiuj jedynie `switch/Plaza-NX2/Plaza-NX2.nro` z archiwum na kartę SD
+   pod tą samą ścieżką. Jeżeli plik już istnieje, zachowaj jego kopię pod
+   inną nazwą poza katalogiem switch. Pozostaw wszystkie inne pliki bez zmian.
+3. Uruchom Plaza-NX2 z obecnego hbmenu, tak jak zwykłe homebrew.
+
+## Krótki test
+- [ ] Plaza startuje, wczytuje bibliotekę, nie zawiesza się.
+- [ ] D-pad / analog, A, B, PLUS i Y działają; mysz USB, Joy-Con 2 pointer
+  oraz dotyk sprawdź tylko wtedy, gdy masz je pod ręką.
+- [ ] L/R zmienia sześć stylów; ikony i napisy nie nachodzą na siebie.
+- [ ] Zmień kolor lub kolejność ikon, zapisz, wyjdź w Settings → Exit,
+  uruchom Plaza ponownie i sprawdź, czy ustawienie pozostało.
+- [ ] Wyjdź i uruchom ponownie jeszcze raz (stary launcher miał problem z wyjściem).
+- [ ] Opcjonalnie otwórz jedno nieszkodliwe, działające wcześniej NRO przez A.
+  Nie używaj na razie do testu gry z ważnym zapisem Ocarina of Time.
+- [ ] Wyjdź i uruchom Plaza, trzymając L+R. Powinien pojawić się napis RECOVERY.
+  To sesja tymczasowa bez muzyki, customów, gier i zmian konfiguracji.
+  B lub PLUS kończy recovery. Ponowny normalny start przywraca ustawienia.
+
+Jeżeli nastąpi crash lub nieoczekiwany ekran, przerwij test i podaj pierwszy
+nieudany punkt. Zrzut ekranu lub kod błędu wystarczy. Nie uruchamiaj go
+wielokrotnie, jeśli konsola zachowuje się nieprawidłowo. Oryginalny hbmenu.nro
+pozostaje nietknięty.
+
+## Znane ograniczenia
+- Otwarcie NRO korzysta z dostępnego standardowego mechanizmu loadera.
+  Samo żądanie uruchomienia nie dowodzi sukcesu w realnej konsoli.
+- Rozpoznane archiwa gier są inwentarzem; Plaza nie instaluje ani nie uruchamia
+  ich bezpośrednio. Obsługa zainstalowanych tytułów zależy od systemu.
+- Integracja z posiadanym BreRun korzysta ze zwykłego NRO. Nie zmieniamy jego
+  zapisów, profili, pakietów, ani nie obiecujemy niezależnego overlay.
+- Natychmiastowy powrót z gry, urządzenia wejściowe, dźwięk i wydajność
+  wymagają urządzenia. Obsługa aktualizacji nie instaluje automatycznie.
+- Paczka nie zawiera muzyki objętej prawami autorskimi, firmware ani gier.
+
+Podmiana root hbmenu.nro dopiero po zaakceptowaniu testu. Do jej wykonania
+potrzebna będzie kopia oryginalnego hbmenu.nro i osobna instrukcja recovery.

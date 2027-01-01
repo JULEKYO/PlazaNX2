@@ -34,6 +34,17 @@ int main(void){
  assert(plz_session_save(s)==PLZ_CONFIG_INVALID);plz_session_free(s);
  FILE*f=fopen(cfg,"rb");char check[4]={0};assert(f&&fread(check,1,3,f)==3&&!memcmp(check,"bad",3));fclose(f);
  assert(access(bak,F_OK)<0);
+ /* Explicit recovery never parses the corrupt primary, never scans games or backend. */
+ char backend[1024],backnro[1024],own[1024],ownnro[1024];
+ path(backend,sw,"nx2-brerun");path(backnro,backend,"nx2-brerun.nro");path(own,sw,"Plaza-NX2");path(ownnro,own,"Plaza-NX2.nro");
+ assert(!mkdir(backend,0700)&&!mkdir(own,0700));file(backnro,b,sizeof b);file(ownnro,b,sizeof b);file(nro,b,sizeof b);
+ s=plz_session_new_mode(sd,config,10,true);assert(s&&plz_session_load_status(s)==PLZ_CONFIG_IO);complete(s);
+ assert(plz_entry_count(plz_session_library(s))==1&&plz_session_homebrew_path(s,"sdmc:/switch/Test.nro",out,sizeof out));
+ assert(!plz_session_homebrew_path(s,"sdmc:/switch/nx2-brerun/nx2-brerun.nro",out,sizeof out));
+ assert(!plz_session_homebrew_path(s,"sdmc:/switch/Plaza-NX2/Plaza-NX2.nro",out,sizeof out));
+ assert(plz_session_save(s)==PLZ_CONFIG_IO);plz_session_free(s);
+ f=fopen(cfg,"rb");assert(f&&fread(check,1,3,f)==3&&!memcmp(check,"bad",3));fclose(f);
+ assert(!unlink(nro)&&!unlink(backnro)&&!unlink(ownnro)&&!rmdir(backend)&&!rmdir(own));
  assert(!unlink(cfg)&&!unlink(game)&&!rmdir(sw)&&!rmdir(sd)&&!rmdir(config)&&!rmdir(root));
  puts("PASS session entry/exit, actual incremental scan, stale NRO blocked, NUP not launch path, explicit config write only, corrupt config preserved");
 }

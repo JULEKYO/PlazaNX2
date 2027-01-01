@@ -27,6 +27,7 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_background
 	python3 tests/test_native_smoke.py
 	python3 tests/test_native_graphics.py
+	python3 tests/test_device_package.py
 $(BUILD)/test_library: src/core/library.c src/core/library.h tests/test_library.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core src/core/library.c tests/test_library.c -o $@

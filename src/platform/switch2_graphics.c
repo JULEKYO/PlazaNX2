@@ -49,7 +49,7 @@ typedef struct {
  PlzAudioDevice*audio;PlzAudioPreferences audio_pref,audio_saved;
  bool show_audio;unsigned audio_selected;
  PlzLayoutSpec layout,layout_editing;size_t layout_selected;bool show_layout,layout_invalid;
- bool show_system;
+ bool show_system,recovery;
  PlzLibraryView library_view;
  PlzAppearance appearance,editing;
  PlzColorEditor editor;
@@ -143,8 +143,12 @@ static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok)
  }else if(r==PLZ_ORG_VIEW_CHANGED){PlzConfigResult saved=dir_ok?plz_session_save(s):PLZ_CONFIG_IO;entries(v,s);snprintf(v->notice,sizeof v->notice,"%s",saved==PLZ_CONFIG_OK?"Sort saved":"Sort changed in memory - not saved");}
 }
 static void audio_suspend(View*v){plz_audio_device_close(v->audio);v->audio=NULL;}
-static void audio_resume(View*v){if(!v->audio)v->audio=plz_audio_device_open(v->appearance.style,v->audio_pref);}
+static void audio_resume(View*v){if(!v->recovery&&!v->audio)v->audio=plz_audio_device_open(v->appearance.style,v->audio_pref);}
 static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
+ if(v->recovery){
+  if(keys&(HidNpadButton_B|HidNpadButton_Plus))return true;
+  keys&=HidNpadButton_A|HidNpadButton_AnyRight|HidNpadButton_AnyLeft|HidNpadButton_AnyUp|HidNpadButton_AnyDown|HidNpadButton_ZL|HidNpadButton_ZR;
+ }
  if(v->show_layout){
   if(keys&HidNpadButton_B){v->show_layout=false;v->show_settings=true;return false;}
   size_t fields=plz_layout_field_count();
@@ -375,10 +379,10 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  else if(v->show_editor)plz_color_editor_paint(&v->editing,&v->editor,&p);
  else if(plz_menu_layout_config(v->appearance.style,v->count,v->selected,&v->layout,&layout)){
   layout.background_rgba=v->background.rgba;layout.background_w=v->background.w;layout.background_h=v->background.h;
-  plz_icon_cache_page_with_override(v->icons,&layout,v->entry,v->visual,v->count,read_icon,custom_icon,v);
+  if(!v->recovery)plz_icon_cache_page_with_override(v->icons,&layout,v->entry,v->visual,v->count,read_icon,custom_icon,v);
   plz_menu_paint_status(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p,time,date,battery);
  }
- label(&overlay,12,2,900,40,16,0xf4f7ff,v->show_layout?"Layout | Left/Right Adjust | A Save | B Cancel":v->show_audio?"Audio | Left/Right Adjust | A Save | X Reload | B Back":v->show_system?"System information | X Refresh | B Back":v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
+ label(&overlay,12,2,900,40,16,0xf4f7ff,v->recovery?"RECOVERY | D-pad Move | A Open ordinary NRO | B / + Exit":v->show_layout?"Layout | Left/Right Adjust | A Save | B Cancel":v->show_audio?"Audio | Left/Right Adjust | A Save | X Reload | B Back":v->show_system?"System information | X Refresh | B Back":v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
    "A Save colors | B Cancel":
    "L/R Style | D-pad Move | ZL/ZR Page | B View | X Fav | Y/- Tools | A Open | + Settings");
  char top[120];snprintf(top,sizeof top,"%s  |  %s",time,battery);label(&overlay,922,2,346,40,19,0xf4f7ff,top);
@@ -401,26 +405,31 @@ int main(void){
  if(R_FAILED(rc))return 2;
  rc=framebufferMakeLinear(&framebuffer);
  if(R_FAILED(rc)){framebufferClose(&framebuffer);return 3;}
- bool dir_ok=ensure_directory(CONFIG_ROOT)&&ensure_directory(CONFIG_DIR);
- PlzSession*s=plz_session_new("sdmc:/",CONFIG_DIR,PLZ_LIBRARY_MAX);
+ PadState pad;padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);padUpdate(&pad);
+ const u64 recovery_buttons=HidNpadButton_L|HidNpadButton_R;
+ bool recovery=(padGetButtons(&pad)&recovery_buttons)==recovery_buttons;
+ bool dir_ok=!recovery&&ensure_directory(CONFIG_ROOT)&&ensure_directory(CONFIG_DIR);
+ PlzSession*s=plz_session_new_mode("sdmc:/",CONFIG_DIR,PLZ_LIBRARY_MAX,recovery);
  View*v=calloc(1,sizeof *v);int result=0;
- if(v){v->icons=plz_icon_cache_new();v->visual=calloc(PLZ_LIBRARY_MAX,sizeof *v->visual);v->entry=calloc(PLZ_LIBRARY_MAX,sizeof *v->entry);}
+ if(v){v->recovery=recovery;v->icons=plz_icon_cache_new();v->visual=calloc(PLZ_LIBRARY_MAX,sizeof *v->visual);v->entry=calloc(PLZ_LIBRARY_MAX,sizeof *v->entry);}
  if(!v||!v->visual||!v->entry||!s){result=4;goto cleanup;}
  plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);v->library_view.sort=plz_library_sort_mode(plz_session_library(s));plz_update_init(&v->updates);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
- plz_layout_defaults(&v->layout);if(dir_ok)(void)plz_layout_load(CONFIG_DIR,&v->layout);background_reload(v);
+ plz_layout_defaults(&v->layout);if(dir_ok)(void)plz_layout_load(CONFIG_DIR,&v->layout);if(!recovery)background_reload(v);
  v->audio_pref=v->audio_saved=plz_audio_pref_defaults();if(dir_ok&&plz_audio_pref_load(CONFIG_DIR,&v->audio_pref)==PLZ_AUDIO_PREF_OK)v->audio_saved=v->audio_pref;
  audio_resume(v);plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_STARTUP);
- plz_system_open(&v->system_device);
- PlzInstalledProvider provider={0};v->ns=plz_installed_ns_open(&provider);plz_installed_init(&v->installed,v->ns?&provider:NULL);
+ if(!recovery)plz_system_open(&v->system_device);
+ PlzInstalledProvider provider={0};if(!recovery)v->ns=plz_installed_ns_open(&provider);plz_installed_init(&v->installed,v->ns?&provider:NULL);
  entries(v,s);
- PadState pad;padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);plz_pointer_device_open(&v->pointer,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT);
+ if(!recovery)plz_pointer_device_open(&v->pointer,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT);
+ else snprintf(v->notice,sizeof v->notice,"Read-only recovery: preferences and optional services bypassed");
+ bool first=true;
  while(appletMainLoop()){
-  padUpdate(&pad);u64 keys=padGetButtonsDown(&pad);
+  if(!first)padUpdate(&pad);
+  u64 keys=first&&recovery?0:padGetButtonsDown(&pad);first=false;
   
   if(plz_session_scan_state(s)==PLZ_SCAN_ACTIVE)plz_session_tick(s,4);
-  plz_system_tick(&v->system_device,&v->system_status);
-  plz_installed_tick(&v->installed,plz_session_library(s));
+  if(!recovery){plz_system_tick(&v->system_device,&v->system_status);plz_installed_tick(&v->installed,plz_session_library(s));}
   if(v->last_candidates!=plz_session_scan_stats(s).candidates||v->last_installed_revision!=v->installed.revision)entries(v,s);
   v->pointer_event=plz_pointer_device_poll(&v->pointer,&pad);
   if(v->pointer_event.source==PLZ_POINTER_JOYCON&&v->pointer_event.active)keys&=~(HidNpadButton_L|HidNpadButton_R|HidNpadButton_ZL|HidNpadButton_ZR|HidNpadButton_AnyLeft|HidNpadButton_AnyRight|HidNpadButton_AnyUp|HidNpadButton_AnyDown);
