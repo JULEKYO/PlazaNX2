@@ -1,0 +1,34 @@
+/* SPDX-License-Identifier: ISC */
+#include "update_view.h"
+#include <stdio.h>
+static void rect(const PlzPaint*p,int x,int y,int w,int h,int r,uint32_t color){p->rect(p->ctx,(PlzRect){x,y,w,h},r,color);}
+static void txt(const PlzPaint*p,int x,int y,int w,int h,int size,uint32_t color,const char*s){p->text(p->ctx,(PlzRect){x,y,w,h},size,color,PLZ_TEXT_LEFT,s);}
+static void heading(const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const char*name){
+ rect(p,0,0,1280,720,0,plz_theme_color(st,pal,PLZ_BG));
+ txt(p,65,35,1150,60,35,plz_theme_color(st,pal,PLZ_TEXT),name);
+}
+void plz_settings_paint(unsigned selected,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+ if(!p||!p->rect||!p->text)return;
+ heading(p,st,pal,"Plaza-NX2  /  Settings");
+ uint32_t surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ const char*names[]={"Appearance","Updates"};
+ const char*details[]={"Customize colors for the selected layout","Plaza-NX2, NX2 BreRun and kaiHEN"};
+ for(unsigned i=0;i<2;i++){int y=140+160*(int)i;rect(p,65,y,1150,135,18,i==selected?accent:surface);rect(p,70,y+5,1140,125,14,surface);txt(p,95,y+12,1090,48,30,text,names[i]);txt(p,95,y+66,1090,42,19,text,details[i]);}
+ txt(p,65,635,1150,40,20,text,"Up / Down  Select     A  Open     B  Back");
+}
+void plz_update_paint(const PlzUpdateCenter*c,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+ if(!c||!p||!p->rect||!p->text)return;
+ heading(p,st,pal,"Plaza-NX2  /  Updates");
+ uint32_t surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT),muted=plz_theme_color(st,pal,PLZ_MUTED);
+ for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++){
+  const PlzUpdateRecord*r=&c->row[i];int y=112+124*(int)i;
+  rect(p,65,y,1150,112,16,i==c->selected?accent:surface);rect(p,69,y+4,1142,104,13,surface);
+  txt(p,91,y+9,330,38,25,text,plz_update_name(i));
+  char versions[144];snprintf(versions,sizeof versions,"Installed: %s    Latest: %s",*r->installed?r->installed:"Unknown",*r->latest?r->latest:"Not checked");
+  txt(p,91,y+50,690,36,19,muted,versions);
+  txt(p,795,y+17,390,69,20,text,plz_update_status(r->status));
+ }
+ txt(p,65,500,1150,35,20,text,plz_update_url((PlzUpdateComponent)c->selected));
+ txt(p,65,550,1150,35,17,muted,"Official releases only. No automatic system or save changes.");
+ txt(p,65,635,1150,40,20,text,"Up / Down  Select    X  Check releases    A  Open BreRun    B  Back");
+}

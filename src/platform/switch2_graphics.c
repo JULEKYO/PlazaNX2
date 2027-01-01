@@ -14,6 +14,8 @@
 #include "launch.h"
 #include "appearance.h"
 #include "raster.h"
+#include "update_view.h"
+#include "release_transport.h"
 #ifndef PLZ_FRAME_WIDTH
 #define PLZ_FRAME_WIDTH 1280
 #define PLZ_FRAME_HEIGHT 720
@@ -28,7 +30,11 @@ typedef struct {
  PlzLibraryView library_view;
  PlzAppearance appearance,editing;
  PlzColorEditor editor;
- bool show_editor;
+ bool show_editor,show_settings,show_updates;
+ unsigned settings_selected;
+ PlzUpdateCenter updates;
+ PlzReleaseTransport *release_check;
+ bool update_network;
  char notice[128];
 } View;
 static bool ensure_directory(const char *path){
@@ -64,13 +70,61 @@ static const char*save_status(PlzAppearanceResult r){
 }
 static bool loader_available(void*ctx){(void)ctx;return envHasNextLoad();}
 static bool loader_set_next(void*ctx,const char*path,const char*argv){(void)ctx;return R_SUCCEEDED(envSetNextLoad(path,argv));}
+static void release_stop(View*v){
+ if(v->release_check){plz_release_transport_free(v->release_check);v->release_check=NULL;}
+#ifdef PLZ_RELEASE_CURL
+ if(v->update_network)socketExit();
+#endif
+ v->update_network=false;
+}
+static void release_begin(View*v){
+ if(v->release_check)return;
+#ifdef PLZ_RELEASE_CURL
+ if(R_SUCCEEDED(socketInitializeDefault())){
+  v->update_network=true;v->release_check=plz_release_transport_start();
+ }
+#endif
+ if(v->release_check){
+  for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++){v->updates.row[i].latest[0]=0;v->updates.row[i].status=PLZ_UPDATE_CHECKING;}
+  snprintf(v->notice,sizeof v->notice,"Checking the official public release sources");
+ }else{
+  release_stop(v);for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)plz_update_error(&v->updates,(PlzUpdateComponent)i);
+  snprintf(v->notice,sizeof v->notice,"Verified HTTPS transport unavailable");
+ }
+}
 static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
+ if(v->show_updates){
+  if(keys&HidNpadButton_B){if(v->release_check){release_stop(v);for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)if(v->updates.row[i].status==PLZ_UPDATE_CHECKING)plz_update_error(&v->updates,(PlzUpdateComponent)i);}v->show_updates=false;v->show_settings=true;return false;}
+  if(keys&HidNpadButton_X){release_begin(v);return false;}
+  if(keys&HidNpadButton_Up)plz_update_move(&v->updates,-1);
+  if(keys&HidNpadButton_Down)plz_update_move(&v->updates,1);
+  if(keys&HidNpadButton_A){
+   if(v->updates.selected==PLZ_UPDATE_BRERUN){
+    /* Delegate only to the existing normal backend entry, no update arguments. */
+    const PlzLoader loader={loader_available,loader_set_next,NULL};
+    PlzLaunchResult r=plz_launch_homebrew(s,"sdmc:/switch/nx2-brerun/nx2-brerun.nro",&loader);
+    if(r==PLZ_LAUNCH_READY)return true;
+    snprintf(v->notice,sizeof v->notice,"Existing BreRun unavailable; use its official updater");
+   }else snprintf(v->notice,sizeof v->notice,"Official release source shown; automatic installation unavailable");
+  }
+  return false;
+ }
+ if(v->show_settings){
+  if(keys&HidNpadButton_B){v->show_settings=false;return false;}
+  if(keys&(HidNpadButton_Up|HidNpadButton_Down))v->settings_selected=1-v->settings_selected;
+  if(keys&HidNpadButton_A){
+   v->show_settings=false;
+   if(v->settings_selected)v->show_updates=true;
+   else{v->editing=v->appearance;plz_color_editor_start(&v->editor);v->show_editor=true;}
+  }
+  return false;
+ }
  if(v->show_editor){
-  if(keys&HidNpadButton_B){v->show_editor=false;return false;}
+  if(keys&HidNpadButton_B){v->show_editor=false;v->show_settings=true;return false;}
   if(keys&HidNpadButton_A){
    PlzAppearanceResult r=dir_ok?plz_appearance_save(&v->editing,CONFIG_DIR):PLZ_APPEAR_IO;
    snprintf(v->notice,sizeof v->notice,"%s",save_status(r));
-   if(r==PLZ_APPEAR_OK){v->appearance=v->editing;v->show_editor=false;}
+   if(r==PLZ_APPEAR_OK){v->appearance=v->editing;v->show_editor=false;v->show_settings=true;}
    return false;
   }
   if(keys&HidNpadButton_Up)plz_color_editor_slot(&v->editor,-1);
@@ -93,7 +147,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   entries(v,s);return false;
  }
  if(keys&HidNpadButton_Y){
-  v->editing=v->appearance;plz_color_editor_start(&v->editor);v->show_editor=true;return false;
+  v->show_settings=true;v->settings_selected=0;return false;
  }
  if(keys&HidNpadButton_L)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+PLZ_STYLE_COUNT-1)%PLZ_STYLE_COUNT));
  if(keys&HidNpadButton_R)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+1)%PLZ_STYLE_COUNT));
@@ -123,12 +177,14 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  int band=PLZ_FRAME_HEIGHT/16;
  if(!plz_raster_init(&menu,(uint8_t*)pixels+(size_t)band*stride,stride,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT-2*band))return false;
  PlzPaint p=plz_raster_paint(&menu),overlay=plz_raster_paint(&full);
- if(v->show_editor)plz_color_editor_paint(&v->editing,&v->editor,&p);
+ if(v->show_updates)plz_update_paint(&v->updates,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ else if(v->show_settings)plz_settings_paint(v->settings_selected,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ else if(v->show_editor)plz_color_editor_paint(&v->editing,&v->editor,&p);
  else if(plz_menu_layout(v->appearance.style,v->count,v->selected,&layout))
   plz_menu_paint(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p);
- label(&overlay,12,2,1256,40,18,0xf4f7ff,v->show_editor?
-   "GRAPHICS SMOKE | A Save colors | B Cancel | + Exit":
-   "L/R Style | D-pad Move | ZL/ZR Page | B View | X Favourite | Y Colors | A Open | - Rescan | + Exit");
+ label(&overlay,12,2,1256,40,18,0xf4f7ff,v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
+   "A Save colors | B Cancel | + Exit":
+   "L/R Style | D-pad Move | ZL/ZR Page | B View | X Favourite | Y Settings | A Open | - Rescan | + Exit");
  PlzScanStats stat=plz_session_scan_stats(s);char text[160];
  snprintf(text,sizeof text,"%s | %zu visible | %" PRIu64 " scanned | %s",view_name(v->library_view.kind),v->count,stat.visited,*v->notice?v->notice:"No NUP launch or FPS claim");
  label(&overlay,12,678,1256,40,16,0xf4f7ff,text);return true;
@@ -147,7 +203,7 @@ int main(void){
  View*v=calloc(1,sizeof *v);int result=0;
  if(v){v->visual=calloc(PLZ_LIBRARY_MAX,sizeof *v->visual);v->entry=calloc(PLZ_LIBRARY_MAX,sizeof *v->entry);}
  if(!v||!v->visual||!v->entry||!s){result=4;goto cleanup;}
- plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);
+ plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);plz_update_init(&v->updates);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
  entries(v,s);
  PadState pad;padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);
@@ -157,6 +213,7 @@ int main(void){
   if(plz_session_scan_state(s)==PLZ_SCAN_ACTIVE)plz_session_tick(s,4);
   if(v->last_candidates!=plz_session_scan_stats(s).candidates)entries(v,s);
   if(handle(v,s,keys,dir_ok))break;
+  if(v->release_check&&plz_release_transport_tick(v->release_check,&v->updates)){release_stop(v);snprintf(v->notice,sizeof v->notice,"Release check complete; inspect each result");}
   uint32_t stride=0;void*pix=framebufferBegin(&framebuffer,&stride);
   if(!pix){result=5;break;}
   bool ok=frame(pix,stride,v,s);
@@ -164,7 +221,7 @@ int main(void){
   if(!ok){result=6;break;}
  }
  cleanup:
- if(v){free(v->visual);free(v->entry);free(v);}
+ if(v){release_stop(v);free(v->visual);free(v->entry);free(v);}
  plz_session_free(s);
  framebufferClose(&framebuffer);
  return result;

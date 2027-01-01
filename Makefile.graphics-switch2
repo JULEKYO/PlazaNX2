@@ -12,12 +12,21 @@ CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
 BUILD := build/switch2-graphics
 TARGET := $(BUILD)/PlazaNX2-graphics-smoke
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
-SMOKE_SOURCES := src/platform/switch2_graphics.c src/app/session.c src/app/launch.c src/app/library_view.c src/core/library.c src/discovery/scan.c src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c
+SMOKE_SOURCES := src/platform/switch2_graphics.c src/app/session.c src/app/launch.c src/app/library_view.c src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/core/library.c src/discovery/scan.c src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c src/ui/update_view.c
 OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(SMOKE_SOURCES))
 CPPFLAGS += -I$(LIBNX)/include -Isrc/app -Isrc/core -Isrc/discovery -Isrc/ui
 CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -O2 -ffunction-sections -fdata-sections -MMD -MP
 LDFLAGS += $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections
 LIBS := -L$(LIBNX)/lib -lnx
+# Optional verified TLS portlib build. Set flags to the actual installed
+# Switch portlib curl package and its transitive TLS/crypto dependencies.
+ifeq ($(PLZ_RELEASE_CURL),1)
+ifeq ($(strip $(PLZ_CURL_LIBS)),)
+$(error PLZ_RELEASE_CURL requires explicit Switch portlib PLZ_CURL_LIBS)
+endif
+CPPFLAGS += -DPLZ_RELEASE_CURL $(PLZ_CURL_CFLAGS)
+LIBS := $(PLZ_CURL_LIBS) $(LIBS)
+endif
 .PHONY: all clean
 all: $(TARGET).nro
 $(BUILD)/%.o: src/%.c
