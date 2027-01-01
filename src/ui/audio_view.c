@@ -25,7 +25,7 @@ void plz_audio_paint(PlzAudioPreferences pref,PlzAudioDeviceStatus status,unsign
  case PLZ_MUSIC_OFF:snprintf(detail,sizeof detail,"Background music is off.");break;
  case PLZ_MUSIC_ORIGINAL:snprintf(detail,sizeof detail,"Quiet Orbit - Plaza-NX2 original fallback.");break;
  case PLZ_MUSIC_LOADED:snprintf(detail,sizeof detail,"Local source: %s",status.music.path);break;
- case PLZ_MUSIC_MISSING:snprintf(detail,sizeof detail,pref.homebrew_channel?"Add your homebrew-channel.wav, .opus, .mp3 or .flac to /switch/Plaza-NX2.":"No local music found. Add music.wav, .opus, .mp3 or .flac to /switch/Plaza-NX2.");break;
+ case PLZ_MUSIC_MISSING:snprintf(detail,sizeof detail,pref.homebrew_channel?"Add your homebrew-channel.wav, .opus, .mp3, .flac or .ogg to /switch/Plaza-NX2.":"No local music found. Add music.wav, .opus, .mp3, .flac or .ogg to /switch/Plaza-NX2.");break;
  case PLZ_MUSIC_NO_OPUS_DECODER:snprintf(detail,sizeof detail,"Opus not linked. Convert your local file to PCM16 music.wav.");break;
  case PLZ_MUSIC_BAD_FILE:snprintf(detail,sizeof detail,"Music file unsupported/corrupt; reload after checking the local audio format.");break;
  case PLZ_MUSIC_IO_ERROR:snprintf(detail,sizeof detail,"Cannot read local music file. Check the SD card and reload.");break;

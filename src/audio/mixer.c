@@ -2,6 +2,7 @@
 #include "mixer.h"
 #ifdef PLZ_HAVE_COMPRESSED
 #include "compressed_source.h"
+#include "vorbis_source.h"
 #endif
 #include <limits.h>
 #include <stdio.h>
@@ -242,12 +243,20 @@ static PlazaAudioResult openVoice(Voice *v,const char *path,bool loop) {
     if(!memcmp(h,"fLaC",4))return openCompressed(v,actual,PLZ_COMPRESSED_FLAC,loop);
     if(!memcmp(h,"ID3",3)||(h[0]==0xff&&(h[1]&0xe0)==0xe0))return openCompressed(v,actual,PLZ_COMPRESSED_MP3,loop);
 #endif
-    #ifdef PLZ_HAVE_OPUSFILE
-    /* The library indexes seekable streams. Keep malformed/untrusted file
-       scanning bounded by a conservative maximum input file size. */
-    if(!memcmp(h,"OggS",4) && (uint64_t)actual<=256u*1024u*1024u)
-        return openOpus(v,path,loop,(size_t)actual);
+    if(!memcmp(h,"OggS",4)){
+#ifdef PLZ_HAVE_COMPRESSED
+        PlzOggKind kind=plz_ogg_identify(f,actual);
+        if(kind==PLZ_OGG_VORBIS)return openCompressed(v,actual,PLZ_COMPRESSED_VORBIS,loop);
+#ifdef PLZ_HAVE_OPUSFILE
+        if(kind==PLZ_OGG_OPUS&&(uint64_t)actual<=256u*1024u*1024u)return openOpus(v,path,loop,(size_t)actual);
 #endif
+#else
+#ifdef PLZ_HAVE_OPUSFILE
+        if((uint64_t)actual<=256u*1024u*1024u)return openOpus(v,path,loop,(size_t)actual);
+#endif
+#endif
+        err=PLAZA_AUDIO_UNSUPPORTED_WAV;goto fail;
+    }
     if(memcmp(h,"RIFF",4)||memcmp(h+8,"WAVE",4)) {err=PLAZA_AUDIO_UNSUPPORTED_WAV;goto fail;}
     uint64_t end=(uint64_t)le32(h+4)+8u;
     if(end<12 || end>(uint64_t)actual) goto fail;

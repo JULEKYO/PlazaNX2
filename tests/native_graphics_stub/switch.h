@@ -14,6 +14,24 @@ typedef uint64_t u64;
 #define R_SUCCEEDED(x) ((x)==0)
 typedef struct {int unused;} NWindow;
 typedef struct {bool ready,linear,in_frame;u32 stride,width,height;void*pixels;} Framebuffer;
+/* Exact narrow controller-status host doubles; native signatures from libounce 20261127. */
+typedef enum {HidNpadIdType_No1=0,HidNpadIdType_No2,HidNpadIdType_No3,HidNpadIdType_No4,HidNpadIdType_No5,HidNpadIdType_No6,HidNpadIdType_No7,HidNpadIdType_No8,HidNpadIdType_Handheld=0x20} HidNpadIdType;
+enum {HidNpadStyleTag_NpadFullKey=1u<<0,HidNpadStyleTag_NpadHandheld=1u<<1,HidNpadStyleTag_NpadJoyDual=1u<<2,HidNpadStyleTag_NpadJoyLeft=1u<<3,HidNpadStyleTag_NpadJoyRight=1u<<4,HidNpadStyleTag_NpadGc=1u<<5,HidNpadStyleTag_NpadSystemExt=1u<<29,HidNpadStyleTag_NpadSystem=1u<<30};
+enum {HidNpadAttribute_IsConnected=1u<<0,HidNpadAttribute_IsWired=1u<<1,HidNpadAttribute_IsLeftConnected=1u<<2,HidNpadAttribute_IsLeftWired=1u<<3,HidNpadAttribute_IsRightConnected=1u<<4,HidNpadAttribute_IsRightWired=1u<<5};
+typedef struct {u32 attributes;} HidNpadCommonState;
+typedef struct {u32 attributes;} HidNpadGcState;
+typedef struct {bool is_powered,is_charging;uint8_t reserved[6];u32 battery_level;} HidPowerInfo;
+void*hidGetSharedmemAddr(void);u32 hidGetNpadStyleSet(HidNpadIdType);
+size_t hidGetNpadStatesFullKey(HidNpadIdType,HidNpadCommonState*,size_t);
+size_t hidGetNpadStatesHandheld(HidNpadIdType,HidNpadCommonState*,size_t);
+size_t hidGetNpadStatesJoyDual(HidNpadIdType,HidNpadCommonState*,size_t);
+size_t hidGetNpadStatesJoyLeft(HidNpadIdType,HidNpadCommonState*,size_t);
+size_t hidGetNpadStatesJoyRight(HidNpadIdType,HidNpadCommonState*,size_t);
+size_t hidGetNpadStatesSystemExt(HidNpadIdType,HidNpadCommonState*,size_t);
+size_t hidGetNpadStatesSystem(HidNpadIdType,HidNpadCommonState*,size_t);
+size_t hidGetNpadStatesGc(HidNpadIdType,HidNpadGcState*,size_t);
+void hidGetNpadPowerInfoSingle(HidNpadIdType,HidPowerInfo*);
+void hidGetNpadPowerInfoSplit(HidNpadIdType,HidPowerInfo*,HidPowerInfo*);
 typedef struct {unsigned frame;} PadState;
 enum { PIXEL_FORMAT_RGBA_8888=1, HidNpadStyleSet_NpadStandard=1 };
 #define HidNpadButton_A (UINT64_C(1)<<0)

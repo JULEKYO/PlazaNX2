@@ -25,7 +25,7 @@ typedef struct { PlzStyle style; unsigned cols,rows,capacity,visible,page,pages;
  const PlzToolbarPresentation*toolbar;
  size_t count;bool scrolling,column_major,ds_asymmetric;PlzRect page_prev,page_next,page_label,page_track,page_hint;
  unsigned text_pct,ui_pct,access_icon_pct,touch_pct;bool strong_outline,show_hints;
- unsigned motion_permille,scene_permille,feedback_permille,background_phase;size_t feedback_slot;int motion_direction,motion_shift;bool animate_background,motion_window;
+ unsigned motion_permille,scene_permille,feedback_permille,background_phase,toolbar_focus_permille;size_t feedback_slot;int motion_direction,motion_shift;bool animate_background,motion_window;
  } PlzMenuLayout;
 typedef struct { const char *name; const char *kind; uint32_t icon_color; const char *symbol; bool favourite; const uint8_t *icon_rgba;unsigned icon_w,icon_h;unsigned folder_shape; } PlzVisualEntry;
 typedef enum { PLZ_TEXT_LEFT,PLZ_TEXT_CENTER,PLZ_TEXT_RIGHT } PlzTextAlign;
@@ -51,6 +51,11 @@ void plz_menu_apply_motion(PlzMenuLayout*l,size_t previous_selected,uint64_t ela
 /* Frame-independent progress. No input blocking, no animation on reduced motion. */
 unsigned plz_motion_progress(uint64_t elapsed_ms,unsigned duration_ms,bool reduced_motion);
 void plz_menu_apply_scene_motion(PlzMenuLayout*l,uint64_t elapsed_ms,unsigned duration_ms,bool reduced_motion);
+/* Fixed-hitbox toolbar focus transition. State is independent from layout
+ * rebuilds, so art discovery does not restart a settled focus animation. */
+typedef struct {bool active,settled;PlzStyle style;unsigned slot;uint64_t started_ms;} PlzToolbarFocusMotion;
+void plz_menu_toolbar_focus_step(PlzToolbarFocusMotion*,PlzMenuLayout*,uint64_t now_ms,unsigned duration_ms,bool reduced);
+
 void plz_menu_apply_feedback_motion(PlzMenuLayout*l,size_t slot,uint64_t elapsed_ms,unsigned duration_ms,bool reduced_motion);
 void plz_menu_background_phase(PlzMenuLayout*l,uint64_t elapsed_ms,bool enabled);
 bool plz_menu_page_touch(const PlzMenuLayout*l,int x,int y,int viewport_w,int viewport_h,int*direction);

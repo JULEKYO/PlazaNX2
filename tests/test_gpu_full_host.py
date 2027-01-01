@@ -16,7 +16,7 @@ incs.extend(Path(x) for x in os.environ.get('PLZ_GL_HEADERS','').split(':') if x
 with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  d=Path(tmp);exe=d/'graphics'
  stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
- subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-o',str(exe)],check=True)
+ subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-lm','-o',str(exe)],check=True)
  (d/'sdmc:/switch').mkdir(parents=True)
  nro=d/'sdmc:/switch/test.nro';data=bytearray(128);data[16:20]=b'NRO0';struct.pack_into('<I',data,24,len(data));nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
  cfg=d/'sdmc:/switch/Plaza-NX2/config'
@@ -91,6 +91,17 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  reset("plz-library.v1");reset("navigation.v1");run("rom_reindex",0);assert (cfg/"plz-library.v1").read_bytes()[:8]==b"PLZLIB08" and prefs.read_bytes()[76]==3
  assert rom.read_bytes()==rom_data and core.read_bytes()==core_data
  rom.unlink();core.unlink();reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
+ gc=d/"sdmc:/roms/A Synthetic GC.gcm";gc_data=bytearray(0x440);gc_data[:6]=b"TEST01";struct.pack_into(">I",gc_data,0x1c,0xc2339f3d);gc.write_bytes(gc_data)
+ dolphin=d/"sdmc:/switch/dolphin/plz_test_dolphin.nro";dolphin.parent.mkdir();dolphin.write_bytes(core_data)
+ pretend=dolphin.parent/"dolphin-nx2.nro";pretend.write_bytes(core_data)
+ run("rom_gc_bad_hash",0);assert not prefs.exists();pretend.unlink()
+ run("rom_gc_link",0);assert b"host-dolphin-fixture" in prefs.read_bytes()
+ run("rom_gc_launch",1);run("rom_gc_applet",0)
+ core_data[-1]=1;dolphin.write_bytes(core_data);run("rom_gc_changed",0);core_data[-1]=0;dolphin.write_bytes(core_data)
+ run("rom_gc_content_changed",0);assert gc.read_bytes()==b"BAD";gc.write_bytes(gc_data)
+ dolphin.unlink();run("rom_gc_missing",0);gc.unlink()
+ reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
+
  run('tutorial_reopen',0);run('themegrid',0);assert 'columns=6' in (cfg/'layout.v1').read_text()
  reset('plz-appearance.v1');reset('layout.v1');run('lr_pages',0);assert not (cfg/'plz-appearance.v1').exists()
  run('normal',0);reset('plz-appearance.v1');reset('layout.v1')

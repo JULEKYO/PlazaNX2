@@ -33,9 +33,12 @@ jobs:
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-pixel
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/bench_gpu_batches.c -lEGL -lGLESv2 -o /tmp/plz-gpu-batches
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-batches
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_FOCUS -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_toolbar_focus_motion.c -lEGL -lGLESv2 -o /tmp/plz-gpu-focus
+          EGL_PLATFORM=surfaceless /tmp/plz-gpu-focus
           python3 tests/test_gpu_full_host.py
           make test-original-music
           make test-compressed-audio
+          PLZ_TEST_OPUS_CFLAGS="$(pkg-config --cflags opusfile)" PLZ_TEST_OPUS_LIBS="$(pkg-config --libs opusfile)" make test-vorbis-audio
           python3 tests/test_spatial_scale_gpu.py
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_gpu_scale.c -lEGL -lGLESv2 -o /tmp/plz-scale-test
           EGL_PLATFORM=surfaceless /tmp/plz-scale-test

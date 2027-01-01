@@ -53,17 +53,20 @@ const char *plz_rom_system_name(PlzRomSystem);
 /* Single-file, read-only format identification. false = not a supported
  * candidate or unsafe path. Ambiguous/malformed candidates retained. */
 bool plz_rom_probe(const char *mounted_root,const char *canonical,PlzRomEntry*);
-/* Native RetroArch port pinned release. "Release tested" means upstream
+/* Native emulator provider pinned release. "Release tested" means upstream
  * reports a hardware test; Plaza itself has not completed device tests. */
 typedef enum { PLZ_BACKEND_RELEASE_TESTED, PLZ_BACKEND_RELEASE_BUILT, PLZ_BACKEND_EXPERIMENTAL } PlzRomBackendEvidence;
+typedef enum {PLZ_ROM_ROUTE_POSITIONAL,PLZ_ROM_ROUTE_GAME_FLAG} PlzRomRoute;
 typedef struct {
    const char *id,*label,*release_url,*filename,*sha256;
    uint64_t system_mask;
    PlzRomBackendEvidence evidence;
+   PlzRomRoute route;bool requires_full_application;
 } PlzRomBackend;
 size_t plz_rom_backend_count(void);
 const PlzRomBackend *plz_rom_backend_at(size_t);
 const PlzRomBackend *plz_rom_backend_find(const char *id);
+bool plz_rom_backend_default_path(const PlzRomBackend*,bool alternate,char*,size_t);
 bool plz_rom_backend_compatible(const PlzRomBackend*,const PlzRomEntry*);
 typedef enum {
    PLZ_ROM_PLAN_OK_EXPERIMENTAL, PLZ_ROM_PLAN_INVALID, PLZ_ROM_PLAN_CONTENT_CHANGED,
@@ -73,9 +76,10 @@ typedef enum {
 const char *plz_rom_plan_result_text(PlzRomPlanResult);
 typedef struct {
    char nro[PLZ_ROM_NEXT_CAP], argv[PLZ_ROM_ARGV_CAP];
+   bool requires_full_application;
 } PlzRomLaunchPlan;
 /* Explicit association with a known backend ID and actual canonical installed
- * core NRO. Verifies official SHA256, re-probes the content, and produces
+ * backend NRO. Verifies official SHA256, re-probes the content, and produces
  * ordinary hbloader argv only. Must run in a worker (hashing). Does NOT call
  * envSetNextLoad; dispatch is a separate caller-confirmed action. */
 typedef bool (*PlzRomPlanCancel)(void*);

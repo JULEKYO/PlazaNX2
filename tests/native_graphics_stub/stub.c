@@ -14,6 +14,7 @@
 #include <stdlib.h>
 #include <string.h>
 static NWindow win;
+static uint64_t focus_hash;
 static unsigned loops,begins,ends,loads,handoff_attempts,system_launches,storage_reads,sd_opens,sd_closes,sd_reads,fs_inits,fs_exits;
 u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls,rescan_requests;static bool home_held,sleep_held;
 static bool card_mode(void);
@@ -31,8 +32,10 @@ bool __real_plz_file_browser_back(PlzFileBrowser*);
 PlzBrowserAction __wrap_plz_file_browser_accept(PlzFileBrowser*b){PlzBrowserAction result=__real_plz_file_browser_accept(b);if(result==PLZ_BROWSER_ENTERED||result==PLZ_BROWSER_INFO)browser_accepts++;return result;}
 bool __wrap_plz_file_browser_back(PlzFileBrowser*b){browser_backs++;return __real_plz_file_browser_back(b);}
 static unsigned card_queries,card_dialog_frames;
+static unsigned controller_queries,controller_power_queries;
 static bool custom_icon_drawn,background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero,audio_local;
 static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[6];
+static unsigned standalone_mode_queries;
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
 bool __real_plz_session_rescan(PlzSession*);
 bool __wrap_plz_session_rescan(PlzSession*s){rescan_requests++;return __real_plz_session_rescan(s);}
@@ -86,6 +89,11 @@ void framebufferEnd(Framebuffer*f){
  }
  if(mode("customicon")&&!custom_icon_drawn){for(u32 yy=0;yy<f->height&&!custom_icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>245&&q[1]<10&&q[2]>245){custom_icon_drawn=true;break;}}}
  if(mode("fullscreen")||mode("fallback")){assert(!(p[0]==0x14&&p[1]==0x1d&&p[2]==0x2a));assert(f->width==(mode("fallback")?1280u:1920u));}
+ if(mode("dock_focus_motion")&&(ends==4||ends==5)){
+  uint64_t h=UINT64_C(1469598103934665603);
+  for(unsigned y=486*f->height/720;y<624*f->height/720;y++)for(unsigned x=248*f->width/1280;x<360*f->width/1280;x++){unsigned char*q=p+(size_t)y*f->stride+x*4;for(unsigned c=0;c<4;c++)h=(h^q[c])*UINT64_C(1099511628211);}
+  if(ends==4)focus_hash=h;else{assert(h!=focus_hash);printf("DOCK_FOCUS real intermediate frame changed\n");}
+ }
  if(mode("dock")&&(ends==5||ends==6)){
   unsigned row=ends==5?0:1;unsigned char*q=p+(size_t)((92+49*row+2)*f->height/720)*f->stride+(size_t)(640*f->width/1280)*4;
   assert(q[2]>q[0]+40&&q[2]>q[1]+40);
@@ -99,6 +107,7 @@ void framebufferEnd(Framebuffer*f){
 }
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
+ if(mode("controller_status")){assert(controller_queries>=18&&controller_power_queries>=2&&!loads&&!system_launches);printf("CONTROLLER_STATUS real UI read-only queries=%u power=%u\n",controller_queries,controller_power_queries);}
  if(mode("toolbar_kaihen")||mode("settings_kaihen"))assert(plugin_opens==1);
  if(mode("runtime_open")||mode("runtime_changed"))assert(atomic_load(&runtime_reads)==2);
  if(mode("runtime_missing"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_MARKER_MISSING);
@@ -113,6 +122,7 @@ void framebufferClose(Framebuffer*f){
   if(mode("card_retry"))assert(card_dialog_frames>=1);
   printf("CARTRIDGE queries=%u dialog_frames=%u system=%u\n",card_queries,card_dialog_frames,system_launches);
  }
+ if(mode("rom_gc_applet"))assert(standalone_mode_queries>0&&loads==0&&system_launches==0);
  if(local_update_mode())assert(loads==0&&system_launches==0);
  if(stream_mode()){assert(handoff_attempts==(mode("stream_launch")||mode("stream_rejected")?1u:0u));assert(loads==(mode("stream_launch")?1u:0u));printf("STREAM verified handoff attempts=%u loads=%u\n",handoff_attempts,loads);}
  if(mode("browser"))assert(browser_accepts>=1&&browser_backs>=2&&loads==0&&system_launches==0);
@@ -144,6 +154,8 @@ static const char*script(void){
  if(mode("overlay_save"))return "PUUADDDArDrDrDlABB";
  if(mode("overlay_cancel"))return "PUUADDDAXBBB";
  if(mode("overlay_defaults"))return "PUUADDDAXABB";
+ if(mode("rom_gc_link"))return ".......DAUA..........AADA................";
+ if(mode("rom_gc_launch")||mode("rom_gc_bad_hash")||mode("rom_gc_changed")||mode("rom_gc_missing")||mode("rom_gc_applet")||mode("rom_gc_content_changed"))return ".......DAUA..........AAA................";
  if(mode("rom_missing")||mode("rom_bad_hash"))return ".......DAUA..........AYzAA...............";
  if(mode("rom_link"))return ".......DAUA..........AADDA................";
  if(mode("rom_launch")||mode("rom_changed")||mode("rom_content_changed"))return ".......DAUA..........AAA................";
@@ -168,6 +180,7 @@ static const char*script(void){
  if(mode("toolbar_assign_kaihen"))return "PDDDDDDDDAAA>DA";
  if(mode("toolbar_kaihen"))return ".......DA";
  if(mode("settings_kaihen"))return "PDDDDDDDA";
+ if(mode("controller_status"))return "PDDDDDDDDDA DDA>>X<BBB";
  if(mode("settings_diagnostics"))return "PDDDDDDDDDAAX";
  if(mode("toolbar_assign_app"))return "PDDDDDDDDAADAA";
  if(mode("toolbar_launch")||mode("toolbar_custom_launch"))return ".......DA";
@@ -225,6 +238,7 @@ static const char*script(void){
  if(mode("lr_pages"))return "......><";
  if(mode("ds_pages"))return "......>>A";
  if(mode("dock"))return "...DADABB";
+ if(mode("dock_focus_motion"))return "...D.r.rAADAB";
  if(mode("recovery"))return "........P";
  return "";
 }
@@ -236,6 +250,7 @@ static u64 key(char k){
 static u64 script_key(const char*s,unsigned frame){for(;*s;s++){if(*s==' ')continue;if(!--frame)return key(*s);}return 0;}
 u64 padGetButtonsDown(PadState*p){
  if(mode("local_update_changed")&&p->frame==15){FILE*f=fopen("sdmc:/switch/Plaza-NX2/update-inbox/switch/Plaza-NX2/Plaza-NX2.nro","r+b");assert(f&&fputc(77,f)!=EOF&&!fclose(f));}
+ if(mode("rom_gc_content_changed")&&p->frame==24){FILE*f=fopen("sdmc:/roms/A Synthetic GC.gcm","wb");assert(f&&fwrite("BAD",1,3,f)==3&&fclose(f)==0);}
  if(mode("rom_content_changed")&&p->frame==24){FILE*f=fopen("sdmc:/roms/A Synthetic NES.nes","wb");assert(f&&fwrite("BAD",1,3,f)==3&&fclose(f)==0);}
  if(mode("stream_changed")&&p->frame==27){FILE*f=fopen("sdmc:/switch/moonlight-nx2/moonlight-nx2.nro","r+b");assert(f);fputc(77,f);assert(!fclose(f));}
 
@@ -253,12 +268,13 @@ bool appletMainLoop(void){
  if(mode("idle_artwork"))svcSleepThread(8000000);
  if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(local_update_mode()||rom_mode()||mode("store_ui")||stream_mode()||mode("local_player")||mode("local_playlist")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(mode("idle_artwork")?70u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ return ++loops<=(mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
 bool envHasNextLoad(void){return mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
  if(mode("runtime_open")){assert(!strcmp(p,"sdmc:/switch/butterscotch/butterscotch.nro")&&!strcmp(a,"\"sdmc:/switch/butterscotch/butterscotch.nro\""));handoff_attempts++;loads++;return 0;}
  if(mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")){assert(!strcmp(p,"sdmc:/switch/test.nro")&&!strcmp(a,"\"sdmc:/switch/test.nro\""));handoff_attempts++;loads++;return 0;}
+ if(mode("rom_gc_launch")){assert(!strcmp(p,"sdmc:/switch/dolphin/plz_test_dolphin.nro"));assert(!strcmp(a,"\"sdmc:/switch/dolphin/plz_test_dolphin.nro\" --game \"sdmc:/roms/A Synthetic GC.gcm\""));handoff_attempts++;loads++;return 0;}
  if(rom_mode()){assert(mode("rom_launch")||mode("rom_touch_launch")||mode("rom_home_launch"));assert(!strcmp(p,"sdmc:/retroarch/cores/plz_test_rom_core.nro"));assert(!strcmp(a,"\"sdmc:/retroarch/cores/plz_test_rom_core.nro\" \"sdmc:/roms/A Synthetic NES.nes\""));handoff_attempts++;loads++;return 0;}
  if(stream_mode()){assert(mode("stream_launch")||mode("stream_rejected"));assert(!strcmp(p,"sdmc:/switch/moonlight-nx2/moonlight-nx2.nro")&&!strcmp(a,"\"sdmc:/switch/moonlight-nx2/moonlight-nx2.nro\""));handoff_attempts++;if(mode("stream_rejected"))return 1;loads++;return 0;}
 
@@ -306,7 +322,7 @@ Result nsGetApplicationControlData2(NsApplicationControlSource source,u64 id,NsA
 Result nsGetApplicationDesiredLanguage(NacpStruct*n,NacpLanguageEntry**e){assert(n->titles_data_format==0);*e=&n->lang_data.lang[0];return 0;}
 Result pdmqryInitialize(void){return installed_mode()?0:1;}void pdmqryExit(void){assert(installed_mode());}
 Result pdmqryQueryLastPlayTime(bool flag,PdmLastPlayTime*p,const u64*id,s32 count,s32*n){assert(!flag&&count==1);*n=1;*p=(PdmLastPlayTime){.application_id=*id,.last_played_minutes=20,.flag=1};return 0;}
-AppletType appletGetAppletType(void){return AppletType_Application;}
+AppletType appletGetAppletType(void){if(mode("rom_gc_applet")){standalone_mode_queries++;return AppletType_LibraryApplet;}return AppletType_Application;}
 Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert(installed_mode()&&id==0x111&&!s);system_launches++;return 0;}
 
 /* Synthetic system service readings used only to verify adapter paths. */
@@ -327,7 +343,7 @@ Result fsOpenSdCardFileSystem(FsFileSystem*s){assert(mode("system"));sd_opens++;
 void fsFsClose(FsFileSystem*s){assert(s->open);s->open=0;sd_closes++;}
 Result fsFsGetTotalSpace(FsFileSystem*s,const char*p,s64*v){assert(s->open&&!strcmp(p,"/"));sd_reads++;*v=2000;return 0;}
 Result fsFsGetFreeSpace(FsFileSystem*s,const char*p,s64*v){assert(s->open&&!strcmp(p,"/"));sd_reads++;*v=500;return 0;}
-u64 armGetSystemTick(void){return loops*(mode("hotstuck")?UINT64_C(20000000000):mode("mouse")||mode("joymouse")||mode("touch")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
+u64 armGetSystemTick(void){return loops*(mode("dock_focus_motion")?UINT64_C(16000000):mode("hotstuck")?UINT64_C(20000000000):mode("mouse")||mode("joymouse")||mode("touch")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
 
 /* Real host worker threads and recording audio service doubles. */
 static void*start_thread(void*ctx){Thread*t=ctx;benchmark_worker=t->benchmark_worker;t->entry(t->arg);return NULL;}
@@ -367,3 +383,18 @@ Result henGetRunningPluginName(Service*h,u32 i,HenPluginName*n){(void)h;(void)i;
 Result henGetPluginProcess(Service*h,const HenPluginName*n,HenPluginProcess*p){(void)h;(void)n;(void)p;return 1;}
 Result henRunPluginAction(Service*h,const HenPluginName*n,HenPluginAction a){(void)h;(void)n;(void)a;return 1;}
 Result henGetPluginActionStatus(Service*h,HenPluginActionStatus*s){(void)h;(void)s;return 1;}
+
+/* Synthetic HID input state, never actual controller or pairing access. */
+void*hidGetSharedmemAddr(void){return mode("controller_status")?&win:NULL;}
+u32 hidGetNpadStyleSet(HidNpadIdType id){assert(mode("controller_status"));controller_queries++;return id==HidNpadIdType_No1?HidNpadStyleTag_NpadFullKey:id==HidNpadIdType_Handheld?HidNpadStyleTag_NpadHandheld:0;}
+static size_t controller_state(HidNpadIdType id,HidNpadCommonState*s,size_t n){assert(mode("controller_status")&&n==1);s->attributes=id==HidNpadIdType_No1?HidNpadAttribute_IsConnected|HidNpadAttribute_IsWired:HidNpadAttribute_IsConnected|HidNpadAttribute_IsLeftConnected|HidNpadAttribute_IsRightConnected;return 1;}
+size_t hidGetNpadStatesFullKey(HidNpadIdType id,HidNpadCommonState*s,size_t n){return controller_state(id,s,n);}
+size_t hidGetNpadStatesHandheld(HidNpadIdType id,HidNpadCommonState*s,size_t n){return controller_state(id,s,n);}
+size_t hidGetNpadStatesJoyDual(HidNpadIdType id,HidNpadCommonState*s,size_t n){return controller_state(id,s,n);}
+size_t hidGetNpadStatesJoyLeft(HidNpadIdType id,HidNpadCommonState*s,size_t n){return controller_state(id,s,n);}
+size_t hidGetNpadStatesJoyRight(HidNpadIdType id,HidNpadCommonState*s,size_t n){return controller_state(id,s,n);}
+size_t hidGetNpadStatesSystemExt(HidNpadIdType id,HidNpadCommonState*s,size_t n){return controller_state(id,s,n);}
+size_t hidGetNpadStatesSystem(HidNpadIdType id,HidNpadCommonState*s,size_t n){return controller_state(id,s,n);}
+size_t hidGetNpadStatesGc(HidNpadIdType id,HidNpadGcState*s,size_t n){HidNpadCommonState c={0};size_t count=controller_state(id,&c,n);s->attributes=c.attributes;return count;}
+void hidGetNpadPowerInfoSingle(HidNpadIdType id,HidPowerInfo*s){assert(id==HidNpadIdType_No1);controller_power_queries++;*s=(HidPowerInfo){.is_powered=true,.battery_level=3};}
+void hidGetNpadPowerInfoSplit(HidNpadIdType id,HidPowerInfo*l,HidPowerInfo*r){assert(id==HidNpadIdType_Handheld);controller_power_queries++;*l=(HidPowerInfo){.is_charging=true,.battery_level=2};*r=(HidPowerInfo){.battery_level=4};}

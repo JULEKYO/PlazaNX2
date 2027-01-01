@@ -6,7 +6,7 @@
 #include <stdio.h>
 #include <stddef.h>
 typedef struct PlzCompressed PlzCompressed;
-typedef enum {PLZ_COMPRESSED_MP3,PLZ_COMPRESSED_FLAC} PlzCompressedKind;
+typedef enum {PLZ_COMPRESSED_MP3,PLZ_COMPRESSED_FLAC,PLZ_COMPRESSED_VORBIS} PlzCompressedKind;
 /* Decoder owns the FILE only after success; caller closes it on failure. */
 PlzCompressed*plz_compressed_open(FILE*,long,PlzCompressedKind,unsigned*,unsigned*,uint64_t*);
 void plz_compressed_close(PlzCompressed*);

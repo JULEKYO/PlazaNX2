@@ -27,7 +27,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Switch 1 / Switch 2 / unknown game categories | Native NS adapter exercised against host doubles; console verification pending |
 | Physical game-card guard | Host-tested exact card identity, missing/different/unknown guard, Retry/Cancel; device NS availability pending |
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
-| Local WAV / Ogg Opus / MP3 / FLAC music and sound effects | Real local library, persistent playlist, playback/seek/loop, theme music and original fallback host-tested; physical playback pending |
+| Local WAV / Ogg Opus and Vorbis / MP3 / FLAC music and sound effects | Real local library, persistent playlist, playback/seek/loop, theme music and original fallback host-tested; physical playback pending |
 | Guarded SD file operations | Read-only browser by default; confirmed copy/move/rename/reversible trash of allowlisted user files, host and simulated FAT tests |
 | Optional emulator library | Real local header-based catalog, search, favorites and persistent Home ROM shortcuts with explicit verified RetroArch Switch 2 handoffs; physical compatibility pending |
 | Store and data add-ons | Offline official HPAK catalog snapshots, guarded HPAK handoff and confirmed local data-package staging/rollback; host-tested |

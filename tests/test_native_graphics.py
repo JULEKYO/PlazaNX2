@@ -3,14 +3,14 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/local_update_view.c","src/updates/local_update.c","src/app/time_capsule.c","src/ui/time_capsule_view.c","src/platform/rom_screen_switch2.c","src/discovery/rom_catalog.c","src/ui/rom_view.c","src/platform/store_worker.c","src/ui/store_view.c","src/addons/addon_package.c","src/addons/hpak_catalog.c","src/platform/switch2_graphics.c","src/app/pc_runtime.c","src/platform/pc_runtime_worker.c","src/ui/pc_runtime_view.c","src/app/session.c","src/app/launch.c","src/app/stream_handoff.c","src/platform/stream_worker.c","src/ui/stream_view.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/compressed_source.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/local_playlist.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/controller_status_switch2.c","src/ui/controller_status_view.c","src/platform/local_update_view.c","src/updates/local_update.c","src/app/time_capsule.c","src/ui/time_capsule_view.c","src/platform/rom_screen_switch2.c","src/discovery/rom_catalog.c","src/ui/rom_view.c","src/platform/store_worker.c","src/ui/store_view.c","src/addons/addon_package.c","src/addons/hpak_catalog.c","src/platform/switch2_graphics.c","src/app/pc_runtime.c","src/platform/pc_runtime_worker.c","src/ui/pc_runtime_view.c","src/app/session.c","src/app/launch.c","src/app/stream_handoff.c","src/platform/stream_worker.c","src/ui/stream_view.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/compressed_source.c","src/audio/vorbis_source.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/local_playlist.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c","src/ui/home_toolbar.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/developer_overlay.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -160,6 +160,23 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     reset("toolbar.v1")
     assert rom.read_bytes()==rom_data and core.read_bytes()==core_data
     rom.unlink();core.unlink();reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
+    # Standalone Switch2 Dolphin route: local synthetic GC header and synthetic
+    # recording-only NRO; no emulator binary/game/saves are downloaded.
+    gc=d/"sdmc:/roms/A Synthetic GC.gcm";gc_data=bytearray(0x440);gc_data[:6]=b"TEST01";struct.pack_into(">I",gc_data,0x1c,0xc2339f3d);gc.write_bytes(gc_data)
+    dolphin=d/"sdmc:/switch/dolphin/plz_test_dolphin.nro";dolphin.parent.mkdir()
+    dolphin.write_bytes(core_data)
+    pretend=dolphin.parent/"dolphin-nx2.nro";pretend.write_bytes(core_data)
+    run("rom_gc_bad_hash",0,"loads=0 system=0");assert not prefs.exists()
+    pretend.unlink()
+    run("rom_gc_link",0,"loads=0 system=0");assert b"host-dolphin-fixture" in prefs.read_bytes() and b"sdmc:/switch/dolphin/plz_test_dolphin.nro" in prefs.read_bytes()
+    run("rom_gc_launch",0,"loads=1 system=0")
+    run("rom_gc_applet",0,"loads=0 system=0")
+    core_data[-1]=1;dolphin.write_bytes(core_data);run("rom_gc_changed",0,"loads=0 system=0");core_data[-1]=0;dolphin.write_bytes(core_data)
+    run("rom_gc_content_changed",0,"loads=0 system=0");assert gc.read_bytes()==b"BAD";gc.write_bytes(gc_data)
+    dolphin.unlink();run("rom_gc_missing",0,"loads=0 system=0")
+    assert gc.read_bytes()==gc_data
+    gc.unlink();reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
+
     # Customization through actual Settings, and exact persisted action after restart.
     toolbar=config.parent/"toolbar.v1"
     run("toolbar_assign_kaihen",0,"loads=0 system=0")
@@ -169,6 +186,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("toolbar_kaihen",0,"loads=0 system=0")
     run("settings_kaihen",0,"loads=0 system=0")
     run("settings_diagnostics",0,"loads=0 system=0")
+    run("controller_status",0,"CONTROLLER_STATUS real UI read-only queries=")
     report=list(config.parent.glob("diagnostic-*.txt"));assert len(report)==1 and report[0].read_bytes().startswith(b"Plaza-NX2")
     hw=report[0].read_bytes();assert b"latest intervals, frozen on opening diagnostics" in hw and b"p95=1000000 us" in hw and b"1% low FPS: 1.000" in hw and b"GPU elapsed query: N/A" in hw and b"sdmc:" not in hw, hw
     report[0].unlink()
@@ -199,6 +217,10 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("fullscreen",0,"begins=14 ends=14 loads=0")
     run("fallback",0,"begins=14 ends=14 loads=0")
     run("dock",0,"begins=14 ends=14 loads=0")
+    run("dock_focus_motion",0,"DOCK_FOCUS real intermediate frame changed")
+    assert "columns=6" in (config.parent/"layout.v1").read_text(), "rapid dock focus must not delay activation"
+    reset("plz-appearance.v1");reset("layout.v1")
+
     run("themegrid",0,"begins=14 ends=14 loads=0")
     layout_file=config.parent/"layout.v1"
     assert "enabled=1" in layout_file.read_text() and "columns=6" in layout_file.read_text() and "rows=2" in layout_file.read_text()

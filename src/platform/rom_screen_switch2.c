@@ -105,21 +105,23 @@ void plz_rom_screen_reopen(PlzRomScreen*s,const char*identity){
 }
 static void scan_refresh(PlzRomScreen*s){Worker*w=s->worker;mutexLock(&w->lock);w->refresh=true;++w->generation;w->state=PLZ_ROMSCAN_ACTIVE;mutexUnlock(&w->lock);notice(s,"Refreshing local ROMs");}
 static void backend_path(PlzRomScreen*s){
-    if(s->option<s->option_count)snprintf(s->path,sizeof s->path,"%s/%s",s->location?"sdmc:/switch/retroarch/cores":"sdmc:/retroarch/cores",s->options[s->option]->filename);
+    if(s->option<s->option_count)(void)plz_rom_backend_default_path(s->options[s->option],s->location!=0,s->path,sizeof s->path);
 }
 static bool pick(PlzRomScreen*s,const PlzRomEntry*e){
     if(!e)return false;
     s->selected=*e;s->option_count=s->option=0;s->location=0;
     for(size_t i=0;i<plz_rom_backend_count()&&s->option_count<PLAN_COUNT;i++){const PlzRomBackend*b=plz_rom_backend_at(i);if(plz_rom_backend_compatible(b,e))s->options[s->option_count++]=b;}
     if(!s->option_count){notice(s,"No direct backend for this format");return false;}
-    backend_path(s);s->stage=SCREEN_PICKER;notice(s,"A verifies and links the selected local core");return true;
+    backend_path(s);s->stage=SCREEN_PICKER;notice(s,"A verifies and links the selected local backend");return true;
 }
+static bool full_application(void){AppletType t=appletGetAppletType();return t==AppletType_Application||t==AppletType_SystemApplication;}
 static void verify(PlzRomScreen*s,const PlzRomBackend*b,VerifyKind kind){
     if(!b||!s->path[0]){notice(s,"Select a compatible backend");return;}
+    if(kind==VERIFY_LAUNCH&&b->requires_full_application&&!full_application()){notice(s,"Backend requires full application memory; launch blocked");return;}
     Worker*w=s->worker;s->verify=kind;s->stage=SCREEN_VERIFY;if(++s->token==0)++s->token;
     mutexLock(&w->lock);w->job=s->selected;snprintf(w->backend,sizeof w->backend,"%s",b->id);snprintf(w->path,sizeof w->path,"%s",s->path);
     w->job_token=s->token;w->plan_pending=true;mutexUnlock(&w->lock);
-    notice(s,kind==VERIFY_LINK?"Verifying installed core SHA-256...":"Rechecking ROM and core before launch...");
+    notice(s,kind==VERIFY_LINK?"Verifying installed backend SHA-256...":"Rechecking ROM and backend before launch...");
 }
 static PlzRomScreenResult list_action(PlzRomScreen*s,PlzRomViewAction a);
 PlzRomScreenResult plz_rom_screen_tick(PlzRomScreen*s,PlzRomLaunchPlan*out){
@@ -142,7 +144,7 @@ PlzRomScreenResult plz_rom_screen_tick(PlzRomScreen*s,PlzRomLaunchPlan*out){
             if(!b||plz_rom_preference_associate(s->prefs,&s->selected,b->id,s->path,true)!=PLZ_ROM_PREF_OK)notice(s,"Could not retain backend association");
             else{(void)plz_rom_view_sync(s->view,state);request_save(s);}
             s->stage=SCREEN_LIST;
-        }else{s->stage=SCREEN_LIST;*out=candidate;return PLZ_ROM_SCREEN_LAUNCH;}
+        }else{s->stage=SCREEN_LIST;if(candidate.requires_full_application&&!full_application()){notice(s,"Backend requires full application memory; launch blocked");return PLZ_ROM_SCREEN_STAY;}*out=candidate;return PLZ_ROM_SCREEN_LAUNCH;}
     }
     return PLZ_ROM_SCREEN_STAY;
 }
@@ -290,7 +292,7 @@ void plz_rom_screen_paint(const PlzRomScreen*s,const PlzPaint*p,PlzStyle st,cons
         button(p,(PlzRect){695,460,465,90},surface,fg,"B Return");return;
     }
     if(s->stage==SCREEN_KEYBOARD){
-        text(p,44,20,1192,60,32,fg,s->search_keys?"Search local ROMs":"Custom core path");
+        text(p,44,20,1192,60,32,fg,s->search_keys?"Search local ROMs":"Custom backend path");
         p->rect(p->ctx,(PlzRect){44,92,1192,65},10,surface);text(p,56,96,1168,55,22,fg,s->keyboard[0]?s->keyboard:"Type a name");
         for(size_t i=0;i<KEY_COUNT;i++)button(p,key_rect(i),s->key==i?accent:surface,fg,i==36?"Space":keyboard[i]);
         button(p,(PlzRect){925,630,290,60},surface,fg,"B Cancel");text(p,44,630,840,60,20,fg,"A Type | X Delete | + Apply");return;
@@ -309,6 +311,7 @@ void plz_rom_screen_paint(const PlzRomScreen*s,const PlzPaint*p,PlzStyle st,cons
     p->rect(p->ctx,(PlzRect){65,110,1150,480},18,surface);text(p,95,145,1090,52,29,fg,s->selected.title);
     text(p,95,225,1090,42,22,fg,s->notice);text(p,95,295,1090,45,20,fg,"Only a verified local backend receives the ROM path.");
     text(p,95,346,1090,45,20,fg,"Actual emulator compatibility and return behavior are not verified.");
+    if(s->option<s->option_count&&s->options[s->option]->requires_full_application)text(p,95,397,1090,36,19,fg,"Requires full application memory; applet-mode launch is blocked.");
     if(s->stage==SCREEN_CONFIRM){button(p,(PlzRect){120,460,465,90},accent,fg,"A Verify and launch");button(p,(PlzRect){695,460,465,90},surface,fg,"B Cancel");}
     else button(p,(PlzRect){350,460,580,90},surface,fg,"B Cancel verification");
 }

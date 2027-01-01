@@ -39,6 +39,10 @@ static PlzRomEntry probe(const char*p,PlzRomSystem sys,PlzRomStatus status){
     PlzRomEntry e;CHECK(plz_rom_probe(root,p,&e));CHECK(e.system==sys);CHECK(e.status==status);CHECK(strlen(e.id)==64);return e;
 }
 static bool always_cancel(void*unused){(void)unused;return true;}
+#if defined(PLZ_HOST_RECORDING) && !defined(__SWITCH__)
+typedef struct {unsigned calls;const char*relative;} Mutation;
+static bool mutate_during_hash(void*arg){Mutation*m=arg;if(++m->calls==2){unsigned char bad[]={1,2,3};write_fixture(m->relative,bad,sizeof bad,sizeof bad);}return false;}
+#endif
 int main(void){
     snprintf(root,sizeof root,"/tmp/plz-rom-fixture-XXXXXX");CHECK(mkdtemp(root)!=NULL);
     dir("roms");dir("roms/nes");dir("roms/nes/日本");dir("elsewhere");dir("roms/saves");dir("kaihen");
@@ -71,8 +75,8 @@ int main(void){
     write_fixture("roms/test.sms",sms,32768,32768);probe("sdmc:/roms/test.sms",PLZ_ROM_SMS,PLZ_ROM_RECOGNIZED);
     h[15]=0x6c;write_fixture("roms/test.gg",sms,32768,32768);free(sms);probe("sdmc:/roms/test.gg",PLZ_ROM_GG,PLZ_ROM_RECOGNIZED);
     memset(b,0,sizeof b);memcpy(b,"TEST01",6);putbe(b+0x1c,0xc2339f3du);
-    write_fixture("roms/test.gcm",b,512,0x440);probe("sdmc:/roms/test.gcm",PLZ_ROM_GAMECUBE,PLZ_ROM_RECOGNIZED);
-    putbe(b+0x18,0x5d1c9ea3u);write_fixture("roms/test-wii.iso",b,512,0x50000);probe("sdmc:/roms/test-wii.iso",PLZ_ROM_WII,PLZ_ROM_RECOGNIZED);
+    write_fixture("roms/test.gcm",b,512,0x440);PlzRomEntry gc=probe("sdmc:/roms/test.gcm",PLZ_ROM_GAMECUBE,PLZ_ROM_RECOGNIZED);
+    putbe(b+0x18,0x5d1c9ea3u);write_fixture("roms/test-wii.iso",b,512,0x50000);PlzRomEntry wii=probe("sdmc:/roms/test-wii.iso",PLZ_ROM_WII,PLZ_ROM_RECOGNIZED);
     iso("roms/test-ps1.iso",1,false);probe("sdmc:/roms/test-ps1.iso",PLZ_ROM_PS1,PLZ_ROM_RECOGNIZED);
     iso("roms/test-ps2.iso",2,false);probe("sdmc:/roms/test-ps2.iso",PLZ_ROM_PS2,PLZ_ROM_RECOGNIZED);
     iso("roms/test-psp.iso",3,false);probe("sdmc:/roms/test-psp.iso",PLZ_ROM_PSP,PLZ_ROM_RECOGNIZED);
@@ -105,15 +109,44 @@ int main(void){
     CHECK(plz_rom_catalog_stats(c).capacity_skipped>0);CHECK(plz_rom_catalog_step(c,1)==PLZ_ROMSCAN_PARTIAL);plz_rom_catalog_free(c);
     c=plz_rom_catalog_new(root,NULL,0,100);CHECK(c);plz_rom_catalog_step(c,2);plz_rom_catalog_cancel(c);CHECK(plz_rom_catalog_step(c,10)==PLZ_ROMSCAN_CANCELLED);plz_rom_catalog_free(c);
     const char*badroot[]={"sdmc:/kaihen"};CHECK(!plz_rom_catalog_new(root,badroot,1,1));
-    CHECK(plz_rom_backend_count()==10);const PlzRomBackend*backend=plz_rom_backend_find("ra-fceumm");CHECK(backend&&strlen(backend->sha256)==64);
+#if defined(PLZ_HOST_RECORDING) && !defined(__SWITCH__)
+    CHECK(plz_rom_backend_count()==13);
+#else
+    CHECK(plz_rom_backend_count()==11);
+#endif
+    const PlzRomBackend*backend=plz_rom_backend_find("ra-fceumm");CHECK(backend&&strlen(backend->sha256)==64);
     PlzRomLaunchPlan plan;CHECK(plz_rom_launch_plan_cancelable(root,&nes,"ra-fceumm","sdmc:/retroarch/cores/fceumm_libretro_libnx.nro",&plan,always_cancel,NULL)==PLZ_ROM_PLAN_CANCELLED);CHECK(!plan.nro[0]&&!plan.argv[0]);CHECK(plz_rom_launch_plan(root,&nes,"ra-mgba","sdmc:/retroarch/cores/mgba_libretro_libnx.nro",&plan)==PLZ_ROM_PLAN_UNSUPPORTED);
     CHECK(plz_rom_launch_plan(root,&nes,"ra-fceumm","sdmc:/retroarch/cores/fceumm_libretro_libnx.nro",&plan)==PLZ_ROM_PLAN_BACKEND_MISSING);
     dir("retroarch");dir("retroarch/cores");memset(b,0,sizeof b);memcpy(b+16,"NRO0",4);
     write_fixture("retroarch/cores/fceumm_libretro_libnx.nro",b,512,512);
     CHECK(plz_rom_launch_plan(root,&nes,"ra-fceumm","sdmc:/retroarch/cores/fceumm_libretro_libnx.nro",&plan)==PLZ_ROM_PLAN_BACKEND_CHANGED);CHECK(!plan.nro[0]&&!plan.argv[0]);
-    CHECK(make_args("sdmc:/switch/Custom folder/cores/fceumm_libretro_libnx.nro",nes.path,&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL);
+    CHECK(make_args(backend,"sdmc:/switch/Custom folder/cores/fceumm_libretro_libnx.nro",nes.path,&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL);
     CHECK(!strcmp(plan.argv,"\"sdmc:/switch/Custom folder/cores/fceumm_libretro_libnx.nro\" \"sdmc:/roms/nes/日本/Game A.nes\""));
-    CHECK(make_args("sdmc:/switch/x\".nro",nes.path,&plan)==PLZ_ROM_PLAN_INVALID);
+    CHECK(make_args(backend,"sdmc:/switch/x\".nro",nes.path,&plan)==PLZ_ROM_PLAN_INVALID);
+    const PlzRomBackend*dolphin=plz_rom_backend_find("dolphin-nx2-1.2.6");
+    CHECK(dolphin&&dolphin->route==PLZ_ROM_ROUTE_GAME_FLAG&&dolphin->requires_full_application&&!strcmp(dolphin->sha256,"fb6636ee3f65ae2d5f933a701f904579e021d7c0fdaeeb276eea3c1b20401671"));
+    CHECK(plz_rom_backend_compatible(dolphin,&gc)&&plz_rom_backend_compatible(dolphin,&wii)&&!plz_rom_backend_compatible(dolphin,&nes)&&!plz_rom_backend_compatible(dolphin,&group));
+    CHECK(!plz_rom_backend_compatible(backend,&gc));PlzRomEntry wrong=gc;strcpy(wrong.path,"sdmc:/roms/wii.gcm");wrong.system=PLZ_ROM_WII;CHECK(!plz_rom_backend_compatible(dolphin,&wrong));
+    CHECK(plz_rom_backend_default_path(dolphin,false,p,sizeof p)&&!strcmp(p,"sdmc:/switch/dolphin/dolphin-nx2.nro"));
+    CHECK(plz_rom_backend_default_path(dolphin,true,p,sizeof p)&&!strcmp(p,"sdmc:/switch/dolphin-nx2.nro"));
+    CHECK(!path_allowed("sdmc:/switch/Dolphin/Wii/title/test.iso",false,false)&&!path_allowed("sdmc:/switch/dolphin/GC/test.gcm",false,false)&&path_allowed("sdmc:/switch/dolphin/Games/test.iso",false,false));
+    CHECK(path_allowed("sdmc:/switch/dolphin/dolphin-nx2.nro",false,true)&&!path_allowed("sdmc:/switch/dolphin/Wii/dolphin-nx2.nro",false,true));
+    CHECK(plz_rom_launch_plan(root,&gc,dolphin->id,p,&plan)==PLZ_ROM_PLAN_BACKEND_MISSING&&!plan.nro[0]&&!plan.argv[0]);
+    dir("switch");dir("switch/dolphin");memset(b,0,sizeof b);memcpy(b+16,"NRO0",4);write_fixture("switch/dolphin/dolphin-nx2.nro",b,512,512);
+    CHECK(plz_rom_launch_plan(root,&gc,dolphin->id,"sdmc:/switch/dolphin/dolphin-nx2.nro",&plan)==PLZ_ROM_PLAN_BACKEND_CHANGED&&!plan.nro[0]&&!plan.argv[0]);
+    CHECK(plz_rom_launch_plan(root,&gc,dolphin->id,"sdmc:/switch/dolphin/dolphin.nro",&plan)==PLZ_ROM_PLAN_INVALID);
+    CHECK(make_args(dolphin,"sdmc:/switch/dolphin/dolphin-nx2.nro","sdmc:/roms/Some Game.gcm",&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL&&plan.requires_full_application);
+    CHECK(!strcmp(plan.argv,"\"sdmc:/switch/dolphin/dolphin-nx2.nro\" --game \"sdmc:/roms/Some Game.gcm\""));
+#if defined(PLZ_HOST_RECORDING) && !defined(__SWITCH__)
+    memset(b,0,sizeof b);memcpy(b+16,"NRO0",4);putle(b+24,512);
+    write_fixture("switch/dolphin/plz_test_dolphin.nro",b,512,512);
+    const char*fixture="sdmc:/switch/dolphin/plz_test_dolphin.nro";
+    CHECK(plz_rom_launch_plan(root,&gc,"host-dolphin-fixture",fixture,&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL&&plan.requires_full_application);
+    CHECK(!strcmp(plan.argv,"\"sdmc:/switch/dolphin/plz_test_dolphin.nro\" --game \"sdmc:/roms/test.gcm\""));
+    Mutation mutation={0,"roms/test.gcm"};
+    CHECK(plz_rom_launch_plan_cancelable(root,&gc,"host-dolphin-fixture",fixture,&plan,mutate_during_hash,&mutation)==PLZ_ROM_PLAN_CONTENT_CHANGED);
+    CHECK(!plan.nro[0]&&!plan.argv[0]&&mutation.calls>=3);
+#endif
     memset(b,0,sizeof b);write_fixture("roms/nes/日本/Game A.nes",b,16,16);
     CHECK(plz_rom_launch_plan(root,&nes,"ra-fceumm","sdmc:/retroarch/cores/fceumm_libretro_libnx.nro",&plan)==PLZ_ROM_PLAN_CONTENT_CHANGED);
     dir("plz-config");host("plz-config",p);

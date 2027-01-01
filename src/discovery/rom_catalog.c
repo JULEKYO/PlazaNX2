@@ -29,6 +29,12 @@ static bool protected_part(const char*p,size_t n,bool first){
 static bool path_allowed(const char *p,bool root_allowed,bool backend){
     if(!p||strnlen(p,PLZ_ROM_PATH_CAP)>=PLZ_ROM_PATH_CAP||strncmp(p,"sdmc:/",6))return false;
     p+=6;if(!*p)return root_allowed;
+    /* Dolphin manages its own emulated NAND, memory cards, state and cache.
+       Never recurse through those trees; permit explicitly named ROM libraries. */
+    if(strlen(p)>15&&eq_n(p,15,"switch/dolphin/")){
+        const char*child=p+15;const char*slash=strchr(child,'/');size_t len=slash?(size_t)(slash-child):strlen(child);
+        if(!eq_n(child,len,"roms")&&!eq_n(child,len,"games")&&!(backend&&!slash))return false;
+    }
     bool first=true;while(*p){const char*s=strchr(p,'/');size_t n=s?(size_t)(s-p):strlen(p);
         if(!n||p[0]=='.'||p[n-1]==' '||p[n-1]=='.')return false;
         for(size_t i=0;i<n;i++){unsigned char c=(unsigned char)p[i];if(c<32||c==127||c=='\\'||c==':'||c=='"'||c=='<'||c=='>'||c=='|'||c=='?'||c=='*')return false;}
@@ -421,7 +427,7 @@ const PlzRomEntry*plz_rom_catalog_find(const PlzRomCatalog*c,const char*id){
 PlzRomStats plz_rom_catalog_stats(const PlzRomCatalog*c){PlzRomStats zero={0};return c?c->stats:zero;}
 
 #define RA_URL "https://github.com/NerdsMcGee/retroarch-s2/releases/tag/switch2-v0.5.4"
-#define CORE(id,label,filename,sha,mask,evidence) {id,label,RA_URL,filename "_libretro_libnx.nro",sha,mask,evidence}
+#define CORE(id,label,filename,sha,mask,evidence) {id,label,RA_URL,filename "_libretro_libnx.nro",sha,mask,evidence,PLZ_ROM_ROUTE_POSITIONAL,false}
 static const PlzRomBackend backends[]={
     CORE("ra-fceumm","RetroArch FCEUmm","fceumm","8c0e46da2aabcf6cdf39d7f24d329543394b3c5cfb66f48c44757ac64dbb969e",BIT(PLZ_ROM_NES),PLZ_BACKEND_RELEASE_TESTED),
     CORE("ra-nestopia","RetroArch Nestopia","nestopia","519cb41010984d9dfc340e054ceb0b97554978c6dced10aeb5e2f396f192742e",BIT(PLZ_ROM_NES),PLZ_BACKEND_RELEASE_BUILT),
@@ -432,10 +438,15 @@ static const PlzRomBackend backends[]={
     CORE("ra-melonds","RetroArch melonDS","melonds","6f34374d99433c14f1db69096ed27628ca04706c827da1fcdbef750f0cc855e7",BIT(PLZ_ROM_NDS),PLZ_BACKEND_EXPERIMENTAL),
     CORE("ra-genesis","RetroArch Genesis Plus GX","genesis_plus_gx","965c5f1c8e61fd609aa0630bdcde75ff1a9f2061b8ca33bdead347ccd0a700ad",BIT(PLZ_ROM_GENESIS)|BIT(PLZ_ROM_SMS)|BIT(PLZ_ROM_GG),PLZ_BACKEND_RELEASE_TESTED),
     CORE("ra-pcsx","RetroArch PCSX ReARMed","pcsx_rearmed","75a31e6a401df22eaad53fe4fa7bb83001ddb5ace6437a592f781e7152c12bd9",BIT(PLZ_ROM_PS1),PLZ_BACKEND_RELEASE_TESTED),
-    CORE("ra-stella","RetroArch Stella","stella","e8c1f2b7a2c27a687a18a5c2f2d57748318125303e5ac20f2de6192bc8e68a98",BIT(PLZ_ROM_ATARI2600),PLZ_BACKEND_RELEASE_BUILT)
+    CORE("ra-stella","RetroArch Stella","stella","e8c1f2b7a2c27a687a18a5c2f2d57748318125303e5ac20f2de6192bc8e68a98",BIT(PLZ_ROM_ATARI2600),PLZ_BACKEND_RELEASE_BUILT),
+    /* Pinned stand-alone Switch 2 artifact, distinct from upstream Switch1.
+       Tagged DolphinSwitch/Main.cpp accepts --game and requires application mode.
+       Release artifact SHA-256 published by GitHub expanded assets. */
+    {"dolphin-nx2-1.2.6","Dolphin NX2 1.2.6","https://github.com/NaGaa95/dolphin-nx/releases/tag/1.2.6","dolphin-nx2.nro","fb6636ee3f65ae2d5f933a701f904579e021d7c0fdaeeb276eea3c1b20401671",BIT(PLZ_ROM_GAMECUBE)|BIT(PLZ_ROM_WII),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_GAME_FLAG,true}
 #if defined(PLZ_HOST_RECORDING) && !defined(__SWITCH__)
     /* Synthetic fixture only: never compiled by native SDK build. */
-    ,{"host-fixture","Host recording fixture","host-only","plz_test_rom_core.nro","bf19b5951daedbf3948620a3b603526888c331cdc97a019386230baf8c29488a",BIT(PLZ_ROM_NES),PLZ_BACKEND_EXPERIMENTAL}
+    ,{"host-fixture","Host recording fixture","host-only","plz_test_rom_core.nro","bf19b5951daedbf3948620a3b603526888c331cdc97a019386230baf8c29488a",BIT(PLZ_ROM_NES),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_POSITIONAL,false}
+    ,{"host-dolphin-fixture","Host standalone fixture","host-only","plz_test_dolphin.nro","bf19b5951daedbf3948620a3b603526888c331cdc97a019386230baf8c29488a",BIT(PLZ_ROM_GAMECUBE)|BIT(PLZ_ROM_WII),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_GAME_FLAG,true}
 #endif
 };
 size_t plz_rom_backend_count(void){return sizeof backends/sizeof *backends;}
@@ -468,20 +479,28 @@ static bool ext_compatible(PlzRomSystem s,const char*ext){
     default:return false;
     }
 }
+bool plz_rom_backend_default_path(const PlzRomBackend*b,bool alternate,char*out,size_t cap){
+    if(!b||!out||!cap)return false;
+    const char*dir=b->route==PLZ_ROM_ROUTE_GAME_FLAG?(alternate?"sdmc:/switch":"sdmc:/switch/dolphin"):(alternate?"sdmc:/switch/retroarch/cores":"sdmc:/retroarch/cores");
+    int n=snprintf(out,cap,"%s/%s",dir,b->filename);if(n<0||(size_t)n>=cap){out[0]=0;return false;}return true;
+}
 bool plz_rom_backend_compatible(const PlzRomBackend*b,const PlzRomEntry*e){
-    return b&&e&&e->status==PLZ_ROM_RECOGNIZED&&e->system>PLZ_ROM_UNKNOWN&&e->system<PLZ_ROM_SYSTEM_COUNT&&
-        memchr(e->path,0,sizeof e->path)&&(b->system_mask&BIT(e->system))&&ext_compatible(e->system,extension(e->path));
+    if(!b||!e||e->status!=PLZ_ROM_RECOGNIZED||e->system<=PLZ_ROM_UNKNOWN||e->system>=PLZ_ROM_SYSTEM_COUNT||
+       !memchr(e->path,0,sizeof e->path)||e->container!=PLZ_ROM_CONTAINER_NONE||!(b->system_mask&BIT(e->system)))return false;
+    const char*ext=extension(e->path);
+    if(b->route==PLZ_ROM_ROUTE_GAME_FLAG)return e->system==PLZ_ROM_GAMECUBE?(eq(ext,"iso")||eq(ext,"gcm")):e->system==PLZ_ROM_WII&&eq(ext,"iso");
+    return ext_compatible(e->system,ext);
 }
 const char*plz_rom_plan_result_text(PlzRomPlanResult r){
     static const char*names[]={"Experimental handoff ready","Invalid selection","ROM changed or missing","Direct handoff unsupported","Backend not installed","Backend hash mismatch","Loader arguments too long","Verification cancelled"};
     return (unsigned)r<sizeof names/sizeof *names?names[r]:"Unknown launch state";
 }
-static PlzRomPlanResult make_args(const char*backend,const char*rom,PlzRomLaunchPlan*out){
+static PlzRomPlanResult make_args(const PlzRomBackend*b,const char*backend,const char*rom,PlzRomLaunchPlan*out){
     if(!path_allowed(backend,false,true)||!path_allowed(rom,false,false))return PLZ_ROM_PLAN_INVALID;
     if(strlen(backend)>=sizeof out->nro)return PLZ_ROM_PLAN_ARG_TOO_LONG;
-    int n=snprintf(out->argv,sizeof out->argv,"\"%s\" \"%s\"",backend,rom);
+    int n=snprintf(out->argv,sizeof out->argv,b->route==PLZ_ROM_ROUTE_GAME_FLAG?"\"%s\" --game \"%s\"":"\"%s\" \"%s\"",backend,rom);
     if(n<0||(size_t)n>=sizeof out->argv){memset(out,0,sizeof *out);return PLZ_ROM_PLAN_ARG_TOO_LONG;}
-    snprintf(out->nro,sizeof out->nro,"%s",backend);
+    snprintf(out->nro,sizeof out->nro,"%s",backend);out->requires_full_application=b->requires_full_application;
     return PLZ_ROM_PLAN_OK_EXPERIMENTAL;
 }
 PlzRomPlanResult plz_rom_launch_plan_cancelable(const char*root,const PlzRomEntry*e,const char*id,const char*path,PlzRomLaunchPlan*out,PlzRomPlanCancel cancel,void*context){
@@ -498,7 +517,11 @@ PlzRomPlanResult plz_rom_launch_plan_cancelable(const char*root,const PlzRomEntr
     char digest[65];bool matches=backend_digest(f,&s,digest,cancel,context)&&!strcmp(digest,b->sha256);fclose(f);
     if(cancel&&cancel(context))return PLZ_ROM_PLAN_CANCELLED;
     if(!matches)return PLZ_ROM_PLAN_BACKEND_CHANGED;
-    return make_args(path,e->path,out);
+    /* Backend hashing can take a while on SD: recheck the selected ROM
+       after it, too, rather than dispatch a stale metadata snapshot. */
+    if(!plz_rom_probe(root,e->path,&fresh)||fresh.status!=PLZ_ROM_RECOGNIZED||fresh.system!=e->system||fresh.bytes!=e->bytes||fresh.mtime!=e->mtime||strcmp(fresh.id,e->id))return PLZ_ROM_PLAN_CONTENT_CHANGED;
+    if(cancel&&cancel(context))return PLZ_ROM_PLAN_CANCELLED;
+    return make_args(b,path,e->path,out);
 }
 PlzRomPlanResult plz_rom_launch_plan(const char*root,const PlzRomEntry*e,const char*id,const char*path,PlzRomLaunchPlan*out){
     return plz_rom_launch_plan_cancelable(root,e,id,path,out,NULL,NULL);

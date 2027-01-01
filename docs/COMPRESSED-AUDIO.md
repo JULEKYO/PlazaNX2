@@ -5,7 +5,8 @@ Real optional decoders are compiled into the native graphics target using
 network streaming or external services are included. User-provided music
 only, plus any independently configured original Plaza fallback already
 present in the launcher. WAV and the existing libopusfile path are unchanged.
-Ogg Vorbis is not implemented; Ogg Opus remains supported with libopusfile.
+Ogg Vorbis is supported by the separate pinned stb_vorbis adapter; see
+[VORBIS-AUDIO.md](VORBIS-AUDIO.md). Ogg Opus remains supported with libopusfile.
 
 ## Source and notices
 

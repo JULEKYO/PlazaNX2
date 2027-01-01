@@ -557,7 +557,7 @@ test: test-discord-companion
 .PHONY: test-original-music
 test-original-music:
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_OPUSFILE -DPLZ_HAVE_COMPRESSED $$(pkg-config --cflags opusfile) -Isrc/audio src/audio/mixer.c src/audio/music_source.c src/audio/compressed_source.c tests/test_original_music.c $$(pkg-config --libs opusfile) -lm -o $(BUILD)/test_original_music
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_OPUSFILE -DPLZ_HAVE_COMPRESSED $$(pkg-config --cflags opusfile) -Isrc/audio src/audio/mixer.c src/audio/music_source.c src/audio/compressed_source.c src/audio/vorbis_source.c tests/test_original_music.c $$(pkg-config --libs opusfile) -lm -o $(BUILD)/test_original_music
 	./$(BUILD)/test_original_music assets/music/quiet-orbit.opus
 
 .PHONY: test-verify-plaza-zip
@@ -578,3 +578,31 @@ test-local-playlist: $(BUILD)/test_local_playlist
 $(BUILD)/test_local_playlist: src/audio/local_playlist.c tests/test_local_playlist.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/audio $^ -o $@
+
+.PHONY: test-toolbar-focus-motion
+test-toolbar-focus-motion:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core src/ui/menu_view.c src/ui/raster.c src/ui/home_toolbar.c src/core/library.c tests/test_toolbar_focus_motion.c -o $(BUILD)/test_toolbar_focus_motion
+	./$(BUILD)/test_toolbar_focus_motion
+test: test-toolbar-focus-motion
+
+.PHONY: test-vorbis-audio test-vorbis-audio-sanitize
+test-vorbis-audio:
+	python3 tests/test_vorbis_audio.py
+test-vorbis-audio-sanitize:
+	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_vorbis_audio.py
+
+.PHONY: test-controller-status
+test-controller-status:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Itests/native_graphics_stub -Isrc/platform -Isrc/ui src/platform/controller_status_switch2.c src/ui/controller_status_view.c tests/test_controller_status.c -o $(BUILD)/test_controller_status
+	./$(BUILD)/test_controller_status
+test: test-controller-status
+
+test: test-rom-standalone
+.PHONY: test-rom-standalone
+test-rom-standalone: $(BUILD)/test_rom_standalone
+	$(BUILD)/test_rom_standalone
+$(BUILD)/test_rom_standalone: src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c src/core/config_replace.h tests/test_rom_catalog.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -Isrc/core tests/test_rom_catalog.c src/core/sha256.c -o $@

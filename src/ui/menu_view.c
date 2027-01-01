@@ -91,7 +91,7 @@ bool plz_menu_layout_config(PlzStyle s,size_t count,size_t selected,const PlzLay
  else if(spec&&s==PLZ_3DS){l->cols=spec->ds3_cols;l->rows=spec->ds3_rows;}
  else if(spec&&s==PLZ_DS){l->cols=spec->ds_cols;l->rows=spec->ds_rows;}
  l->ds_asymmetric=s==PLZ_DS&&!l->custom&&l->cols==2&&l->rows==2;
- l->capacity=l->cols*l->rows;l->count=count;l->text_pct=l->ui_pct=l->access_icon_pct=l->touch_pct=100;l->show_hints=true;l->motion_permille=l->scene_permille=l->feedback_permille=1000;l->feedback_slot=SIZE_MAX;
+ l->capacity=l->cols*l->rows;l->count=count;l->text_pct=l->ui_pct=l->access_icon_pct=l->touch_pct=100;l->show_hints=true;l->motion_permille=l->scene_permille=l->feedback_permille=l->toolbar_focus_permille=1000;l->feedback_slot=SIZE_MAX;
  l->selected=count?(selected<count?selected:count-1):0;
  l->scrolling=!l->custom&&(s==PLZ_3DS||s==PLZ_SWITCH);l->column_major=l->scrolling&&s==PLZ_3DS;
  if(l->scrolling){
@@ -191,6 +191,15 @@ void plz_menu_apply_motion(PlzMenuLayout*l,size_t previous,uint64_t elapsed,unsi
 }
 unsigned plz_motion_progress(uint64_t elapsed,unsigned duration,bool reduced){return reduced||!duration||elapsed>=duration?1000u:(unsigned)(elapsed*1000u/duration);}
 void plz_menu_apply_scene_motion(PlzMenuLayout*l,uint64_t elapsed,unsigned duration,bool reduced){if(l)l->scene_permille=plz_motion_progress(elapsed,duration,reduced);}
+void plz_menu_toolbar_focus_step(PlzToolbarFocusMotion*m,PlzMenuLayout*l,uint64_t now,unsigned duration,bool reduced){
+ if(!m)return;
+ if(!l||!l->dock_focus||!l->toolbar||l->dock_selected>=l->toolbar->count){m->active=false;if(l)l->toolbar_focus_permille=1000;return;}
+ if(!m->active||m->style!=l->style||m->slot!=l->dock_selected){m->active=true;m->style=l->style;m->slot=l->dock_selected;m->started_ms=now;m->settled=false;}
+ /* Reduced motion settles immediately, even if later toggled off while
+    focus stays put. No selection, geometry or hit area changes. */
+ if(reduced||!duration||now<m->started_ms){m->settled=true;l->toolbar_focus_permille=1000;return;}
+ l->toolbar_focus_permille=m->settled?1000:plz_motion_progress(now-m->started_ms,duration,false);if(l->toolbar_focus_permille==1000)m->settled=true;
+}
 void plz_menu_apply_feedback_motion(PlzMenuLayout*l,size_t slot,uint64_t elapsed,unsigned duration,bool reduced){if(l){l->feedback_slot=slot;l->feedback_permille=slot<l->count?plz_motion_progress(elapsed,duration,reduced):1000;}}
 void plz_menu_background_phase(PlzMenuLayout*l,uint64_t elapsed,bool enabled){if(l){l->animate_background=enabled;l->background_phase=(unsigned)(elapsed%8000u)/20u;}}
 static uint32_t blend(uint32_t a,uint32_t b,unsigned mix){unsigned v=0;for(unsigned i=0;i<3;i++){unsigned n=((a>>(8*i)&255u)*(255-mix)+(b>>(8*i)&255u)*mix)/255;v|=n<<(8*i);}return v;}
@@ -367,18 +376,28 @@ static void dock_chip(const PlzPaint*p,PlzRect q,PlzDockAction a,uint32_t surf,u
 }
 /* Prepared visual toolbar has stable original fallback glyphs, independent
  * of any decoded artwork/theme. No library lookup in the paint path. */
+static unsigned focus_remaining(const PlzMenuLayout*l,bool focus){
+ if(!focus||l->toolbar_focus_permille>=1000)return 0;
+ unsigned x=1000-l->toolbar_focus_permille;return x*x/1000;
+}
+static PlzRect focus_glyph(const PlzMenuLayout*l,PlzRect r,unsigned remaining){
+ static const unsigned amplitude[]={5,3,2,6,4,5};
+ unsigned shrink=(remaining*amplitude[l->style]+999)/1000;
+ unsigned limit=(unsigned)(r.w>8?(r.w-8)/2:0);if(shrink>limit)shrink=limit;
+ r.x+=(int)shrink;r.y+=(int)shrink;r.w-=2*(int)shrink;r.h-=2*(int)shrink;return r;
+}
 static void custom_dock(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uint32_t txt,uint32_t accent){
  if(!l->toolbar)return;
  for(unsigned i=0;i<l->toolbar->count&&i<PLZ_TOOLBAR_MAX;i++){
-  const PlzToolbarVisual*v=&l->toolbar->slot[i];PlzRect q=v->rect;bool focus=l->dock_focus&&l->dock_selected==i;uint32_t fg=v->available?txt:blend(txt,card,170);
-  if(l->custom){R(p,q.x,q.y,q.w,q.h,5,focus?accent:card);R(p,q.x+2,q.y+2,q.w-4,q.h-4,4,card);bool label=q.w>=86&&q.h>=42;int side=q.h-8;if(label)side=q.h>=60?q.h-26:q.h-8;if(side>q.w-8)side=q.w-8;if(side>60)side=60;int gx=q.x+(q.w-side)/2,gy=q.y+(q.h-side)/2;if(label&&q.h>=60)gy=q.y+4;else if(label){gx=q.x+4;side=side>q.w/3?q.w/3:side;}plz_system_icon_paint(p,v->icon,(PlzRect){gx,gy,side,side},focus?accent:fg,card,v->available?PLZ_SYS_NORMAL:PLZ_SYS_DISABLED);if(label){PlzRect tr=q.h>=60?(PlzRect){q.x+2,q.y+q.h-22,q.w-4,20}:(PlzRect){gx+side+2,q.y+2,q.w-side-8,q.h-4};T(p,tr.x,tr.y,tr.w,tr.h,17,fg,PLZ_TEXT_CENTER,v->label);}}
+  const PlzToolbarVisual*v=&l->toolbar->slot[i];PlzRect q=v->rect;bool focus=l->dock_focus&&l->dock_selected==i;unsigned remaining=focus_remaining(l,focus);uint32_t fg=v->available?txt:blend(txt,card,170);
+  if(l->custom){int border=2+(int)(remaining*2/1000);R(p,q.x,q.y,q.w,q.h,5,focus?accent:card);R(p,q.x+border,q.y+border,q.w-2*border,q.h-2*border,4,card);bool label=q.w>=86&&q.h>=42;int side=q.h-8;if(label)side=q.h>=60?q.h-26:q.h-8;if(side>q.w-8)side=q.w-8;if(side>60)side=60;int gx=q.x+(q.w-side)/2,gy=q.y+(q.h-side)/2;if(label&&q.h>=60)gy=q.y+4;else if(label){gx=q.x+4;side=side>q.w/3?q.w/3:side;}plz_system_icon_paint(p,v->icon,focus_glyph(l,(PlzRect){gx,gy,side,side},remaining),focus?accent:fg,card,v->available?PLZ_SYS_NORMAL:PLZ_SYS_DISABLED);if(label){PlzRect tr=q.h>=60?(PlzRect){q.x+2,q.y+q.h-22,q.w-4,20}:(PlzRect){gx+side+2,q.y+2,q.w-side-8,q.h-4};T(p,tr.x,tr.y,tr.w,tr.h,17,fg,PLZ_TEXT_CENTER,v->label);}}
   else if(l->style>=PLZ_WII_U){int side=l->style==PLZ_SWITCH_2?78:l->style==PLZ_SWITCH?88:72;int y=q.y+5,x=q.x+(q.w-side)/2;int round=l->style==PLZ_WII_U?15:side/2;
-   if(focus)R(p,x-4,y-4,side+8,side+8,round,accent);
+   if(focus){int ring=4-(l->strong_outline?0:(int)(remaining*2/1000));R(p,x-ring,y-ring,side+2*ring,side+2*ring,round,accent);}
    R(p,x,y,side,side,round,card);
-   int glyph=side-22;plz_system_icon_paint(p,v->icon,(PlzRect){x+11,y+11,glyph,glyph},v->available?accent:fg,card,v->available?PLZ_SYS_NORMAL:PLZ_SYS_DISABLED);
+   int glyph=side-22;plz_system_icon_paint(p,v->icon,focus_glyph(l,(PlzRect){x+11,y+11,glyph,glyph},remaining),v->available?accent:fg,card,v->available?PLZ_SYS_NORMAL:PLZ_SYS_DISABLED);
    int label_y=q.y+side+8,label_h=q.y+q.h-label_y-4;if(label_h>27)label_h=27;
    T(p,q.x+5,label_y,q.w-10,label_h,l->text_pct>=125&&q.w<=112?15:17,fg,PLZ_TEXT_CENTER,v->label);
-  }else{R(p,q.x,q.y,q.w,q.h,8,focus?accent:card);R(p,q.x+3,q.y+3,q.w-6,q.h-6,6,card);int side=q.h-8;plz_system_icon_paint(p,v->icon,(PlzRect){q.x+5,q.y+4,side,side},focus?accent:fg,card,v->available?PLZ_SYS_NORMAL:PLZ_SYS_DISABLED);T(p,q.x+side+8,q.y,q.w-side-13,q.h,17,fg,PLZ_TEXT_CENTER,v->label);}
+  }else{int border=3+(int)(remaining*2/1000);R(p,q.x,q.y,q.w,q.h,8,focus?accent:card);R(p,q.x+border,q.y+border,q.w-2*border,q.h-2*border,6,card);int side=q.h-8;plz_system_icon_paint(p,v->icon,focus_glyph(l,(PlzRect){q.x+5,q.y+4,side,side},remaining),focus?accent:fg,card,v->available?PLZ_SYS_NORMAL:PLZ_SYS_DISABLED);T(p,q.x+side+8,q.y,q.w-side-13,q.h,17,fg,PLZ_TEXT_CENTER,v->label);}
  }
 }
 static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius,uint32_t muted){

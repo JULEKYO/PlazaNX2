@@ -77,7 +77,7 @@ void plz_local_view_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,un
  if(!v||!s||!p||!p->rect||!p->text)return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  rect(p,(PlzRect){0,0,1280,720},0,bg);txt(p,(PlzRect){48,24,1180,42},34,text,"Plaza-NX2 / Local Music");
- char b[192];snprintf(b,sizeof b,"%zu tracks | My Playlist: %zu | WAV / Opus / MP3 / FLAC",s->catalog.count,s->playlist_count);txt(p,(PlzRect){48,78,835,30},19,text,b);
+ char b[192];snprintf(b,sizeof b,"%zu tracks | My Playlist: %zu | WAV / Opus / MP3 / FLAC / Vorbis",s->catalog.count,s->playlist_count);txt(p,(PlzRect){48,78,835,30},19,text,b);
  if(s->busy){if(s->playlist_busy)snprintf(b,sizeof b,"Saving playlist...");else snprintf(b,sizeof b,"Reading library: %llu visited, %zu recognized",(unsigned long long)s->catalog.visited,s->catalog.count);txt(p,(PlzRect){58,141,550,48},20,text,b);}
  else if(!s->count)txt(p,(PlzRect){58,141,550,90},22,text,s->playlist_selected?"My Playlist is empty. Switch to All Tracks and add tracks.":"No recognized local tracks. Add supported audio; Refresh.");
  for(size_t i=0;i<s->count;i++){

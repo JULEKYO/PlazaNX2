@@ -275,3 +275,26 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
   accesses playable subset of chosen source. Edits require Stop; never alters
   media. Host real PCM playback, restart persistence, controller/touch, full
   native recording and real GLES tests pass. No physical output claim.
+
+### R49 animation and local Ogg formats
+
+- Style-specific 140 ms toolbar focus easing, immediate selected accent
+  and action dispatch, unchanged hitboxes, reduced-motion and stronger
+  selection respected. Twenty-four CPU/GPU visual cases match the exact
+  settled/reduced frames, no extra draw submissions. Timing on host Mesa
+  shows no systematic caller-side cost; physical motion/FPS untested.
+- Real Ogg Vorbis streaming distinct from Opus-in-Ogg, bounded checked
+  Ogg container framing and a fixed 4 MiB decoder arena. Synthetic
+  48 kHz stereo/44.1 kHz mono reference, seek, loop, corrupted input
+  and genuine linked Opus coexistence verified. Existing pinned stb
+  license applies; no bundled copyrighted audio.
+- Real read-only HID controller status, eight reported player slots and
+  handheld, coarse battery levels only when available, style/connection
+  info, 1s refresh only when open. No reconfiguration of controller input,
+  pairing or system Bluetooth state; unknown slots remain unreported.
+- Standalone GameCube/Wii backend: actual pinned Switch 2 NRO release
+  Dolphin-nx 1.2.6, documented `--game` route, exact SHA review and both
+  ROM/provider freshness checks. Only header-validated user-provided
+  ISO/GCM in ordinary full-memory launch context. Applet workflows,
+  unsupported formats and stale/missing provider are refused. No ROM,
+  BIOS, memory cards or save migration; hardware execution pending.

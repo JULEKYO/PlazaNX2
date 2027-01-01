@@ -13,5 +13,5 @@ with tempfile.TemporaryDirectory() as td:
     trunc=(music/"Tone.flac").read_bytes();(music/"Trunc.flac").write_bytes(trunc[:len(trunc)*2//3])
     shutil.copyfile(music/"Tone.flac",d/"music.flac")
     exe=d/"test_codec";flags=["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else ["-O2"]
-    subprocess.run(["cc","-DPLZ_HAVE_COMPRESSED","-std=c11","-pedantic","-Wall","-Wextra","-Werror",*flags,"-I"+str(root/"src/audio"),*[str(root/p) for p in ("src/audio/mixer.c","src/audio/compressed_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/music_source.c","tests/test_compressed_audio.c")],"-o",str(exe)],check=True)
+    subprocess.run(["cc","-DPLZ_HAVE_COMPRESSED","-std=c11","-pedantic","-Wall","-Wextra","-Werror",*flags,"-I"+str(root/"src/audio"),*[str(root/p) for p in ("src/audio/mixer.c","src/audio/compressed_source.c","src/audio/vorbis_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/music_source.c","tests/test_compressed_audio.c")],"-lm","-o",str(exe)],check=True)
     subprocess.run([exe,d],check=True)

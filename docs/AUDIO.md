@@ -113,5 +113,5 @@ renderer path. See `assets/music/README.md` for creation/verification details.
 The native graphics target now supports bounded local MP3 and native FLAC
 through pinned MIT-0 dr_libs codecs. See [COMPRESSED-AUDIO.md](COMPRESSED-AUDIO.md)
 for exact supported geometry, source/license provenance and tests. Existing
-WAV/Opus and the original fallback remain available; Ogg Vorbis is not
-supported.
+WAV/Opus and the original fallback remain available. Native Ogg Vorbis is
+also supported through the bounded [Vorbis adapter](VORBIS-AUDIO.md).

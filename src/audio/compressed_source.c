@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: ISC */
 #include "compressed_source.h"
+#include "vorbis_source.h"
 #include <limits.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,7 +17,7 @@
 #define ALLOC_LIMIT (4u*1024u*1024u)
 #define MAX_SECONDS (2u*3600u)
 typedef union {max_align_t align;size_t bytes;} Header;
-struct PlzCompressed {FILE*f;long size;size_t allocated;bool failed,mp3_open;PlzCompressedKind kind;drmp3 mp3;drflac*flac;};
+struct PlzCompressed {FILE*f;long size;size_t allocated;bool failed,mp3_open;PlzCompressedKind kind;drmp3 mp3;drflac*flac;PlzVorbis*vorbis;};
 static void*codec_malloc(size_t n,void*x){PlzCompressed*c=x;if(!n||n>ALLOC_LIMIT-c->allocated)return NULL;Header*h=malloc(sizeof *h+n);if(!h)return NULL;h->bytes=n;c->allocated+=n;return h+1;}
 static void codec_free(void*p,void*x){if(p){PlzCompressed*c=x;Header*h=(Header*)p-1;c->allocated-=h->bytes;free(h);}}
 static void*codec_realloc(void*p,size_t n,void*x){if(!p)return codec_malloc(n,x);if(!n){codec_free(p,x);return NULL;}PlzCompressed*c=x;Header*h=(Header*)p-1;size_t old=h->bytes;if(n>ALLOC_LIMIT-(c->allocated-old))return NULL;h=realloc(h,sizeof *h+n);if(!h)return NULL;h->bytes=n;c->allocated=c->allocated-old+n;return h+1;}
@@ -66,13 +67,13 @@ static bool flac_geometry(FILE*f,long size,unsigned*rate,unsigned*channels,uint6
  while(!last){if(++count>128||p>size-4||!at(f,p,h,4))return false;last=!!(h[0]&128u);long n=((long)h[1]<<16)|((long)h[2]<<8)|h[3];if((h[0]&127u)==0||(h[0]&127u)==127||n>size-p-4)return false;p+=4+n;if(p>META_LIMIT)return false;}
  return p<size;
 }
-static void release(PlzCompressed*c,bool close_file){if(!c)return;if(c->mp3_open)drmp3_uninit(&c->mp3);if(c->flac)drflac_close(c->flac);if(close_file)fclose(c->f);free(c);}
+static void release(PlzCompressed*c,bool close_file){if(!c)return;if(c->mp3_open)drmp3_uninit(&c->mp3);if(c->flac)drflac_close(c->flac);plz_vorbis_close(c->vorbis);if(close_file)fclose(c->f);free(c);}
 PlzCompressed*plz_compressed_open(FILE*f,long size,PlzCompressedKind kind,unsigned*rate,unsigned*channels,uint64_t*total){
  if(!f||size<12||size>COMPRESSED_LIMIT||!rate||!channels||!total)return NULL;
  unsigned hz=0,ch=0;uint64_t frames=0;
  if(kind==PLZ_COMPRESSED_MP3){if(!mp3_geometry(f,size,&hz,&ch,&frames))return NULL;}
  else if(kind==PLZ_COMPRESSED_FLAC){if(!flac_geometry(f,size,&hz,&ch,&frames))return NULL;}
- else return NULL;
+ else if(kind!=PLZ_COMPRESSED_VORBIS)return NULL;
  if(fseek(f,0,SEEK_SET))return NULL;
  PlzCompressed*c=calloc(1,sizeof *c);if(!c)return NULL;c->f=f;c->size=size;c->kind=kind;
  if(kind==PLZ_COMPRESSED_MP3){drmp3_allocation_callbacks a={c,codec_malloc,codec_realloc,codec_free};
@@ -81,13 +82,13 @@ PlzCompressed*plz_compressed_open(FILE*f,long size,PlzCompressedKind kind,unsign
   uint64_t actual=drmp3_get_pcm_frame_count(&c->mp3);
   if(!actual||actual>frames||frames-actual>10000u||actual>(uint64_t)hz*MAX_SECONDS||c->failed){release(c,false);return NULL;}
   frames=actual;
- }else{drflac_allocation_callbacks a={c,codec_malloc,codec_realloc,codec_free};
+ }else if(kind==PLZ_COMPRESSED_FLAC){drflac_allocation_callbacks a={c,codec_malloc,codec_realloc,codec_free};
   c->flac=drflac_open(read_cb,flac_seek,flac_tell,c,&a);
   if(!c->flac||c->flac->sampleRate!=hz||c->flac->channels!=ch||c->flac->totalPCMFrameCount!=frames||c->failed){release(c,false);return NULL;}
- }
+ }else{c->vorbis=plz_vorbis_open(f,size,&hz,&ch,&frames);if(!c->vorbis){release(c,false);return NULL;}}
  *rate=hz;*channels=ch;*total=frames;return c;
 }
 void plz_compressed_close(PlzCompressed*c){release(c,true);}
-bool plz_compressed_seek(PlzCompressed*c,uint64_t frame){return c&&!c->failed&&(c->kind==PLZ_COMPRESSED_MP3?!!drmp3_seek_to_pcm_frame(&c->mp3,frame):!!drflac_seek_to_pcm_frame(c->flac,frame))&&!c->failed;}
-size_t plz_compressed_read(PlzCompressed*c,int16_t*out,size_t n){if(!c||!out||n>1024||c->failed)return 0;uint64_t k=c->kind==PLZ_COMPRESSED_MP3?drmp3_read_pcm_frames_s16(&c->mp3,n,out):drflac_read_pcm_frames_s16(c->flac,n,out);return c->failed||k>n?0:(size_t)k;}
+bool plz_compressed_seek(PlzCompressed*c,uint64_t frame){return c&&!c->failed&&(c->kind==PLZ_COMPRESSED_MP3?!!drmp3_seek_to_pcm_frame(&c->mp3,frame):c->kind==PLZ_COMPRESSED_FLAC?!!drflac_seek_to_pcm_frame(c->flac,frame):plz_vorbis_seek(c->vorbis,frame))&&!c->failed;}
+size_t plz_compressed_read(PlzCompressed*c,int16_t*out,size_t n){if(!c||!out||n>1024||c->failed)return 0;uint64_t k=c->kind==PLZ_COMPRESSED_MP3?drmp3_read_pcm_frames_s16(&c->mp3,n,out):c->kind==PLZ_COMPRESSED_FLAC?drflac_read_pcm_frames_s16(c->flac,n,out):plz_vorbis_read(c->vorbis,out,n);return c->failed||k>n?0:(size_t)k;}
 bool plz_compressed_failed(const PlzCompressed*c){return !c||c->failed;}
