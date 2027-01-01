@@ -5,6 +5,7 @@
 #include "plaza_org.h"
 #include "plaza_media.h"
 #ifdef __SWITCH2__
+#include "plaza_nup_scan.h"
 #include "plaza_theme.h"
 #include "plaza_theme_image.h"
 #include "../switch2/vector_assets.h"
@@ -821,12 +822,13 @@ static unsigned plazaThemeGen=~0u;
 static color_t plazaText,plazaCard,plazaAccent,plazaBg;
 static void plazaColors(void){
     const color_t accents[]={MakeColor(47,165,204,255),MakeColor(111,107,223,255),MakeColor(38,171,126,255),MakeColor(220,99,137,255),themeCurrent.highlightColor};
-    const color_t backgrounds[]={MakeColor(222,239,244,255),MakeColor(235,235,235,255),MakeColor(247,248,249,255),MakeColor(217,222,228,255),MakeColor(228,236,241,255)};
+    const color_t backgrounds[]={MakeColor(222,239,244,255),MakeColor(235,235,235,255),MakeColor(247,248,249,255),MakeColor(217,222,228,255),MakeColor(228,236,241,255),MakeColor(191,205,185,255)};
     unsigned style=plazaPrefs.style;
     plazaAccent=accents[plazaPrefs.palette];plazaBg=backgrounds[style];plazaText=MakeColor(39,51,59,255);plazaCard=MakeColor(253,254,255,255);
     if(style==PLAZA_SWITCH&&plazaPrefs.palette==0)plazaAccent=MakeColor(0,164,154,255);
     if(style==PLAZA_SWITCH2&&plazaPrefs.palette==0)plazaAccent=MakeColor(0,151,192,255);
     if(style==PLAZA_3DS&&plazaPrefs.palette==0)plazaAccent=MakeColor(79,187,190,255);
+    if(style==PLAZA_DS&&plazaPrefs.palette==0)plazaAccent=MakeColor(56,112,89,255);
     if(plazaPrefs.palette==4){plazaBg=themeCurrent.backgroundColor;plazaText=themeCurrent.textColor;plazaCard=themeCurrent.borderColor;}
     if(plazaPrefs.dark){plazaBg=MakeColor(27,32,39,255);plazaCard=MakeColor(49,56,66,255);plazaText=MakeColor(242,246,250,255);}
 }
@@ -840,12 +842,18 @@ static void plazaGradient(int x,int y,int w,int h,color_t top,color_t bottom){
     renderSmoothGradient(x,y,w,h,top.abgr,bottom.abgr);
 }
 static int plazaRadius(void){
-    switch(plazaPrefs.style){case PLAZA_SWITCH:return 3;case PLAZA_SWITCH2:return 16;case PLAZA_3DS:return 13;case PLAZA_WII:return 18;default:return 20;}
+    switch(plazaPrefs.style){case PLAZA_SWITCH:return 3;case PLAZA_SWITCH2:return 16;case PLAZA_3DS:return 13;case PLAZA_WII:return 18;case PLAZA_DS:return 0;default:return 20;}
 }
 static void plazaGlossTile(PlazaRect r,bool active,bool empty){
     int radius=plazaRadius();unsigned style=plazaPrefs.style;
     color_t rim=active?plazaAccent:plazaBlend(plazaCard,plazaText,style==PLAZA_SWITCH?35:55);
     int border=active?4:2;
+    if(style==PLAZA_DS){
+        plazaRect(r.x,r.y,r.w,r.h,active?plazaAccent:rim);
+        plazaRect(r.x+border,r.y+border,r.w-2*border,r.h-2*border,empty?plazaBlend(plazaCard,plazaBg,150):plazaCard);
+        if(active){plazaRect(r.x,r.y,10,3,plazaText);plazaRect(r.x+r.w-10,r.y+r.h-3,10,3,plazaText);}
+        return;
+    }
     if(style==PLAZA_WIIU){border=active?5:3;plazaRound(r.x-1,r.y+5,r.w+2,r.h+1,radius+1,MakeColor(45,76,100,35));}
     else if(style==PLAZA_WII||style==PLAZA_3DS)plazaRound(r.x,r.y+4,r.w,r.h,radius,MakeColor(32,44,55,43));
     plazaRound(r.x,r.y,r.w,r.h,radius,rim);
@@ -863,7 +871,39 @@ static void plazaGlossTile(PlazaRect r,bool active,bool empty){
 }
 static void plazaCenter(u32 font,int x,int y,color_t col,const char *s){DrawText(font,GetTextXCoordinate(font,x,s,'c'),y,col,s);}
 static void plazaSavePrefs(void){mkdir("sdmc:/config",0777);mkdir("sdmc:/config/plazanx2",0777);plazaSaved=plazaSave(PLAZA_PREFS_PATH,&plazaPrefs);}
-static bool plazaOrgPage,plazaChoosing;
+static bool plazaOrgPage,plazaChoosing,plazaNupPage;
+enum {PLAZA_NUP_DISPLAY_LIMIT=128,PLAZA_ORG_ROWS=7};
+typedef struct {char path[PLAZA_NUP_PATH_MAX];uint64_t size;PlazaNupKind kind;} PlazaNupEntry;
+static PlazaNupEntry plazaNupEntries[PLAZA_NUP_DISPLAY_LIMIT];
+static PlazaNupScan *plazaNupScanner;
+static PlazaNupProgress plazaNupProgress=PLAZA_NUP_CANCELLED;
+static PlazaNupStats plazaNupLast;
+static unsigned plazaNupCount,plazaNupSelected;
+static bool plazaNupFailed;
+static void plazaRecordNup(const PlazaNupCandidate *c,void *arg){
+    (void)arg;
+    if(plazaNupCount>=PLAZA_NUP_DISPLAY_LIMIT)return;
+    PlazaNupEntry *e=&plazaNupEntries[plazaNupCount++];
+    snprintf(e->path,sizeof e->path,"%s",c->path);e->size=c->size_bytes;e->kind=c->kind;
+}
+static void plazaStopNup(void){
+    if(plazaNupScanner){plazaNupCancel(plazaNupScanner);plazaNupDestroy(plazaNupScanner);plazaNupScanner=NULL;}
+}
+static void plazaStartNup(void){
+    plazaStopNup();plazaNupCount=plazaNupSelected=0;plazaNupLast=(PlazaNupStats){0};
+    PlazaNupOptions opt={.candidate=plazaRecordNup};
+    plazaNupScanner=plazaNupBegin("sdmc:/",&opt);plazaNupFailed=!plazaNupScanner;
+    plazaNupProgress=plazaNupScanner?PLAZA_NUP_RUNNING:PLAZA_NUP_PARTIAL;
+}
+static void plazaTickNup(void){
+    if(!plazaNupScanner)return;
+    plazaNupProgress=plazaNupStep(plazaNupScanner,8);
+    plazaNupLast=plazaNupStats(plazaNupScanner);
+    if(plazaNupProgress!=PLAZA_NUP_RUNNING){plazaNupDestroy(plazaNupScanner);plazaNupScanner=NULL;}
+}
+static const char *plazaNupStatusText(PlazaNupKind k){
+    switch(k){case PLAZA_NUP_HEADER_V1:return "v1 header only";case PLAZA_NUP_MALFORMED:return "Malformed";case PLAZA_NUP_UNSUPPORTED:return "Unsupported";case PLAZA_NUP_READ_ERROR:return "Read error";case PLAZA_NUP_SPLIT_UNVERIFIED:return "Split / unverified";default:return "Unverified";}
+}
 static unsigned plazaWallpaperGen=~0u;
 static bool plazaThemeHadBackground;
 static char plazaMoveFrom[PLAZA_ORG_PATH_MAX],plazaMovePath[PLAZA_ORG_PATH_MAX];
@@ -897,14 +937,14 @@ static bool plazaDrawThemeImage(unsigned slot,int x,int y,int w,int h,bool cover
 void menuPlazaStartup(void){
     mkdir("sdmc:/config",0777);mkdir("sdmc:/config/plazanx2",0777);
     plazaLoad(PLAZA_PREFS_PATH,&plazaPrefs);plazaOrgLoad(PLAZA_ORG_CONFIG);plazaMediaInit("sdmc:/config/plazanx2");
-    plazaThemeInit("sdmc:/config/plazanx2");plazaReloadTheme();
+    plazaThemeInit("sdmc:/config/plazanx2");plazaReloadTheme();plazaStartNup();
 }
-void menuPlazaExit(void){plazaReleaseImage(&plazaWallpaper);for(unsigned i=0;i<PLAZA_THEME_SLOTS;i++)plazaReleaseImage(&plazaThemeImages[i]);}
+void menuPlazaExit(void){plazaStopNup();plazaReleaseImage(&plazaWallpaper);for(unsigned i=0;i<PLAZA_THEME_SLOTS;i++)plazaReleaseImage(&plazaThemeImages[i]);}
 bool menuPlazaGrid(void){return hbmenu_state==HBMENU_DEFAULT&&plazaPrefs.layout==0;}
 bool menuPlazaSettings(void){return hbmenu_state==HBMENU_DEFAULT&&plazaSettingsOpen;}
-void menuPlazaToggle(void){if(hbmenu_state!=HBMENU_DEFAULT||menuIsMsgBoxOpen())return;plazaSettingsOpen=!plazaSettingsOpen;plazaChoosing=false;plazaOrgPage=false;plazaSettingRow=0;if(!plazaSettingsOpen)plazaSavePrefs();}
-void menuPlazaTab(bool org){if(hbmenu_state!=HBMENU_DEFAULT||menuIsMsgBoxOpen())return;plazaSettingsOpen=true;plazaOrgPage=org;plazaChoosing=false;plazaSettingRow=0;}
-void menuPlazaCancel(void){if(plazaChoosing){plazaChoosing=false;return;}menuPlazaToggle();}
+void menuPlazaToggle(void){if(hbmenu_state!=HBMENU_DEFAULT||menuIsMsgBoxOpen())return;plazaSettingsOpen=!plazaSettingsOpen;plazaChoosing=plazaNupPage=false;plazaOrgPage=false;plazaSettingRow=0;if(!plazaSettingsOpen)plazaSavePrefs();}
+void menuPlazaTab(bool org){if(hbmenu_state!=HBMENU_DEFAULT||menuIsMsgBoxOpen())return;plazaSettingsOpen=true;plazaOrgPage=org;plazaChoosing=plazaNupPage=false;plazaSettingRow=0;}
+void menuPlazaCancel(void){if(plazaNupPage){plazaNupPage=false;return;}if(plazaChoosing){plazaChoosing=false;return;}menuPlazaToggle();}
 static menuEntry_s *plazaSelected(menu_s *m){menuEntry_s *e=m->firstEntry;for(int i=0;e&&i<m->curEntry;i++)e=e->next;return e;}
 static void plazaRescan(void){
     menu_s *m=menuGetCurrent();int oldIndex=m->curEntry;
@@ -944,6 +984,7 @@ static void plazaFolderAction(int row){
     }else if(row==3){plazaOrgSetSort((plazaOrgGetSort()+1)%PLAZA_SORT_COUNT);plazaSaved=plazaOrgSave(PLAZA_ORG_CONFIG);plazaRescan();}
     else if(row==4){plazaOrgSetReveal(!plazaOrgGetReveal());plazaSaved=plazaOrgSave(PLAZA_ORG_CONFIG);plazaRescan();}
     else if(row==5)plazaRescan();
+    else if(row==6)plazaNupPage=true;
 }
 bool menuPlazaQuickFolder(PlazaFolderShortcut action){
     if(hbmenu_state!=HBMENU_DEFAULT||menuIsMsgBoxOpen()||menuPlazaSettings())return false;
@@ -954,9 +995,10 @@ bool menuPlazaQuickFolder(PlazaFolderShortcut action){
     default:return false;
     }
 }
-void menuPlazaSettingMove(int direction){if(!menuPlazaSettings())return;if(plazaChoosing){if(direction<0&&plazaDestIndex)plazaDestIndex--;else if(direction>0&&plazaDestIndex+1<plazaDestCount)plazaDestIndex++;return;}unsigned rows=plazaOrgPage?6:PLAZA_APPEARANCE_ROWS;plazaSettingRow=(plazaSettingRow+rows+(direction<0?-1:1))%rows;}
+void menuPlazaSettingMove(int direction){if(!menuPlazaSettings())return;if(plazaNupPage){if(direction<0&&plazaNupSelected)plazaNupSelected--;else if(direction>0&&plazaNupSelected+1<plazaNupCount)plazaNupSelected++;return;}if(plazaChoosing){if(direction<0&&plazaDestIndex)plazaDestIndex--;else if(direction>0&&plazaDestIndex+1<plazaDestCount)plazaDestIndex++;return;}unsigned rows=plazaOrgPage?PLAZA_ORG_ROWS:PLAZA_APPEARANCE_ROWS;plazaSettingRow=(plazaSettingRow+rows+(direction<0?-1:1))%rows;}
 void menuPlazaSettingChange(int direction){
     if(!menuPlazaSettings())return;
+    if(plazaNupPage){plazaStartNup();return;}
     if(plazaChoosing){plazaChooseMove();return;}
     if(plazaOrgPage){plazaFolderAction(plazaSettingRow);return;}
     if(plazaSettingRow<=9){plazaChange(&plazaPrefs,plazaSettingRow,direction);plazaSavePrefs();}
@@ -980,10 +1022,15 @@ void menuPlazaTouch(int x,int y,bool swipe,int direction){
         if(swipe)return;
         if(x>995&&x<1180&&y<120){menuPlazaCancel();return;}
         if(y>=112&&y<163){if(x>=235&&x<625)menuPlazaTab(false);else if(x>=650&&x<1045)menuPlazaTab(true);return;}
+        if(plazaNupPage){
+            if(x>=260&&x<1020&&y>=575&&y<610){plazaStartNup();return;}
+            if(x>=260&&x<1020&&y>=216&&y<216+8*43){unsigned i=plazaNupSelected/8*8+(unsigned)(y-216)/43;if(i<plazaNupCount)plazaNupSelected=i;}
+            return;
+        }
         if(plazaChoosing){unsigned first=plazaDestIndex/8*8;if(x>=260&&x<1020&&y>=194&&y<194+8*48){unsigned i=first+(y-194)/48;if(i<plazaDestCount){if(i==plazaDestIndex)plazaChooseMove();else plazaDestIndex=i;}}return;}
         if(!plazaOrgPage&&y>=165&&y<190){menuPlazaSettingMove(-1);return;}
         if(!plazaOrgPage&&y>=577&&y<606){menuPlazaSettingMove(1);return;}
-        if(x>=260&&x<1020&&y>=194&&y<194+(plazaOrgPage?6*54:PLAZA_APPEARANCE_VISIBLE*47)){
+        if(x>=260&&x<1020&&y>=194&&y<194+(plazaOrgPage?PLAZA_ORG_ROWS*54:PLAZA_APPEARANCE_VISIBLE*47)){
             unsigned first=plazaOrgPage?0:plazaSettingsFirst(plazaSettingRow);
             plazaSettingRow=first+(unsigned)(y-194)/(plazaOrgPage?54:47);menuPlazaSettingChange(x<640?-1:1);}return;
     }
@@ -1007,7 +1054,22 @@ static void plazaDrawSettings(void){
     plazaRect(0,0,1280,720,MakeColor(10,30,40,120));plazaRound(228,92,824,565,22,plazaCard);
     plazaRound(250,110,370,50,12,!plazaOrgPage?plazaAccent:plazaBg);plazaRound(646,110,370,50,12,plazaOrgPage?plazaAccent:plazaBg);
     plazaCenter(interuiregular18,435,142,!plazaOrgPage?MakeColor(255,255,255,255):plazaText,"L   Appearance");plazaCenter(interuiregular18,831,142,plazaOrgPage?MakeColor(255,255,255,255):plazaText,"R   Library");
-    if(plazaChoosing){
+    if(plazaNupPage){
+        const char *state=plazaNupFailed?"Cannot open SD":plazaNupProgress==PLAZA_NUP_RUNNING?"Scanning":plazaNupProgress==PLAZA_NUP_COMPLETE?"Complete":plazaNupProgress==PLAZA_NUP_LIMIT?"Limit reached":"Partial / stopped";
+        char stats[160];snprintf(stats,sizeof stats,"%s  |  %llu NUP candidates / %llu entries  |  %llu errors",state,(unsigned long long)plazaNupLast.candidates,(unsigned long long)plazaNupLast.entries_seen,(unsigned long long)plazaNupLast.io_errors);
+        DrawTextTruncate(interuiregular14,260,184,plazaText,stats,760,"...");
+        DrawText(interuiregular14,260,204,plazaText,"Read-only inventory; no claim of game compatibility");
+        unsigned first=plazaNupSelected/8*8;
+        for(unsigned j=0;j<8&&first+j<plazaNupCount;j++){
+            unsigned i=first+j;int y=216+43*j;PlazaNupEntry *e=&plazaNupEntries[i];color_t tc=i==plazaNupSelected?MakeColor(255,255,255,255):plazaText;
+            plazaRound(260,y,760,40,4,i==plazaNupSelected?plazaAccent:plazaBg);
+            DrawTextTruncate(interuiregular14,270,y+24,tc,e->path,535,"...");
+            DrawTextTruncate(interuiregular14,815,y+24,tc,plazaNupStatusText(e->kind),195,"...");
+        }
+        plazaRound(260,575,760,35,6,plazaAccent);plazaCenter(interuiregular14,640,598,MakeColor(255,255,255,255),"A / tap: rescan SD");
+        DrawText(interuiregular14,260,625,plazaText,"Open compatible backend-generated NRO shortcuts in normal library.");
+        if(plazaNupLast.candidates>PLAZA_NUP_DISPLAY_LIMIT)DrawText(interuiregular14,260,645,plazaText,"First 128 entries displayed; scan totals above.");
+    }else if(plazaChoosing){
         DrawText(interuiregular18,260,184,plazaText,"Choose destination (A confirms in next step)");unsigned first=plazaDestIndex/8*8;
         for(unsigned j=0;j<8&&first+j<plazaDestCount;j++){unsigned i=first+j;int y=194+48*j;plazaRound(260,y,760,42,10,i==plazaDestIndex?plazaAccent:plazaBg);DrawTextTruncate(interuiregular14,276,y+27,i==plazaDestIndex?MakeColor(255,255,255,255):plazaText,plazaDest[i],714,"...");}
         char info[64];snprintf(info,sizeof info,"%u/%u  |  Up/Down: select   A: move   B: cancel",plazaDestIndex+1,plazaDestCount);DrawText(interuiregular14,260,621,plazaText,info);
@@ -1018,8 +1080,8 @@ static void plazaDrawSettings(void){
         const char *rowsText[]={"Automatic","1 row","2 rows","3 rows"},*spacing[]={"Compact","Normal","Wide"},*gloss[]={"Matte","Soft","Glossy"};
         char vol[16];snprintf(vol,sizeof vol,"%u%%",plazaPrefs.volume);
         const char *values[]={plazaStyleName(plazaPrefs.style),plazaPrefs.layout?"Original classic":"Styled grid",sizes[plazaPrefs.columns-4],rowsText[plazaPrefs.rows],spacing[plazaPrefs.spacing],colors[plazaPrefs.palette],plazaPrefs.dark?"Dark":"Light",gloss[plazaPrefs.gloss],plazaPrefs.names?"Show":"Hide",vol,plazaMediaName(PLAZA_MEDIA_WALLPAPER),plazaMediaName(PLAZA_MEDIA_MUSIC),plazaMediaName(PLAZA_MEDIA_SFX),"Rescan",plazaThemeName(),"Create",plazaThemeSlotName(0),plazaThemeSlotName(1),plazaThemeSlotName(2),plazaThemeSlotName(3),plazaThemeSlotName(4),plazaThemeSlotName(5),plazaThemeSlotName(6),plazaThemeSlotName(7),plazaThemeSlotName(8),plazaThemeSlotName(9),"Rescan"};
-        const char *orgNames[]={"New folder","Move selected app / folder","Hide / unhide selected folder","Sort homebrew","Show hidden folders","Refresh apps"};const char *sorts[]={"A to Z","Z to A","Author"};const char *orgValues[]={"Create","Choose folder","Toggle","",plazaOrgGetReveal()?"Yes":"No","Rescan"};orgValues[3]=sorts[plazaOrgGetSort()];
-        unsigned rows=plazaOrgPage?6:PLAZA_APPEARANCE_VISIBLE,first=plazaOrgPage?0:plazaSettingsFirst(plazaSettingRow);
+        const char *orgNames[]={"New folder","Move selected app / folder","Hide / unhide selected folder","Sort homebrew","Show hidden folders","Refresh apps","NUP discovery (read-only)"};const char *sorts[]={"A to Z","Z to A","Author"};const char *orgValues[]={"Create","Choose folder","Toggle","",plazaOrgGetReveal()?"Yes":"No","Rescan","View scan"};orgValues[3]=sorts[plazaOrgGetSort()];
+        unsigned rows=plazaOrgPage?PLAZA_ORG_ROWS:PLAZA_APPEARANCE_VISIBLE,first=plazaOrgPage?0:plazaSettingsFirst(plazaSettingRow);
         int stride=plazaOrgPage?54:47;
         for(unsigned j=0;j<rows;j++){unsigned i=first+j;int y=194+stride*j;plazaRound(260,y,760,stride-5,10,i==plazaSettingRow?plazaAccent:plazaBg);color_t tc=i==plazaSettingRow?MakeColor(255,255,255,255):plazaText;
             DrawTextTruncate(interuiregular18,278,y+30,tc,plazaOrgPage?orgNames[i]:names[i],380,"...");DrawTextTruncate(interuiregular14,700,y+30,tc,plazaOrgPage?orgValues[i]:values[i],290,"...");}
@@ -1042,6 +1104,13 @@ static void plazaDrawAction(PlazaAction action){
     unsigned style=plazaPrefs.style;
     bool enabled=action==PLAZA_ACTION_REVEAL&&plazaOrgGetReveal();
     color_t white=MakeColor(255,255,255,255);
+    if(style==PLAZA_DS){
+        color_t face=action==PLAZA_ACTION_OPEN||enabled?plazaAccent:plazaCard;
+        plazaRect(r.x,r.y,r.w,r.h,plazaBlend(plazaText,plazaBg,70));
+        plazaRect(r.x+2,r.y+2,r.w-4,r.h-4,face);
+        plazaCenter(interuiregular18,r.x+r.w/2,r.y+r.h/2+6,action==PLAZA_ACTION_OPEN||enabled?white:plazaText,names[action]);
+        return;
+    }
     if(action==PLAZA_ACTION_BACK||action==PLAZA_ACTION_OPEN){
         int radius=style==PLAZA_SWITCH?23:style==PLAZA_SWITCH2?22:14;
         color_t c=action==PLAZA_ACTION_OPEN?plazaAccent:plazaCard;
@@ -1120,6 +1189,28 @@ static void plazaDrawGrid(menu_s *m){
         plazaLabel(290,636,570,interuiregular18,plazaText,title);
         plazaCenter(interuiregular14,640,682,plazaText,info);
         plazaCenter(interuiregular14,640,703,plazaText,"PlazaNX2   |   ZL/ZR Page   |   + Exit");
+    }else if(style==PLAZA_DS){
+        /* Two separate display regions: detail/status above, selection below. */
+        color_t bezel=plazaBlend(plazaText,plazaBg,45),screen=plazaBlend(plazaCard,plazaBg,65);
+        plazaRect(108,20,1064,278,bezel);plazaRect(116,28,1048,262,screen);
+        for(int y=30;y<290;y+=10)plazaRect(118,y,1044,1,plazaBlend(screen,plazaBg,85));
+        plazaRect(138,49,194,194,bezel);plazaRect(143,54,184,184,plazaCard);
+        const ThemeLayoutObject *detailIcon=&themeCurrent.layoutObjects[ThemeLayoutId_MenuActiveEntryIcon];
+        if(selected){
+            const uint8_t *detail=selected->icon_gfx;ImageMode mode=selected->icon_mode;
+            if(!detail){detail=selected->type==ENTRY_TYPE_FOLDER?folder_icon_large:invalid_icon_large;mode=IMAGE_MODE_RGB24;}
+            if(detail&&detailIcon->size[0]>0&&detailIcon->size[1]>0)drawImageScaled(153,64,164,164,detail,detailIcon->size[0],detailIcon->size[1],mode);
+        }
+        DrawText(interuiregular18,353,79,plazaAccent,"APPLICATION INFO");
+        DrawTextTruncate(interuimedium30,353,127,plazaText,title,738,"...");
+        DrawText(interuiregular18,353,171,plazaText,selected?(selected->type==ENTRY_TYPE_FOLDER?"Folder":"Homebrew application"):"Library empty");
+        if(selected&&selected->starred)DrawText(interuiregular18,353,207,plazaAccent,"Favourite");
+        DrawText(interuiregular18,353,255,plazaText,date);
+        plazaCenter(interuimedium30,1020,255,plazaText,clock);
+        plazaRect(108,310,1064,346,bezel);plazaRect(116,318,1048,330,screen);
+        plazaCenter(interuiregular14,1020,79,plazaText,"PLAZA NX2  /  DUAL SCREEN");
+        plazaCenter(interuiregular14,640,678,plazaText,info);
+        plazaCenter(interuiregular14,640,699,plazaText,"D-pad select  |  ZL/ZR page  |  X favourite");
     }else if(style==PLAZA_3DS){
         /* Recessed software tray with compact upper tool palette, selection display and bottom OPEN bar. */
         if(!wallpaperDrawn)plazaGradient(0,0,1280,720,plazaCard,plazaBlend(plazaBg,plazaText,18));
@@ -1232,6 +1323,7 @@ void menuLoop(void) {
 
     menu = menuGetCurrent();
 #ifdef __SWITCH2__
+    if(hbmenu_state==HBMENU_DEFAULT)plazaTickNup();
     if (menuPlazaGrid()) { plazaDrawGrid(menu); menuDrawMsgBox(); return; }
 #endif
 

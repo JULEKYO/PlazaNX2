@@ -98,11 +98,11 @@ def render(txt):
 with tempfile.TemporaryDirectory() as tmp:
  path=Path(tmp)/'preview.c';path.write_text(stub+a+b+main)
  exe=Path(tmp)/'preview';subprocess.run(['cc','-std=c11','-O2','-iquote',str(root/'common'),str(path),str(root/'common/plaza.c'),'-lm','-o',str(exe)],check=True)
- names=['Wii U Plaza','Switch','Switch 2','3DS','Wii Channels'];imgs=[]
+ names=['Wii U Plaza','Switch','Switch 2','3DS','Wii Channels','Nintendo DS'];imgs=[]
  for i,name in enumerate(names):
   im=render(subprocess.check_output([str(exe),str(i)],text=True));im.save(output/(name.replace(' ','-')+'.png'));imgs.append(im)
  width=1280;height=3*390+48;sheet=Image.new('RGB',(width,height),'#20242c');d=ImageDraw.Draw(sheet)
- d.text((22,15),'PlazaNX2 0.3.0 • host preview / sample app icons',font=font(23),fill='white')
+ d.text((22,15),'PlazaNX2 • host preview / sample app icons',font=font(23),fill='white')
  for i,(name,im) in enumerate(zip(names,imgs)):
   x=(i%2)*640;y=48+(i//2)*390
   d.text((x+12,y+5),name,font=font(20),fill='white')

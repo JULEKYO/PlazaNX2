@@ -17,46 +17,45 @@ static s32 s_statusTemperature;
 
 static int statusThreadProc(void* unused)
 {
+    const bool thermal_initialized = thermalstatusInit();
+
     mtx_lock(&s_statusMtx);
-
-    struct timespec timeout = {0};
-    bool tmpflag=0;
-    bool thermalflag=0;
-    bool thermal_initialized=0;
-    AssetId tmpid;
-    s32 temperature;
-
-    thermal_initialized = thermalstatusInit();
-
-    clock_gettime(CLOCK_MONOTONIC, &timeout);
-    timeout.tv_sec++;
-
-    for (;;)
+    while (!s_statusExit)
     {
-        cnd_timedwait(&s_statusCdn, &s_statusMtx, &timeout);
+        struct timespec deadline;
+        /* C11 timed waits take an absolute TIME_UTC deadline. A monotonic
+         * uptime timestamp may be in the past and turn polling into a spin. */
+        if (timespec_get(&deadline, TIME_UTC) != TIME_UTC)
+            break;
+        deadline.tv_sec++;
 
-        if (s_statusExit)
+        int wait_result;
+        do {
+            wait_result = cnd_timedwait(&s_statusCdn, &s_statusMtx, &deadline);
+        } while (!s_statusExit && wait_result == thrd_success);
+
+        if (s_statusExit || wait_result != thrd_timedout)
             break;
 
-        tmpflag = netstatusGetDetails(&tmpid);
-        if (thermal_initialized) thermalflag = thermalstatusGetDetails(&temperature);
+        /* Never hold the stop mutex across service IPC, which may block.
+         * statusExit still joins us before tearing down the services. */
+        mtx_unlock(&s_statusMtx);
+        AssetId tmpid = AssetId_Max;
+        s32 temperature = 0;
+        bool tmpflag = netstatusGetDetails(&tmpid);
+        bool thermalflag = thermal_initialized && thermalstatusGetDetails(&temperature);
+        if (!tmpflag) tmpid = AssetId_Max;
+        if (!thermalflag) temperature = 0;
 
         mtx_lock(&s_statusAccessMtx);
-
         s_statusNetFlag = tmpflag;
         s_statusNetAssetId = tmpid;
-
         s_statusTemperatureFlag = thermalflag;
         s_statusTemperature = temperature;
-
-        s_statusReady = 1;
-
+        s_statusReady = true;
         mtx_unlock(&s_statusAccessMtx);
-
-        clock_gettime(CLOCK_MONOTONIC, &timeout);
-        timeout.tv_sec++;
+        mtx_lock(&s_statusMtx);
     }
-
     mtx_unlock(&s_statusMtx);
 
     if (thermal_initialized) thermalstatusExit();
@@ -65,9 +64,13 @@ static int statusThreadProc(void* unused)
 }
 
 bool statusGet(bool *netstatusFlag, AssetId *netstatusAssetId, bool *temperatureFlag, s32 *temperature) {
-    if (!s_statusReady) return 0;
+    if (!s_statusInitialized) return false;
 
     mtx_lock(&s_statusAccessMtx);
+    if (!s_statusReady) {
+        mtx_unlock(&s_statusAccessMtx);
+        return false;
+    }
 
     *netstatusFlag = s_statusNetFlag;
     *netstatusAssetId = s_statusNetAssetId;
@@ -96,6 +99,8 @@ bool statusInit(void)
         return 0;
     }
 
+    s_statusExit = false;
+    s_statusReady = false;
     if (thrd_create(&s_statusThread, statusThreadProc, 0) != thrd_success) {
         mtx_destroy(&s_statusAccessMtx);
         mtx_destroy(&s_statusMtx);

@@ -6,8 +6,10 @@ bool thermalstatusInit(void) {
     if (R_FAILED(tsInitialize()))
         return false;
 
-    if (hosversionAtLeast(17,0,0) && R_FAILED(tsOpenSession(&g_tsInternalSession, TsDeviceCode_LocationInternal)))
+    if (hosversionAtLeast(17,0,0) && R_FAILED(tsOpenSession(&g_tsInternalSession, TsDeviceCode_LocationInternal))) {
+        tsExit();
         return false;
+    }
 
     return true;
 }

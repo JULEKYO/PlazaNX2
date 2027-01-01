@@ -16,4 +16,13 @@ unsigned plazaMediaGeneration(PlazaMediaKind kind);
 size_t plazaMediaCount(PlazaMediaKind kind);
 /* Signed 16-bit stereo at 48 kHz; caller owns *pcm and must free it. */
 bool plazaMediaReadClick(const char *path, int16_t **pcm, size_t *frames);
+/* An independent bounded streaming PCM16 WAV reader. Output: 48kHz
+ * stereo, duplicating mono. Looping fills at most the requested frames
+ * and stops on a read/seek failure. No whole-track allocation. */
+typedef struct PlazaWavStream PlazaWavStream;
+PlazaWavStream *plazaWavOpen(const char *path);
+size_t plazaWavReadLoop(PlazaWavStream *wav, int16_t *stereo, size_t frames);
+void plazaWavClose(PlazaWavStream *wav);
+/* Legacy user-provided Opus fallback for the Default slot. */
+bool plazaMediaLegacyMusicPath(char *out, size_t cap);
 #endif

@@ -22,10 +22,14 @@ int main(void){
  }
  assert(plazaHit(&p,0,0,100,150)==-1);
  }
+ plazaStylePreset(&p,PLAZA_DS);assert(p.style==PLAZA_DS&&plazaRows(&p)==2&&p.columns==6);
+ assert(plazaMove(&p,5,24,1,0,0)==5);assert(plazaMove(&p,5,24,0,1,0)==11);
+ assert(plazaMove(&p,5,24,0,0,1)==17);assert(plazaTray(&p).y>=320);
  char file[]="/tmp/plaza-prefs-XXXXXX";int fd=mkstemp(file);assert(fd>=0);close(fd);remove(file);
  plazaDefaults(&p);assert(plazaSave(file,&p));plazaChange(&p,0,1);p.dark=1;p.rows=3;p.columns=8;assert(plazaSave(file,&p));PlazaPrefs q;
  assert(plazaLoad(file,&q)&&q.style==PLAZA_SWITCH&&q.dark==1&&q.rows==3&&q.columns==8);
  FILE*f=fopen(file,"wb");fputs("bad",f);fclose(f);assert(plazaLoad(file,&q)&&q.style==PLAZA_WIIU);
+ plazaStylePreset(&p,PLAZA_DS);assert(plazaSave(file,&p));assert(plazaLoad(file,&q)&&q.style==PLAZA_DS&&q.columns==6);
  /* PLZ1 v0.1.0 migration, preserving existing options. */
  unsigned char old[14]={'P','L','Z','1',1,6,3,0,25,1};unsigned h=2166136261u;for(int i=0;i<10;i++){h^=old[i];h*=16777619u;}for(int i=0;i<4;i++)old[10+i]=(unsigned char)(h>>(8*i));
  f=fopen(file,"wb");assert(f&&fwrite(old,1,sizeof old,f)==sizeof old);fclose(f);

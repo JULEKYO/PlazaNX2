@@ -95,8 +95,11 @@ int main(int argc, char **argv)
     appletSetScreenShotPermission(AppletScreenShotPermission_Enable);
 
     ColorSetId theme = ColorSetId_Light;
-    rc = setsysInitialize();
-    if (R_SUCCEEDED(rc)) {
+    /* System appearance is optional: keep the light default if the
+     * service is unavailable, rather than skipping mandatory startup
+     * and entering graphics with uninitialized assets and fonts. */
+    Result theme_rc = setsysInitialize();
+    if (R_SUCCEEDED(theme_rc)) {
         setsysGetColorSetId(&theme);
         setsysExit();
     }
@@ -188,7 +191,12 @@ int main(int argc, char **argv)
         }
     }
 
-    if (errormsg[0]) error_screen = 1;
+    if (R_FAILED(rc)) {
+        error_screen = 1;
+        if (!errormsg[0])
+            snprintf(errormsg, sizeof(errormsg), "Startup failed: 2%03d-%04d",
+                     R_MODULE(rc), R_DESCRIPTION(rc));
+    }
 
     if (!error_screen) {
         graphicsInit(FB_WIDTH, FB_HEIGHT);

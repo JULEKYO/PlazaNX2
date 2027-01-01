@@ -10,7 +10,7 @@ extern "C" {
 #define PLAZA_PREFS_PATH "sdmc:/config/plazanx2/preferences.bin"
 #define PLAZA_MUSIC_PATH "sdmc:/config/plazanx2/menu.opus"
 #define PLAZA_WALLPAPER_PATH "sdmc:/config/plazanx2/wallpaper.jpg"
-typedef enum { PLAZA_WIIU, PLAZA_SWITCH, PLAZA_SWITCH2, PLAZA_3DS, PLAZA_WII, PLAZA_STYLE_COUNT } PlazaStyle;
+typedef enum { PLAZA_WIIU, PLAZA_SWITCH, PLAZA_SWITCH2, PLAZA_3DS, PLAZA_WII, PLAZA_DS, PLAZA_STYLE_COUNT } PlazaStyle;
 typedef struct { uint8_t layout, columns, palette, names, volume, wallpaper, style, rows, spacing, dark, gloss; } PlazaPrefs;
 enum { PLAZA_APPEARANCE_ROWS=27, PLAZA_APPEARANCE_VISIBLE=8 };
 const char *plazaStyleName(unsigned style);
