@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile local icon renderer and new audout worker/preferences; no hardware claim.
+# Compile local icons, native audio and declarative custom layout editor.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:

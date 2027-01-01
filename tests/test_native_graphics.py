@@ -3,7 +3,7 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/ui/menu_view.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/icon_decode.c","src/ui/icon_cache.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
@@ -54,5 +54,8 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("audio",0,"begins=11 ends=11 loads=0 system=0")
     prefs=(config.parent/"audio.v1").read_bytes()
     assert prefs.startswith(b"PLZAUD01") and prefs[8]==75
+    run("layout",0,"begins=11 ends=11 loads=0")
+    layout_saved=(config.parent/"layout.v1").read_text()
+    assert "enabled=1" in layout_saved and "columns=6" in layout_saved
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs and clean return, fresh NRO and separately revalidated system title request then cleanup")
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence and clean return, fresh NRO and separately revalidated system title request then cleanup")

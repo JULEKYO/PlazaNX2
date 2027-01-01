@@ -17,10 +17,11 @@ int main(int argc,char**argv){
   {"Network Tools","Homebrew",0x6889b5,"N",false,NULL,0,0},{"Utilities","Folder",0x88919c,"U",false,NULL,0,0},{"Demo Scene","Homebrew",0x6f94a4,"D",false,NULL,0,0},
   {"Example One","Homebrew",0x6a807d,"E",false,NULL,0,0}
  };
- if(argc==3&&!strcmp(argv[2],"long"))examples[1].name="An extremely long homebrew application title that must never overlap adjacent menu items or escape the assigned title area";
+ if(argc==3&&(!strcmp(argv[2],"long")||!strcmp(argv[2],"layout-long")))examples[1].name="An extremely long homebrew application title that must never overlap adjacent menu items or escape the assigned title area";
  PlzCustomColors color={0};
  if(argc==3&&!strcmp(argv[2],"custom")){plz_custom_color_set(&color,PLZ_BG,"#21152F");plz_custom_color_set(&color,PLZ_SURFACE,"#322643");plz_custom_color_set(&color,PLZ_ACCENT,"#FFB84C");plz_custom_color_set(&color,PLZ_TEXT,"#FFF4E8");plz_custom_color_set(&color,PLZ_MUTED,"#D0A9DC");}
- PlzMenuLayout l;if(!plz_menu_layout((PlzStyle)style,sizeof examples/sizeof examples[0],1,&l))return 1;
+ PlzLayoutSpec spec;plz_layout_defaults(&spec);bool layout=argc==3&&(!strcmp(argv[2],"layout")||!strcmp(argv[2],"layout-long"));if(layout){spec.enabled=true;spec.cols=6;}
+ PlzMenuLayout l;if(!plz_menu_layout_config((PlzStyle)style,sizeof examples/sizeof examples[0],1,&spec,&l))return 1;
  PlzPaint p={rect,text,NULL,NULL};
  if(argc==3&&!strcmp(argv[2],"editor")){PlzAppearance app;PlzColorEditor ed;plz_appearance_defaults(&app);plz_appearance_style(&app,(PlzStyle)style);plz_color_editor_start(&ed);plz_color_editor_paint(&app,&ed,&p);}
  else plz_menu_paint(&l,&color,examples,sizeof examples/sizeof examples[0],&p);

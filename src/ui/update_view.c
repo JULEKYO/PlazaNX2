@@ -11,9 +11,9 @@ void plz_settings_paint(unsigned selected,const PlzPaint*p,PlzStyle st,const Plz
  if(!p||!p->rect||!p->text)return;
  heading(p,st,pal,"Plaza-NX2  /  Settings");
  uint32_t surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- const char*names[]={"Appearance","Updates","Audio","Refresh library","System information","Exit launcher"};
- const char*details[]={"Customize colors for the selected layout","Plaza-NX2, NX2 BreRun and kaiHEN","Local music and sound effects","Refresh SD inventory without altering files","Clock, battery and storage","Return normally to the existing loader"};
- for(unsigned i=0;i<6;i++){int y=102+88*(int)i;rect(p,65,y,1150,82,16,i==selected?accent:surface);rect(p,70,y+4,1140,74,13,surface);txt(p,95,y+5,1090,34,25,text,names[i]);txt(p,95,y+40,1090,33,18,text,details[i]);}
+ const char*names[]={"Appearance","Updates","Audio","Refresh library","System information","Layout editor","Exit launcher"};
+ const char*details[]={"Customize colors for the selected layout","Plaza-NX2, NX2 BreRun and kaiHEN","Local music and sound effects","Refresh SD inventory without altering files","Clock, battery and storage","Custom geometry and icon dimensions","Return normally to the existing loader"};
+ for(unsigned i=0;i<7;i++){int y=94+77*(int)i;rect(p,65,y,1150,71,16,i==selected?accent:surface);rect(p,70,y+4,1140,63,13,surface);txt(p,95,y+5,1090,30,23,text,names[i]);txt(p,95,y+36,1090,29,17,text,details[i]);}
  txt(p,65,635,1150,40,20,text,"Up / Down  Select     A  Open     B  Back");
 }
 void plz_update_paint(const PlzUpdateCenter*c,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){

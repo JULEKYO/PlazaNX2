@@ -59,3 +59,5 @@ successfully built both native NRO targets from commit
 devkitA64 r31-1 and switch-tools 1.13.1-1. The build stored no artifact
 and did not publish anything. Physical startup, rendering, audio and loader
 return still need a separate-app device trial.
+
+[R21 native run 53181640875](https://github.com/JULEKYO/PlazaNX2/actions/runs/53181640875) also passed the full diagnostics after adding the actual audio worker. Graphics NRO SHA-256: fc63c73d714ed823432f8df20de32c8d10682aeac3c25a816c6895f62b46de26. Still no physical hardware or stored artifact claim.

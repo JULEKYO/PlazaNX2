@@ -8,7 +8,7 @@ production readiness.
 |---|---|---|
 | Core launcher | Portable session, guarded NRO paths, real controller adapter against host doubles | Native diagnostic compiled; device launch, exit/re-entry, physical loader handoff |
 | Six layouts | Source-rendered layouts, clipping and long-name overlap tests | Native UI, touch, cover/asset polish, device profiling |
-| Themes/custom layouts | Per-style RGB editor and versioned persistence | User-defined layout files, asset validation, background switching |
+| Themes/custom layouts | Per-style RGB editor, declarative custom layouts, controller geometry editor and persistent 3DS density | External fonts, background assets, animations and advanced buttons |
 | Directory/config | Dedicated guarded config and backup, read-only discovery | Final packaging and safe migration of Plaza preferences |
 | Audio | Bounded stream PCM WAV mixer, actual native audout worker control flow, saved independent gains, theme reload | Native compile/playback, local track selection, live device tests |
 | Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools | Folder icons/colors/styles, manual/recent sort, custom entry aliases, touch controls |
