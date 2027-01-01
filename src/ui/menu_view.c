@@ -104,6 +104,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
  if(!battery)battery="BATTERY N/A";
  snprintf(status,sizeof status,"%s  •  %s",clock,battery);
  R(p,0,0,1280,720,0,bg);
+ if(l->background_rgba&&l->background_w&&l->background_h&&p->image)p->image(p->ctx,(PlzRect){0,0,1280,720},0,l->background_rgba,l->background_w,l->background_h);
  if(l->custom){
   PlzRect q=l->status;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);T(p,q.x+10,q.y+4,q.w/2-14,q.h-8,20,txt,PLZ_TEXT_LEFT,"Plaza-NX2");T(p,q.x+q.w/2,q.y+4,q.w/2-10,q.h-8,17,muted,PLZ_TEXT_RIGHT,status);
   q=l->info;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);T(p,q.x+10,q.y+3,q.w-20,q.h/2-3,24,txt,PLZ_TEXT_LEFT,title);T(p,q.x+10,q.y+q.h/2,q.w-20,q.h/2-3,17,muted,PLZ_TEXT_LEFT,sel?sel->kind:"Library empty");
@@ -154,7 +155,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   for(int y=203;y<598;y+=18)R(p,170,y,939,1,0,blend(bg,card,180));
   chip(p,36,637,190,"B  Back",card,txt,15);chip(p,1054,637,190,"A  Open",accent,card,15);T(p,300,637,680,42,17,muted,PLZ_TEXT_CENTER,"X  Favourite     Y  Options     ZL / ZR  Page");
  }else if(s==PLZ_WII_U){
-  R(p,0,0,1280,720,0,bg);for(int i=0;i<5;i++)R(p,50+255*i,100+33*(i%2),190,190,95,blend(bg,card,110));
+  for(int i=0;i<5;i++)R(p,50+255*i,100+33*(i%2),190,190,95,blend(bg,card,110));
   R(p,33,17,68,68,19,accent);T(p,33,17,68,68,31,card,PLZ_TEXT_CENTER,"P");T(p,117,24,200,52,25,txt,PLZ_TEXT_LEFT,"Plaza");
   R(p,365,20,550,64,26,card);T(p,378,20,524,64,29,txt,PLZ_TEXT_CENTER,title);T(p,1010,31,235,40,18,muted,PLZ_TEXT_RIGHT,page);
   R(p,174,566,932,125,30,blend(accent,muted,65));R(p,179,572,922,113,25,card);

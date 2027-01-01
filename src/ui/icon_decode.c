@@ -8,7 +8,7 @@
 #define STBI_NO_HDR
 #define STBI_NO_LINEAR
 #define STBI_NO_SIMD
-#define STBI_MAX_DIMENSIONS 1024
+#define STBI_MAX_DIMENSIONS 2048
 #define STB_IMAGE_IMPLEMENTATION
 #include "../../third_party/stb/stb_image.h"
 bool plz_icon_decode(const unsigned char*data,size_t size,PlzIcon*out){

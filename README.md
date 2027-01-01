@@ -30,7 +30,8 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
 | Declarative custom layouts and adjustable 3DS grid | Host-tested editor and persistence |
 | USB mouse, Joy-Con 2 pointer and touch | Native API adapter exercised against host doubles; hardware verification pending |
-| Custom background/font assets, additional archive metadata and supported game integration | In development |
+| Local theme background images | JPEG/PNG, aspect-fit and live reload host-tested; see [custom layouts](docs/CUSTOM-LAYOUT.md) |
+| External fonts, additional archive metadata and supported game integration | In development |
 
 The launcher does not include commercial games, firmware, keys or proprietary music. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
 

@@ -8,7 +8,7 @@
 #include <string.h>
 static NWindow win;
 static unsigned loops,begins,ends,loads,system_launches,storage_reads;
-static bool icon_drawn,audio_started,audio_stopped,audio_nonzero;
+static bool background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero;
 static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[3];
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
 NWindow*nwindowGetDefault(void){return mode("windowfail")?NULL:&win;}
@@ -30,6 +30,7 @@ void framebufferEnd(Framebuffer*f){
  assert(f->in_frame);f->in_frame=false;ends++;
  unsigned char*p=f->pixels;
  if(mode("icon")&&!icon_drawn){for(u32 yy=0;yy<f->height&&!icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>220&&q[1]<115&&q[2]<100){icon_drawn=true;break;}}}
+ if(mode("background")){unsigned char*q=p+(size_t)130*f->stride+640*4;if(ends==1){assert(q[2]>150&&q[2]>q[0]+50);background_drawn=true;}if(ends==2){assert(!(q[2]>150&&q[2]>q[0]+50));background_changed=true;}}
  assert(p[3]==255);
  for(u32 y=0;y<f->height;y++)for(u32 x=f->width*4;x<f->stride;x++)assert(p[(size_t)y*f->stride+x]==0x5a);
 }
@@ -39,12 +40,14 @@ void framebufferClose(Framebuffer*f){
  if(mode("system"))assert(storage_reads==4);
  if(mode("audio"))assert(audio_started&&audio_stopped&&audio_nonzero&&audio_submitted>=3);
  if(mode("icon"))assert(icon_drawn);
+ if(mode("background"))assert(background_drawn&&background_changed);
  free(f->pixels);f->ready=false;
 }
 void padConfigureInput(unsigned n,unsigned styles){assert(n==1&&styles==HidNpadStyleSet_NpadStandard);}
 void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtonsDown(PadState*p){
+ if(mode("background"))return p->frame==2?HidNpadButton_R:0;
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
  if(mode("mouse")||mode("touch"))return 0;
  if(mode("joymouse"))return p->frame==5||p->frame==7?HidNpadButton_L:0;

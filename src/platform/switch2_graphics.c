@@ -25,6 +25,7 @@
 #include "preferences.h"
 #include "layout_config.h"
 #include "pointer_switch2.h"
+#include "background.h"
 #ifndef PLZ_FRAME_WIDTH
 #define PLZ_FRAME_WIDTH 1280
 #define PLZ_FRAME_HEIGHT 720
@@ -42,6 +43,7 @@ typedef struct {
  PlzSystemDevice system_device;
  PlzSystemStatus system_status;
  PlzIconCache*icons;
+ PlzBackground background;
  PlzPointerDevice pointer;PlzPointerClick pointer_click;PlzPointerEvent pointer_event;
  PlzAudioDevice*audio;PlzAudioPreferences audio_pref,audio_saved;
  bool show_audio;unsigned audio_selected;
@@ -58,6 +60,24 @@ typedef struct {
  bool update_network;
  char notice[128];
 } View;
+static void background_reload(View*v){
+ static const char*dirs[]={"Wii","DS","3DS","WiiU","Switch","Switch2"};
+ const char*roots[3]={v->layout.enabled?"Custom":NULL,dirs[v->appearance.style],NULL};
+ const char*exts[]={"png","jpg","jpeg"};
+ unsigned w=PLZ_FRAME_WIDTH,h=PLZ_FRAME_HEIGHT-2*(PLZ_FRAME_HEIGHT/16);
+ if((uint64_t)w*PLZ_VIEW_H>(uint64_t)h*PLZ_VIEW_W)w=h*PLZ_VIEW_W/PLZ_VIEW_H;else h=w*PLZ_VIEW_H/PLZ_VIEW_W;
+ PlzBackground candidate={0};
+ for(unsigned i=0;i<3;i++){
+  if(i==0&&!roots[i])continue;
+  for(unsigned j=0;j<3;j++){
+   char path[160];
+   if(roots[i])snprintf(path,sizeof path,CONFIG_ROOT "/themes/%s/background.%s",roots[i],exts[j]);
+   else snprintf(path,sizeof path,CONFIG_ROOT "/background.%s",exts[j]);
+   if(plz_background_load(&candidate,path,w,h)){plz_background_free(&v->background);v->background=candidate;return;}
+  }
+ }
+ plz_background_free(&v->background);
+}
 static bool ensure_directory(const char *path){
  struct stat s;
  if(mkdir(path,0777)!=0&&errno!=EEXIST)return false;
@@ -132,7 +152,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   if(keys&(HidNpadButton_Left|HidNpadButton_Right))v->layout_invalid=!plz_layout_adjust(&v->layout_editing,v->layout_selected,(keys&HidNpadButton_Right)?1:-1);
   if(keys&HidNpadButton_Y){plz_layout_defaults(&v->layout_editing);v->layout_invalid=false;}
   if(keys&HidNpadButton_X){PlzLayoutResult r=plz_layout_read(CONFIG_ROOT "/themes/Custom/layout.cfg",&v->layout_editing);v->layout_invalid=r!=PLZ_LAYOUT_OK;snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_LAYOUT_OK?"Custom layout read":"Custom layout missing or invalid");}
-  if(keys&HidNpadButton_A){PlzLayoutResult r=dir_ok?plz_layout_save(CONFIG_DIR,&v->layout_editing):PLZ_LAYOUT_IO;if(r==PLZ_LAYOUT_OK){v->layout=v->layout_editing;v->show_layout=false;snprintf(v->notice,sizeof v->notice,"Layout saved");}else snprintf(v->notice,sizeof v->notice,"Layout not saved");}
+  if(keys&HidNpadButton_A){PlzLayoutResult r=dir_ok?plz_layout_save(CONFIG_DIR,&v->layout_editing):PLZ_LAYOUT_IO;if(r==PLZ_LAYOUT_OK){v->layout=v->layout_editing;background_reload(v);v->show_layout=false;snprintf(v->notice,sizeof v->notice,"Layout saved");}else snprintf(v->notice,sizeof v->notice,"Layout not saved");}
   return false;
  }
  if(v->show_audio){
@@ -195,7 +215,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
    v->show_settings=false;
    if(v->settings_selected==1)v->show_updates=true;
    else if(v->settings_selected==2){v->show_audio=true;v->audio_selected=0;}
-   else if(v->settings_selected==3){(void)plz_session_rescan(s);plz_icon_cache_clear(v->icons);PlzInstalledProvider provider=v->installed.provider;plz_installed_init(&v->installed,&provider);v->library_view.selected=0;entries(v,s);}
+   else if(v->settings_selected==3){(void)plz_session_rescan(s);plz_icon_cache_clear(v->icons);background_reload(v);PlzInstalledProvider provider=v->installed.provider;plz_installed_init(&v->installed,&provider);v->library_view.selected=0;entries(v,s);}
    else if(v->settings_selected==4){v->show_system=true;plz_system_storage(&v->system_device,&v->system_status);}
    else if(v->settings_selected==5){v->layout_editing=v->layout;v->show_layout=true;v->layout_selected=0;v->layout_invalid=false;}
    else if(v->settings_selected==6)return true;
@@ -235,7 +255,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  PlzStyle previous_style=v->appearance.style;
  if(keys&HidNpadButton_L)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+PLZ_STYLE_COUNT-1)%PLZ_STYLE_COUNT));
  if(keys&HidNpadButton_R)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+1)%PLZ_STYLE_COUNT));
- if(previous_style!=v->appearance.style)plz_audio_device_music(v->audio,v->appearance.style,v->audio_pref);
+ if(previous_style!=v->appearance.style){plz_audio_device_music(v->audio,v->appearance.style,v->audio_pref);background_reload(v);}
  
  int dx=!!(keys&HidNpadButton_AnyRight)-!!(keys&HidNpadButton_AnyLeft);
  int dy=!!(keys&HidNpadButton_AnyDown)-!!(keys&HidNpadButton_AnyUp);
@@ -351,6 +371,7 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  else if(v->show_settings)plz_settings_paint(v->settings_selected,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_editor)plz_color_editor_paint(&v->editing,&v->editor,&p);
  else if(plz_menu_layout_config(v->appearance.style,v->count,v->selected,&v->layout,&layout)){
+  layout.background_rgba=v->background.rgba;layout.background_w=v->background.w;layout.background_h=v->background.h;
   plz_icon_cache_page(v->icons,&layout,v->entry,v->visual,v->count,read_icon,v);
   plz_menu_paint_status(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p,time,date,battery);
  }
@@ -384,7 +405,7 @@ int main(void){
  if(!v||!v->visual||!v->entry||!s){result=4;goto cleanup;}
  plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);plz_update_init(&v->updates);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
- plz_layout_defaults(&v->layout);if(dir_ok)(void)plz_layout_load(CONFIG_DIR,&v->layout);
+ plz_layout_defaults(&v->layout);if(dir_ok)(void)plz_layout_load(CONFIG_DIR,&v->layout);background_reload(v);
  v->audio_pref=v->audio_saved=plz_audio_pref_defaults();if(dir_ok&&plz_audio_pref_load(CONFIG_DIR,&v->audio_pref)==PLZ_AUDIO_PREF_OK)v->audio_saved=v->audio_pref;
  audio_resume(v);plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_STARTUP);
  plz_system_open(&v->system_device);
@@ -411,7 +432,7 @@ int main(void){
   if(!ok){result=6;break;}
  }
  cleanup:
- if(v){plz_pointer_device_close(&v->pointer);audio_suspend(v);release_stop(v);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);free(v->visual);free(v->entry);free(v);}
+ if(v){plz_pointer_device_close(&v->pointer);audio_suspend(v);release_stop(v);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);plz_background_free(&v->background);free(v->visual);free(v->entry);free(v);}
  plz_session_free(s);
  framebufferClose(&framebuffer);
  return result;

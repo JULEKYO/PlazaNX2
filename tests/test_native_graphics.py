@@ -5,7 +5,7 @@ import tempfile,subprocess,os,struct,hashlib,re,wave
 root=Path(__file__).resolve().parents[1]
 src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c",
-     "src/ui/appearance.c","src/ui/raster.c","src/ui/icon_decode.c","src/ui/icon_cache.c","tests/native_graphics_stub/stub.c"]
+     "src/ui/appearance.c","src/ui/raster.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread","-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
@@ -31,6 +31,14 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("beginfail",5,"begins=0 ends=0 loads=0")
     run("cancel",0,"begins=11 ends=11 loads=0")
     assert not config.exists()
+    theme=config.parent.parent/"themes/Switch2"
+    theme.mkdir(parents=True)
+    bg=theme/"background.png"
+    bg.write_bytes(bytes(map(int,re.search(r"png\[\]=\{([^}]+)\}",fixture).group(1).split(","))))
+    original_bg=bg.read_bytes()
+    run("background",0,"begins=14 ends=14 loads=0")
+    assert bg.read_bytes()==original_bg
+    bg.unlink()
     run("normal",0,"begins=11 ends=11 loads=0")
     run("icon",0,"begins=11 ends=11 loads=0")
     run("updates",0,"begins=11 ends=11 loads=0")
@@ -61,4 +69,4 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     layout_saved=(config.parent/"layout.v1").read_text()
     assert "enabled=1" in layout_saved and "columns=6" in layout_saved
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence, mouse/Joy-Con/touch double-tap paths and clean return, fresh NRO and separately revalidated system title request then cleanup")
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update/system panel, guarded storage refresh, real PCM worker submission, audio prefs, custom layout persistence, theme background pixels and style switching, mouse/Joy-Con/touch double-tap paths and clean return, fresh NRO and separately revalidated system title request then cleanup")
