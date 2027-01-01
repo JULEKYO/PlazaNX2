@@ -1723,16 +1723,22 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
    /* Never retain frame-local strings or image pointers. */
    v->last_visual_layout.category=v->last_visual_layout.notice=v->last_visual_layout.page_hint_text=v->last_visual_layout.search_hint_text=v->last_visual_layout.footer_hint_text=NULL;v->last_visual_layout.background_rgba=NULL;}
   if(!v->recovery)icon_page(v,s,&layout);
-  plz_menu_paint_status(&layout,&effective,v->visual,v->count,&p,time,date,battery);folder_details(v,s,&layout,&p);
   PlzIconProgress prog;plz_icon_cache_progress(v->icons,&layout,v->entry,v->count,&prog);plz_diagnostics_set(&v->diagnostics,PLZ_DIAG_ICON_FAILED,true,prog.failed);
   PlzBackgroundWorkerStatus bg_status=plz_background_worker_status(v->background_worker);
-  if(!v->recovery&&(v->repairing_artwork||scan==PLZ_SCAN_ACTIVE||prog.queued||prog.loading||prog.not_requested||bg_status.state==PLZ_BG_WORKER_LOADING)){
-   char msg[128];if(v->repairing_artwork)snprintf(msg,sizeof msg,"Repairing artwork cache");else if(scan==PLZ_SCAN_ACTIVE)snprintf(msg,sizeof msg,"%s scan — %" PRIu64 " visited",plz_session_scan_scope(s)==PLZ_SCAN_SCOPE_QUICK?"Quick":plz_session_scan_scope(s)==PLZ_SCAN_SCOPE_BACKGROUND?"Background":"Full",plz_session_scan_stats(s).visited);
-   else if(bg_status.state==PLZ_BG_WORKER_LOADING)snprintf(msg,sizeof msg,"Loading theme");
-   else snprintf(msg,sizeof msg,"Loading artwork — %zu/%zu",prog.ready,prog.ready+prog.failed+prog.queued+prog.loading+prog.not_requested);
-   int y=v->appearance.style==PLZ_WII?682:v->appearance.style==PLZ_DS?664:v->appearance.style==PLZ_3DS?688:v->appearance.style==PLZ_WII_U?694:90;int x=v->appearance.style<=PLZ_WII_U?20:815;int w=v->appearance.style<=PLZ_WII_U?350:420;
-   p.rect(p.ctx,(PlzRect){x,y,w,26},7,0x293345);label(&p,x+9,y,w-18,26,15,0xffffff,msg);
+  PlzMenuProgress progress={0};
+  if(!v->recovery&&!v->multi_active&&!v->show_placement&&v->direct_drag.stage==PLZ_DRAG_IDLE){
+   if(scan==PLZ_SCAN_ACTIVE){PlzScanScope scope=plz_session_scan_scope(s);progress.scan=scope==PLZ_SCAN_SCOPE_QUICK?PLZ_PROGRESS_SCAN_QUICK:scope==PLZ_SCAN_SCOPE_BACKGROUND?PLZ_PROGRESS_SCAN_BACKGROUND:PLZ_PROGRESS_SCAN_FULL;}
+   else if(scan==PLZ_SCAN_PARTIAL)progress.scan=PLZ_PROGRESS_SCAN_PARTIAL;else if(scan==PLZ_SCAN_CAPPED)progress.scan=PLZ_PROGRESS_SCAN_CAPPED;
+   if(progress.scan!=PLZ_PROGRESS_SCAN_NONE){PlzScanStats ss=plz_session_scan_stats(s);progress.visited=ss.visited;progress.candidates=ss.candidates;}
+   progress.repair=v->repairing_artwork;progress.wallpaper=bg_status.state==PLZ_BG_WORKER_LOADING;
+   progress.art_known=v->icons&&(prog.ready||prog.queued||prog.loading||prog.failed||prog.not_requested);
+   progress.ready=prog.ready;progress.queued=prog.queued;progress.loading=prog.loading;progress.failed=prog.failed;progress.not_requested=prog.not_requested;
+#ifdef PLZ_GPU_RENDERER
+   progress.gpu_dropped=v->gpu_stats.dropped;progress.gpu_glyph_deferred=v->gpu_stats.glyph_deferred;
+#endif
+   layout.progress=&progress;
   }
+  plz_menu_paint_status(&layout,&effective,v->visual,v->count,&p,time,date,battery);folder_details(v,s,&layout,&p);
   plz_direct_drag_paint(&v->direct_drag,&layout,v->visual,v->count,&p,v->appearance.style,&effective);
   if(v->show_placement){char pages[32];snprintf(pages,sizeof pages,"%s / %s",plz_controls_action_button_name(&v->controls,PLZ_CONTROL_PREVIOUS),plz_controls_action_button_name(&v->controls,PLZ_CONTROL_NEXT));plz_home_placement_view_hints(&v->placement_view,plz_controls_action_button_name(&v->controls,PLZ_CONTROL_OPEN),plz_controls_action_button_name(&v->controls,PLZ_CONTROL_BACK),pages);plz_home_placement_view_paint(&v->placement_view,&layout,v->visual,v->count,&p,v->appearance.style,&effective);}
   /* Small state marker never obscures the main cover. Fallback glyphs are
@@ -1765,9 +1771,6 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
   snprintf(stats,sizeof stats,"Skin %s | Battery %s",skin,battery_temp);profile_line(&overlay,&v->profile,5,stats);
   PlzCpuMetrics m=plz_cpu_meter_read(v->cpu_meter);char cores[4][20];for(unsigned i=0;i<4;i++){if(m.valid[i])snprintf(cores[i],sizeof cores[i],"%u.%u%%",m.percent_tenths[i]/10,m.percent_tenths[i]%10);else snprintf(cores[i],sizeof cores[i],"N/A");}snprintf(stats,sizeof stats,"System CPU 0:%s 1:%s 2:%s 3:%s",cores[0],cores[1],cores[2],cores[3]);profile_line(&overlay,&v->profile,6,stats);
  }
-#ifdef PLZ_GPU_RENDERER
- if(v->gpu_stats.glyph_deferred||v->gpu_stats.dropped){char msg[96];snprintf(msg,sizeof msg,"GPU artwork/glyphs pending: %u/%u",v->gpu_stats.dropped,v->gpu_stats.glyph_deferred);overlay.rect(overlay.ctx,(PlzRect){840,660,430,45},5,0x293345);label(&overlay,850,662,410,40,17,0xffffff,msg);}
-#endif
  if(v->recovery)label(&overlay,12,2,680,30,16,0x337ce5,"RECOVERY: B / + Exit");
  if(v->pointer_event.active&&(v->pointer_event.source==PLZ_POINTER_USB||v->pointer_event.source==PLZ_POINTER_JOYCON)){
   int x=0,y=0;if(plz_pointer_map(v->pointer_event.x,v->pointer_event.y,frame_width,frame_height,&x,&y)){

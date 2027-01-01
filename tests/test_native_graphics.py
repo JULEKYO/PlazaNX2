@@ -8,9 +8,9 @@ src=["src/platform/controller_status_switch2.c","src/ui/controller_status_view.c
      "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/developer_overlay.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
-    subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
+    subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -176,6 +176,24 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     dolphin.unlink();run("rom_gc_missing",0,"loads=0 system=0")
     assert gc.read_bytes()==gc_data
     gc.unlink();reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
+    gc=d/"sdmc:/roms/A Synthetic PSP.iso";gc_data=bytearray(32*2048)
+    def iso_pair(off,value): struct.pack_into("<I",gc_data,off,value);struct.pack_into(">I",gc_data,off+4,value)
+    def iso_record(off,name,block,size,directory):
+     gc_data[off]=33+len(name)+(len(name)%2==0);iso_pair(off+2,block);iso_pair(off+10,size);gc_data[off+25]=2 if directory else 0;gc_data[off+28]=gc_data[off+31]=1;gc_data[off+32]=len(name);gc_data[off+33:off+33+len(name)]=name
+    pvd=16*2048;gc_data[pvd:pvd+7]=b"\x01CD001\x01";iso_pair(pvd+80,32);gc_data[pvd+129:pvd+131]=b"\x08\x08";iso_record(pvd+156,b".",20,2048,True);iso_record(20*2048,b"PSP_GAME",21,2048,True);iso_record(21*2048,b"PARAM.SFO;1",22,128,False);gc_data[22*2048:22*2048+4]=b"\x00PSF";struct.pack_into("<III",gc_data,22*2048+8,36,64,1);gc.write_bytes(gc_data)
+    dolphin=d/"sdmc:/switch/ppsspp-nx/plz_test_psp.nro";dolphin.parent.mkdir()
+    dolphin.write_bytes(core_data)
+    pretend=dolphin.parent/"PPSSPP-NX2.nro";pretend.write_bytes(core_data)
+    run("rom_psp_bad_hash",0,"loads=0 system=0");assert not prefs.exists()
+    pretend.unlink()
+    run("rom_psp_link",0,"loads=0 system=0");assert b"host-ppsspp-fixture" in prefs.read_bytes() and b"sdmc:/switch/ppsspp-nx/plz_test_psp.nro" in prefs.read_bytes()
+    run("rom_psp_launch",0,"loads=1 system=0")
+    run("rom_psp_applet",0,"loads=0 system=0")
+    core_data[-1]=1;dolphin.write_bytes(core_data);run("rom_psp_changed",0,"loads=0 system=0");core_data[-1]=0;dolphin.write_bytes(core_data)
+    run("rom_psp_content_changed",0,"loads=0 system=0");assert gc.read_bytes()==b"BAD";gc.write_bytes(gc_data)
+    dolphin.unlink();run("rom_psp_missing",0,"loads=0 system=0")
+    assert gc.read_bytes()==gc_data
+    gc.unlink();reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
 
     # Customization through actual Settings, and exact persisted action after restart.
     toolbar=config.parent/"toolbar.v1"
@@ -217,6 +235,14 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("fullscreen",0,"begins=14 ends=14 loads=0")
     run("fallback",0,"begins=14 ends=14 loads=0")
     run("dock",0,"begins=14 ends=14 loads=0")
+    # Actual queue/backpressure fixture: a scan that cannot finish before
+    # the first view frame. All data is synthetic, removed after this test.
+    progress_files=[nro.parent/f"progress-{i:03}.nro" for i in range(96)]
+    for f in progress_files:f.write_bytes(nro.read_bytes())
+    run("progress_status",0,"PROGRESS measured frames=")
+    assert "columns=6" in (config.parent/"layout.v1").read_text()
+    for f in progress_files:f.unlink()
+    reset("plz-appearance.v1");reset("layout.v1");reset("plz-library.v1");reset("navigation.v1")
     run("dock_focus_motion",0,"DOCK_FOCUS real intermediate frame changed")
     assert "columns=6" in (config.parent/"layout.v1").read_text(), "rapid dock focus must not delay activation"
     reset("plz-appearance.v1");reset("layout.v1")

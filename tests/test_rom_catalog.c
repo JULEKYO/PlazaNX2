@@ -79,7 +79,7 @@ int main(void){
     putbe(b+0x18,0x5d1c9ea3u);write_fixture("roms/test-wii.iso",b,512,0x50000);PlzRomEntry wii=probe("sdmc:/roms/test-wii.iso",PLZ_ROM_WII,PLZ_ROM_RECOGNIZED);
     iso("roms/test-ps1.iso",1,false);probe("sdmc:/roms/test-ps1.iso",PLZ_ROM_PS1,PLZ_ROM_RECOGNIZED);
     iso("roms/test-ps2.iso",2,false);probe("sdmc:/roms/test-ps2.iso",PLZ_ROM_PS2,PLZ_ROM_RECOGNIZED);
-    iso("roms/test-psp.iso",3,false);probe("sdmc:/roms/test-psp.iso",PLZ_ROM_PSP,PLZ_ROM_RECOGNIZED);
+    iso("roms/test-psp.iso",3,false);PlzRomEntry psp=probe("sdmc:/roms/test-psp.iso",PLZ_ROM_PSP,PLZ_ROM_RECOGNIZED);
     iso("roms/ordinary.iso",0,false);probe("sdmc:/roms/ordinary.iso",PLZ_ROM_UNKNOWN,PLZ_ROM_AMBIGUOUS);
     iso("roms/bad.iso",3,true);probe("sdmc:/roms/bad.iso",PLZ_ROM_UNKNOWN,PLZ_ROM_AMBIGUOUS);
     write_fixture("roms/archive.zip",b,16,16);probe("sdmc:/roms/archive.zip",PLZ_ROM_UNKNOWN,PLZ_ROM_MALFORMED);
@@ -110,9 +110,9 @@ int main(void){
     c=plz_rom_catalog_new(root,NULL,0,100);CHECK(c);plz_rom_catalog_step(c,2);plz_rom_catalog_cancel(c);CHECK(plz_rom_catalog_step(c,10)==PLZ_ROMSCAN_CANCELLED);plz_rom_catalog_free(c);
     const char*badroot[]={"sdmc:/kaihen"};CHECK(!plz_rom_catalog_new(root,badroot,1,1));
 #if defined(PLZ_HOST_RECORDING) && !defined(__SWITCH__)
-    CHECK(plz_rom_backend_count()==13);
+    CHECK(plz_rom_backend_count()==15);
 #else
-    CHECK(plz_rom_backend_count()==11);
+    CHECK(plz_rom_backend_count()==12);
 #endif
     const PlzRomBackend*backend=plz_rom_backend_find("ra-fceumm");CHECK(backend&&strlen(backend->sha256)==64);
     PlzRomLaunchPlan plan;CHECK(plz_rom_launch_plan_cancelable(root,&nes,"ra-fceumm","sdmc:/retroarch/cores/fceumm_libretro_libnx.nro",&plan,always_cancel,NULL)==PLZ_ROM_PLAN_CANCELLED);CHECK(!plan.nro[0]&&!plan.argv[0]);CHECK(plz_rom_launch_plan(root,&nes,"ra-mgba","sdmc:/retroarch/cores/mgba_libretro_libnx.nro",&plan)==PLZ_ROM_PLAN_UNSUPPORTED);
@@ -137,12 +137,33 @@ int main(void){
     CHECK(plz_rom_launch_plan(root,&gc,dolphin->id,"sdmc:/switch/dolphin/dolphin.nro",&plan)==PLZ_ROM_PLAN_INVALID);
     CHECK(make_args(dolphin,"sdmc:/switch/dolphin/dolphin-nx2.nro","sdmc:/roms/Some Game.gcm",&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL&&plan.requires_full_application);
     CHECK(!strcmp(plan.argv,"\"sdmc:/switch/dolphin/dolphin-nx2.nro\" --game \"sdmc:/roms/Some Game.gcm\""));
+    const PlzRomBackend*ppsspp=plz_rom_backend_find("ppsspp-nx2-1.2.3");
+    CHECK(ppsspp&&ppsspp->route==PLZ_ROM_ROUTE_POSITIONAL&&ppsspp->requires_full_application&&!strcmp(ppsspp->sha256,"ea9d4a913e3cb0191241ae3921b42863a3b3a4f05a68993ecb02e935e8995f81"));
+    CHECK(plz_rom_backend_compatible(ppsspp,&psp)&&!plz_rom_backend_compatible(ppsspp,&gc)&&!plz_rom_backend_compatible(dolphin,&psp));
+    wrong=psp;strcpy(wrong.path,"sdmc:/roms/game.cso");CHECK(!plz_rom_backend_compatible(ppsspp,&wrong));
+    CHECK(plz_rom_backend_default_path(ppsspp,false,p,sizeof p)&&!strcmp(p,"sdmc:/switch/ppsspp-nx/PPSSPP-NX2.nro"));
+    CHECK(plz_rom_backend_default_path(ppsspp,true,p,sizeof p)&&!strcmp(p,"sdmc:/switch/PPSSPP-NX2.nro"));
+    CHECK(!path_allowed("sdmc:/switch/PPSSPP-NX/PSP/SAVEDATA/game.iso",false,false)&&!path_allowed("sdmc:/switch/ppsspp-nx/PSP/test.iso",false,false));
+    CHECK(path_allowed("sdmc:/switch/ppsspp-nx/Games/test.iso",false,false)&&path_allowed("sdmc:/switch/ppsspp-nx/PPSSPP-NX2.nro",false,true)&&!path_allowed("sdmc:/switch/ppsspp-nx/PSP/PPSSPP-NX2.nro",false,true));
+    CHECK(plz_rom_launch_plan(root,&psp,ppsspp->id,p,&plan)==PLZ_ROM_PLAN_BACKEND_MISSING&&!plan.nro[0]&&!plan.argv[0]);
+    dir("switch/ppsspp-nx");write_fixture("switch/ppsspp-nx/PPSSPP-NX2.nro",b,512,512);
+    CHECK(plz_rom_launch_plan(root,&psp,ppsspp->id,"sdmc:/switch/ppsspp-nx/PPSSPP-NX2.nro",&plan)==PLZ_ROM_PLAN_BACKEND_CHANGED&&!plan.nro[0]&&!plan.argv[0]);
+    CHECK(plz_rom_launch_plan(root,&psp,ppsspp->id,"sdmc:/switch/ppsspp-nx/PPSSPP.nro",&plan)==PLZ_ROM_PLAN_INVALID);
+    CHECK(make_args(ppsspp,"sdmc:/switch/ppsspp-nx/PPSSPP-NX2.nro","sdmc:/roms/Some PSP.iso",&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL&&plan.requires_full_application);
+    CHECK(!strcmp(plan.argv,"\"sdmc:/switch/ppsspp-nx/PPSSPP-NX2.nro\" \"sdmc:/roms/Some PSP.iso\""));
 #if defined(PLZ_HOST_RECORDING) && !defined(__SWITCH__)
     memset(b,0,sizeof b);memcpy(b+16,"NRO0",4);putle(b+24,512);
     write_fixture("switch/dolphin/plz_test_dolphin.nro",b,512,512);
     const char*fixture="sdmc:/switch/dolphin/plz_test_dolphin.nro";
     CHECK(plz_rom_launch_plan(root,&gc,"host-dolphin-fixture",fixture,&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL&&plan.requires_full_application);
     CHECK(!strcmp(plan.argv,"\"sdmc:/switch/dolphin/plz_test_dolphin.nro\" --game \"sdmc:/roms/test.gcm\""));
+    write_fixture("switch/ppsspp-nx/plz_test_psp.nro",b,512,512);
+    const char*psp_fixture="sdmc:/switch/ppsspp-nx/plz_test_psp.nro";
+    CHECK(plz_rom_launch_plan(root,&psp,"host-ppsspp-fixture",psp_fixture,&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL&&plan.requires_full_application);
+    CHECK(!strcmp(plan.argv,"\"sdmc:/switch/ppsspp-nx/plz_test_psp.nro\" \"sdmc:/roms/test-psp.iso\""));
+    Mutation psp_mutation={0,"roms/test-psp.iso"};
+    CHECK(plz_rom_launch_plan_cancelable(root,&psp,"host-ppsspp-fixture",psp_fixture,&plan,mutate_during_hash,&psp_mutation)==PLZ_ROM_PLAN_CONTENT_CHANGED);
+    CHECK(!plan.nro[0]&&!plan.argv[0]&&psp_mutation.calls>=3);
     Mutation mutation={0,"roms/test.gcm"};
     CHECK(plz_rom_launch_plan_cancelable(root,&gc,"host-dolphin-fixture",fixture,&plan,mutate_during_hash,&mutation)==PLZ_ROM_PLAN_CONTENT_CHANGED);
     CHECK(!plan.nro[0]&&!plan.argv[0]&&mutation.calls>=3);

@@ -16,6 +16,8 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 
 </div>
 
+[Feature verification and remaining device gates](docs/FEATURE-STATUS.md)
+
 ## Features
 
 | Feature | Development status |

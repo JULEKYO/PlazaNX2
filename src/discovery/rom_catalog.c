@@ -35,6 +35,11 @@ static bool path_allowed(const char *p,bool root_allowed,bool backend){
         const char*child=p+15;const char*slash=strchr(child,'/');size_t len=slash?(size_t)(slash-child):strlen(child);
         if(!eq_n(child,len,"roms")&&!eq_n(child,len,"games")&&!(backend&&!slash))return false;
     }
+    /* PPSSPP's private PSP memory stick, assets and state are never indexed. */
+    if(strlen(p)>17&&eq_n(p,17,"switch/ppsspp-nx/")){
+        const char*child=p+17;const char*slash=strchr(child,'/');size_t len=slash?(size_t)(slash-child):strlen(child);
+        if(!eq_n(child,len,"roms")&&!eq_n(child,len,"games")&&!(backend&&!slash))return false;
+    }
     bool first=true;while(*p){const char*s=strchr(p,'/');size_t n=s?(size_t)(s-p):strlen(p);
         if(!n||p[0]=='.'||p[n-1]==' '||p[n-1]=='.')return false;
         for(size_t i=0;i<n;i++){unsigned char c=(unsigned char)p[i];if(c<32||c==127||c=='\\'||c==':'||c=='"'||c=='<'||c=='>'||c=='|'||c=='?'||c=='*')return false;}
@@ -427,7 +432,7 @@ const PlzRomEntry*plz_rom_catalog_find(const PlzRomCatalog*c,const char*id){
 PlzRomStats plz_rom_catalog_stats(const PlzRomCatalog*c){PlzRomStats zero={0};return c?c->stats:zero;}
 
 #define RA_URL "https://github.com/NerdsMcGee/retroarch-s2/releases/tag/switch2-v0.5.4"
-#define CORE(id,label,filename,sha,mask,evidence) {id,label,RA_URL,filename "_libretro_libnx.nro",sha,mask,evidence,PLZ_ROM_ROUTE_POSITIONAL,false}
+#define CORE(id,label,filename,sha,mask,evidence) {id,label,RA_URL,filename "_libretro_libnx.nro",sha,"sdmc:/retroarch/cores","sdmc:/switch/retroarch/cores",mask,evidence,PLZ_ROM_ROUTE_POSITIONAL,false}
 static const PlzRomBackend backends[]={
     CORE("ra-fceumm","RetroArch FCEUmm","fceumm","8c0e46da2aabcf6cdf39d7f24d329543394b3c5cfb66f48c44757ac64dbb969e",BIT(PLZ_ROM_NES),PLZ_BACKEND_RELEASE_TESTED),
     CORE("ra-nestopia","RetroArch Nestopia","nestopia","519cb41010984d9dfc340e054ceb0b97554978c6dced10aeb5e2f396f192742e",BIT(PLZ_ROM_NES),PLZ_BACKEND_RELEASE_BUILT),
@@ -442,11 +447,13 @@ static const PlzRomBackend backends[]={
     /* Pinned stand-alone Switch 2 artifact, distinct from upstream Switch1.
        Tagged DolphinSwitch/Main.cpp accepts --game and requires application mode.
        Release artifact SHA-256 published by GitHub expanded assets. */
-    {"dolphin-nx2-1.2.6","Dolphin NX2 1.2.6","https://github.com/NaGaa95/dolphin-nx/releases/tag/1.2.6","dolphin-nx2.nro","fb6636ee3f65ae2d5f933a701f904579e021d7c0fdaeeb276eea3c1b20401671",BIT(PLZ_ROM_GAMECUBE)|BIT(PLZ_ROM_WII),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_GAME_FLAG,true}
+    {"dolphin-nx2-1.2.6","Dolphin NX2 1.2.6","https://github.com/NaGaa95/dolphin-nx/releases/tag/1.2.6","dolphin-nx2.nro","fb6636ee3f65ae2d5f933a701f904579e021d7c0fdaeeb276eea3c1b20401671","sdmc:/switch/dolphin","sdmc:/switch",BIT(PLZ_ROM_GAMECUBE)|BIT(PLZ_ROM_WII),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_GAME_FLAG,true},
+    {"ppsspp-nx2-1.2.3","PPSSPP NX2 1.2.3","https://github.com/NaGaa95/ppsspp-nx/releases/tag/1.2.3","PPSSPP-NX2.nro","ea9d4a913e3cb0191241ae3921b42863a3b3a4f05a68993ecb02e935e8995f81","sdmc:/switch/ppsspp-nx","sdmc:/switch",BIT(PLZ_ROM_PSP),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_POSITIONAL,true}
 #if defined(PLZ_HOST_RECORDING) && !defined(__SWITCH__)
     /* Synthetic fixture only: never compiled by native SDK build. */
-    ,{"host-fixture","Host recording fixture","host-only","plz_test_rom_core.nro","bf19b5951daedbf3948620a3b603526888c331cdc97a019386230baf8c29488a",BIT(PLZ_ROM_NES),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_POSITIONAL,false}
-    ,{"host-dolphin-fixture","Host standalone fixture","host-only","plz_test_dolphin.nro","bf19b5951daedbf3948620a3b603526888c331cdc97a019386230baf8c29488a",BIT(PLZ_ROM_GAMECUBE)|BIT(PLZ_ROM_WII),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_GAME_FLAG,true}
+    ,{"host-fixture","Host recording fixture","host-only","plz_test_rom_core.nro","bf19b5951daedbf3948620a3b603526888c331cdc97a019386230baf8c29488a","sdmc:/retroarch/cores","sdmc:/switch/retroarch/cores",BIT(PLZ_ROM_NES),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_POSITIONAL,false}
+    ,{"host-dolphin-fixture","Host standalone fixture","host-only","plz_test_dolphin.nro","bf19b5951daedbf3948620a3b603526888c331cdc97a019386230baf8c29488a","sdmc:/switch/dolphin","sdmc:/switch",BIT(PLZ_ROM_GAMECUBE)|BIT(PLZ_ROM_WII),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_GAME_FLAG,true}
+    ,{"host-ppsspp-fixture","Host PSP fixture","host-only","plz_test_psp.nro","bf19b5951daedbf3948620a3b603526888c331cdc97a019386230baf8c29488a","sdmc:/switch/ppsspp-nx","sdmc:/switch",BIT(PLZ_ROM_PSP),PLZ_BACKEND_EXPERIMENTAL,PLZ_ROM_ROUTE_POSITIONAL,true}
 #endif
 };
 size_t plz_rom_backend_count(void){return sizeof backends/sizeof *backends;}
@@ -474,6 +481,8 @@ static bool ext_compatible(PlzRomSystem s,const char*ext){
     case PLZ_ROM_GENESIS:return eq(ext,"md")||eq(ext,"gen")||eq(ext,"bin");
     case PLZ_ROM_SMS:return eq(ext,"sms");
     case PLZ_ROM_GG:return eq(ext,"gg");
+    case PLZ_ROM_GAMECUBE:return eq(ext,"iso")||eq(ext,"gcm");
+    case PLZ_ROM_WII:case PLZ_ROM_PSP:return eq(ext,"iso");
     /* A PS1 ISO label is not sufficient to choose the required tracks.
      * Keep it inventoried, but no direct launch until CUE/track validation. */
     default:return false;
@@ -481,14 +490,13 @@ static bool ext_compatible(PlzRomSystem s,const char*ext){
 }
 bool plz_rom_backend_default_path(const PlzRomBackend*b,bool alternate,char*out,size_t cap){
     if(!b||!out||!cap)return false;
-    const char*dir=b->route==PLZ_ROM_ROUTE_GAME_FLAG?(alternate?"sdmc:/switch":"sdmc:/switch/dolphin"):(alternate?"sdmc:/switch/retroarch/cores":"sdmc:/retroarch/cores");
+    const char*dir=alternate?b->alternate_dir:b->primary_dir;
     int n=snprintf(out,cap,"%s/%s",dir,b->filename);if(n<0||(size_t)n>=cap){out[0]=0;return false;}return true;
 }
 bool plz_rom_backend_compatible(const PlzRomBackend*b,const PlzRomEntry*e){
     if(!b||!e||e->status!=PLZ_ROM_RECOGNIZED||e->system<=PLZ_ROM_UNKNOWN||e->system>=PLZ_ROM_SYSTEM_COUNT||
        !memchr(e->path,0,sizeof e->path)||e->container!=PLZ_ROM_CONTAINER_NONE||!(b->system_mask&BIT(e->system)))return false;
     const char*ext=extension(e->path);
-    if(b->route==PLZ_ROM_ROUTE_GAME_FLAG)return e->system==PLZ_ROM_GAMECUBE?(eq(ext,"iso")||eq(ext,"gcm")):e->system==PLZ_ROM_WII&&eq(ext,"iso");
     return ext_compatible(e->system,ext);
 }
 const char*plz_rom_plan_result_text(PlzRomPlanResult r){

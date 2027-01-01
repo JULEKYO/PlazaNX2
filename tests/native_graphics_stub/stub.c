@@ -14,6 +14,20 @@
 #include <stdlib.h>
 #include <string.h>
 static NWindow win;
+#ifdef PLZ_PROGRESS_TRACE
+#include "menu_view.h"
+static unsigned progress_frames,progress_art_frames,progress_scan_frames;
+void __real_plz_menu_paint_status(const PlzMenuLayout*,const PlzCustomColors*,const PlzVisualEntry*,size_t,const PlzPaint*,const char*,const char*,const char*);
+void __wrap_plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t n,const PlzPaint*p,const char*clock,const char*date,const char*battery){
+ if(l&&plz_menu_progress_visible(l->progress)){
+  const PlzMenuProgress*m=l->progress;progress_frames++;
+  if(m->art_known){size_t count=m->ready+m->queued+m->loading+m->failed+m->not_requested;assert(count>0&&count<=l->visible);progress_art_frames++;}
+  if(m->scan!=PLZ_PROGRESS_SCAN_NONE&&m->visited){assert(m->visited>=m->candidates);progress_scan_frames++;}
+ }
+ __real_plz_menu_paint_status(l,c,e,n,p,clock,date,battery);
+}
+#endif
+
 static uint64_t focus_hash;
 static unsigned loops,begins,ends,loads,handoff_attempts,system_launches,storage_reads,sd_opens,sd_closes,sd_reads,fs_inits,fs_exits;
 u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls,rescan_requests;static bool home_held,sleep_held;
@@ -114,6 +128,9 @@ void framebufferClose(Framebuffer*f){
  if(mode("runtime_cancel"))assert(atomic_load(&runtime_reads)==1);
  if(mode("time_capsule")){assert(history_opens==1&&loads==0);puts("TIME_CAPSULE verified offline UI opened");}
  if(mode("idle_artwork")){unsigned wakes=atomic_load(&icon_periodic_wakes);printf("ICON idle poll calls=%u\n",wakes);if(!getenv("PLZ_EXPECT_POLL"))assert(wakes==0);}
+#ifdef PLZ_PROGRESS_TRACE
+ if(mode("progress_status")){assert(progress_frames&&progress_art_frames&&progress_scan_frames);printf("PROGRESS measured frames=%u art=%u scan=%u, action path immediate\n",progress_frames,progress_art_frames,progress_scan_frames);}
+#endif
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
  if(card_mode()){
   assert(card_queries>=2);
@@ -122,7 +139,7 @@ void framebufferClose(Framebuffer*f){
   if(mode("card_retry"))assert(card_dialog_frames>=1);
   printf("CARTRIDGE queries=%u dialog_frames=%u system=%u\n",card_queries,card_dialog_frames,system_launches);
  }
- if(mode("rom_gc_applet"))assert(standalone_mode_queries>0&&loads==0&&system_launches==0);
+ if(mode("rom_gc_applet")||mode("rom_psp_applet"))assert(standalone_mode_queries>0&&loads==0&&system_launches==0);
  if(local_update_mode())assert(loads==0&&system_launches==0);
  if(stream_mode()){assert(handoff_attempts==(mode("stream_launch")||mode("stream_rejected")?1u:0u));assert(loads==(mode("stream_launch")?1u:0u));printf("STREAM verified handoff attempts=%u loads=%u\n",handoff_attempts,loads);}
  if(mode("browser"))assert(browser_accepts>=1&&browser_backs>=2&&loads==0&&system_launches==0);
@@ -156,6 +173,8 @@ static const char*script(void){
  if(mode("overlay_defaults"))return "PUUADDDAXABB";
  if(mode("rom_gc_link"))return ".......DAUA..........AADA................";
  if(mode("rom_gc_launch")||mode("rom_gc_bad_hash")||mode("rom_gc_changed")||mode("rom_gc_missing")||mode("rom_gc_applet")||mode("rom_gc_content_changed"))return ".......DAUA..........AAA................";
+ if(mode("rom_psp_link"))return ".......DAUA..........AADA................";
+ if(mode("rom_psp_launch")||mode("rom_psp_bad_hash")||mode("rom_psp_changed")||mode("rom_psp_missing")||mode("rom_psp_applet")||mode("rom_psp_content_changed"))return ".......DAUA..........AAA................";
  if(mode("rom_missing")||mode("rom_bad_hash"))return ".......DAUA..........AYzAA...............";
  if(mode("rom_link"))return ".......DAUA..........AADDA................";
  if(mode("rom_launch")||mode("rom_changed")||mode("rom_content_changed"))return ".......DAUA..........AAA................";
@@ -239,6 +258,7 @@ static const char*script(void){
  if(mode("ds_pages"))return "......>>A";
  if(mode("dock"))return "...DADABB";
  if(mode("dock_focus_motion"))return "...D.r.rAADAB";
+ if(mode("progress_status"))return "......DrrAADAB";
  if(mode("recovery"))return "........P";
  return "";
 }
@@ -251,6 +271,7 @@ static u64 script_key(const char*s,unsigned frame){for(;*s;s++){if(*s==' ')conti
 u64 padGetButtonsDown(PadState*p){
  if(mode("local_update_changed")&&p->frame==15){FILE*f=fopen("sdmc:/switch/Plaza-NX2/update-inbox/switch/Plaza-NX2/Plaza-NX2.nro","r+b");assert(f&&fputc(77,f)!=EOF&&!fclose(f));}
  if(mode("rom_gc_content_changed")&&p->frame==24){FILE*f=fopen("sdmc:/roms/A Synthetic GC.gcm","wb");assert(f&&fwrite("BAD",1,3,f)==3&&fclose(f)==0);}
+ if(mode("rom_psp_content_changed")&&p->frame==24){FILE*f=fopen("sdmc:/roms/A Synthetic PSP.iso","wb");assert(f&&fwrite("BAD",1,3,f)==3&&fclose(f)==0);}
  if(mode("rom_content_changed")&&p->frame==24){FILE*f=fopen("sdmc:/roms/A Synthetic NES.nes","wb");assert(f&&fwrite("BAD",1,3,f)==3&&fclose(f)==0);}
  if(mode("stream_changed")&&p->frame==27){FILE*f=fopen("sdmc:/switch/moonlight-nx2/moonlight-nx2.nro","r+b");assert(f);fputc(77,f);assert(!fclose(f));}
 
@@ -265,6 +286,7 @@ u64 padGetButtonsDown(PadState*p){
  return script_key(script(),p->frame);
 }
 bool appletMainLoop(void){
+ if(mode("progress_status"))svcSleepThread(8000000);
  if(mode("idle_artwork"))svcSleepThread(8000000);
  if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(local_update_mode()||rom_mode()||mode("store_ui")||stream_mode()||mode("local_player")||mode("local_playlist")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
@@ -275,6 +297,7 @@ Result envSetNextLoad(const char*p,const char*a){
  if(mode("runtime_open")){assert(!strcmp(p,"sdmc:/switch/butterscotch/butterscotch.nro")&&!strcmp(a,"\"sdmc:/switch/butterscotch/butterscotch.nro\""));handoff_attempts++;loads++;return 0;}
  if(mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")){assert(!strcmp(p,"sdmc:/switch/test.nro")&&!strcmp(a,"\"sdmc:/switch/test.nro\""));handoff_attempts++;loads++;return 0;}
  if(mode("rom_gc_launch")){assert(!strcmp(p,"sdmc:/switch/dolphin/plz_test_dolphin.nro"));assert(!strcmp(a,"\"sdmc:/switch/dolphin/plz_test_dolphin.nro\" --game \"sdmc:/roms/A Synthetic GC.gcm\""));handoff_attempts++;loads++;return 0;}
+ if(mode("rom_psp_launch")){assert(!strcmp(p,"sdmc:/switch/ppsspp-nx/plz_test_psp.nro"));assert(!strcmp(a,"\"sdmc:/switch/ppsspp-nx/plz_test_psp.nro\" \"sdmc:/roms/A Synthetic PSP.iso\""));handoff_attempts++;loads++;return 0;}
  if(rom_mode()){assert(mode("rom_launch")||mode("rom_touch_launch")||mode("rom_home_launch"));assert(!strcmp(p,"sdmc:/retroarch/cores/plz_test_rom_core.nro"));assert(!strcmp(a,"\"sdmc:/retroarch/cores/plz_test_rom_core.nro\" \"sdmc:/roms/A Synthetic NES.nes\""));handoff_attempts++;loads++;return 0;}
  if(stream_mode()){assert(mode("stream_launch")||mode("stream_rejected"));assert(!strcmp(p,"sdmc:/switch/moonlight-nx2/moonlight-nx2.nro")&&!strcmp(a,"\"sdmc:/switch/moonlight-nx2/moonlight-nx2.nro\""));handoff_attempts++;if(mode("stream_rejected"))return 1;loads++;return 0;}
 
@@ -322,7 +345,7 @@ Result nsGetApplicationControlData2(NsApplicationControlSource source,u64 id,NsA
 Result nsGetApplicationDesiredLanguage(NacpStruct*n,NacpLanguageEntry**e){assert(n->titles_data_format==0);*e=&n->lang_data.lang[0];return 0;}
 Result pdmqryInitialize(void){return installed_mode()?0:1;}void pdmqryExit(void){assert(installed_mode());}
 Result pdmqryQueryLastPlayTime(bool flag,PdmLastPlayTime*p,const u64*id,s32 count,s32*n){assert(!flag&&count==1);*n=1;*p=(PdmLastPlayTime){.application_id=*id,.last_played_minutes=20,.flag=1};return 0;}
-AppletType appletGetAppletType(void){if(mode("rom_gc_applet")){standalone_mode_queries++;return AppletType_LibraryApplet;}return AppletType_Application;}
+AppletType appletGetAppletType(void){if(mode("rom_gc_applet")||mode("rom_psp_applet")){standalone_mode_queries++;return AppletType_LibraryApplet;}return AppletType_Application;}
 Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert(installed_mode()&&id==0x111&&!s);system_launches++;return 0;}
 
 /* Synthetic system service readings used only to verify adapter paths. */

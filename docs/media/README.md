@@ -54,3 +54,8 @@ not device screenshots.
 ## R44
 
 [Six styles](r44-six-styles.jpg) and [large text/contrast QA](r44-visual-qa.jpg) are actual host C render outputs. Test libraries contain fictional data, not commercial artwork. [Spatial scaling lab](r44-spatial-scale-lab.jpg) is a separate synthetic GLES experiment, not a feature of the launcher.
+
+## R50 background operations
+[Progress strip contact sheet](r50-progress-strip.png) captures actual host C
+raster output across six styles, normal and maximum accessibility. Counts are
+synthetic fixture values, not the user's console or SD contents.

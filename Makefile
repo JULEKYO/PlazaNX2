@@ -606,3 +606,10 @@ test-rom-standalone: $(BUILD)/test_rom_standalone
 $(BUILD)/test_rom_standalone: src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c src/core/config_replace.h tests/test_rom_catalog.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -Isrc/core tests/test_rom_catalog.c src/core/sha256.c -o $@
+
+.PHONY: test-menu-progress
+test-menu-progress:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core src/ui/menu_view.c src/ui/raster.c src/ui/home_toolbar.c src/core/library.c tests/test_menu_progress.c -o $(BUILD)/test_menu_progress
+	./$(BUILD)/test_menu_progress
+test: test-menu-progress

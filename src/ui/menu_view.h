@@ -19,10 +19,14 @@ typedef enum {PLZ_SYS_LIBRARY,PLZ_SYS_FOLDER,PLZ_SYS_THEME,PLZ_SYS_AUDIO,PLZ_SYS
 typedef struct {PlzRect rect;PlzSystemIcon icon;char label[PLZ_TOOLBAR_LABEL_CAP];bool available;} PlzToolbarVisual;
 typedef struct {unsigned count;PlzToolbarVisual slot[PLZ_TOOLBAR_MAX];} PlzToolbarPresentation;
 typedef enum {PLZ_SYS_NORMAL,PLZ_SYS_FOCUSED,PLZ_SYS_PRESSED,PLZ_SYS_DISABLED} PlzSystemIconState;
+typedef enum {PLZ_PROGRESS_SCAN_NONE,PLZ_PROGRESS_SCAN_QUICK,PLZ_PROGRESS_SCAN_BACKGROUND,PLZ_PROGRESS_SCAN_FULL,PLZ_PROGRESS_SCAN_PARTIAL,PLZ_PROGRESS_SCAN_CAPPED} PlzProgressScan;
+typedef struct {PlzProgressScan scan;uint64_t visited,candidates;bool repair,wallpaper,art_known;size_t ready,queued,loading,failed,not_requested;unsigned gpu_dropped,gpu_glyph_deferred;} PlzMenuProgress;
+bool plz_menu_progress_visible(const PlzMenuProgress*);
+
 typedef struct { PlzStyle style; unsigned cols,rows,capacity,visible,page,pages; size_t start,selected; PlzRect tiles[PLZ_VIEW_TILES],info,actions,grid,status; bool custom;unsigned icon_scale,title_px,corner,border;const uint8_t*background_rgba;unsigned background_w,background_h;bool dock_focus,original_grid;unsigned dock_selected;const char*category,*notice,*page_hint_text,*search_hint_text,*footer_hint_text;
  /* Page controls share exact paint/hit geometry. Scroll layouts use column-
   * major 3DS slots or one-row carousel windows; entry indices remain contiguous. */
- const PlzToolbarPresentation*toolbar;
+ const PlzToolbarPresentation*toolbar;const PlzMenuProgress*progress;
  size_t count;bool scrolling,column_major,ds_asymmetric;PlzRect page_prev,page_next,page_label,page_track,page_hint;
  unsigned text_pct,ui_pct,access_icon_pct,touch_pct;bool strong_outline,show_hints;
  unsigned motion_permille,scene_permille,feedback_permille,background_phase,toolbar_focus_permille;size_t feedback_slot;int motion_direction,motion_shift;bool animate_background,motion_window;
@@ -63,6 +67,7 @@ bool plz_menu_down_to_dock(const PlzMenuLayout*l);
 bool plz_menu_enter_dock(const PlzMenuLayout*l,int dx,int dy);
 unsigned plz_menu_dock_step(PlzStyle style,unsigned selected,int dx,int dy,bool*back_to_tiles);
 PlzRect plz_menu_visual_tile_rect(const PlzMenuLayout *layout,unsigned local);
+PlzRect plz_menu_progress_bounds(const PlzMenuLayout*);
 /* Badge and up to four real miniature covers, bounded to the tile/icon. */
 typedef struct {PlzRect badge,preview[4];} PlzFolderDecorations;
 bool plz_menu_folder_decorations(const PlzMenuLayout*,unsigned local,size_t count,PlzFolderDecorations*);

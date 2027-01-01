@@ -298,3 +298,18 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
   ISO/GCM in ordinary full-memory launch context. Applet workflows,
   unsupported formats and stale/missing provider are refused. No ROM,
   BIOS, memory cards or save migration; hardware execution pending.
+
+### R50 local PSP route and truthful background progress
+
+- PPSSPP-NX2 1.2.3 exact published Switch 2 asset identity and documented
+  positional local path. Bounded header-validated PSP ISO only, full-memory
+  gate, exact provider and stale checks. CSO, CHD, PBP remain unavailable
+  for handoff because their inner format is not validated. Real host
+  recorder and Mesa paths tested, no actual game/BIOS/saves fetched.
+- Reserved background progress strip combines actual scan visited/candidate
+  counts, visible artwork queued/loading/ready/failed/not requested,
+  repair/theme status and GPU prior-frame pending indicators. No fake
+  percentages and no extra full-library traversal or allocations.
+  24 actual host layout comparisons show exact preserved hit regions and
+  bounded changed pixels; 720p CPU overhead ~0.04–0.15ms, negligible Mesa
+  draw-submission change. Physical device still required.

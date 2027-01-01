@@ -35,6 +35,8 @@ jobs:
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-batches
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_FOCUS -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_toolbar_focus_motion.c -lEGL -lGLESv2 -o /tmp/plz-gpu-focus
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-focus
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_PROGRESS -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_menu_progress.c -lEGL -lGLESv2 -o /tmp/plz-gpu-progress
+          EGL_PLATFORM=surfaceless /tmp/plz-gpu-progress
           python3 tests/test_gpu_full_host.py
           make test-original-music
           make test-compressed-audio
@@ -48,7 +50,16 @@ jobs:
         run: |
           git clone https://github.com/ouncebrew/ounce-devkit.git "$RUNNER_TEMP/ounce-devkit"
           git -C "$RUNNER_TEMP/ounce-devkit" checkout --detach 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
-          docker build -t plaza-gpu-sdk "$RUNNER_TEMP/ounce-devkit"
+          # A transient official CDN 403 may clear on one later attempt.
+          # Never substitute packages, keys, verification or compiler versions.
+          set -o pipefail
+          if ! docker build -t plaza-gpu-sdk "$RUNNER_TEMP/ounce-devkit" 2>&1 | tee "$RUNNER_TEMP/sdk-build.log"; then
+            if ! grep -Eq "failed retrieving file.*dkp-(linux|libs)\.db.*403" "$RUNNER_TEMP/sdk-build.log"; then
+              exit 1
+            fi
+            sleep 20
+            docker build -t plaza-gpu-sdk "$RUNNER_TEMP/ounce-devkit"
+          fi
       - name: Validate exact release packages and compile both renderers
         run: |
           mkdir -p gpu-notices/ouncevk-package

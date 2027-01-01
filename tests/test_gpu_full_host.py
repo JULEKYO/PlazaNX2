@@ -101,6 +101,20 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run("rom_gc_content_changed",0);assert gc.read_bytes()==b"BAD";gc.write_bytes(gc_data)
  dolphin.unlink();run("rom_gc_missing",0);gc.unlink()
  reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
+ gc=d/"sdmc:/roms/A Synthetic PSP.iso";gc_data=bytearray(32*2048)
+ def iso_pair(off,value): struct.pack_into("<I",gc_data,off,value);struct.pack_into(">I",gc_data,off+4,value)
+ def iso_record(off,name,block,size,directory):
+  gc_data[off]=33+len(name)+(len(name)%2==0);iso_pair(off+2,block);iso_pair(off+10,size);gc_data[off+25]=2 if directory else 0;gc_data[off+28]=gc_data[off+31]=1;gc_data[off+32]=len(name);gc_data[off+33:off+33+len(name)]=name
+ pvd=16*2048;gc_data[pvd:pvd+7]=b"\x01CD001\x01";iso_pair(pvd+80,32);gc_data[pvd+129:pvd+131]=b"\x08\x08";iso_record(pvd+156,b".",20,2048,True);iso_record(20*2048,b"PSP_GAME",21,2048,True);iso_record(21*2048,b"PARAM.SFO;1",22,128,False);gc_data[22*2048:22*2048+4]=b"\x00PSF";struct.pack_into("<III",gc_data,22*2048+8,36,64,1);gc.write_bytes(gc_data)
+ dolphin=d/"sdmc:/switch/ppsspp-nx/plz_test_psp.nro";dolphin.parent.mkdir();dolphin.write_bytes(core_data)
+ pretend=dolphin.parent/"PPSSPP-NX2.nro";pretend.write_bytes(core_data)
+ run("rom_psp_bad_hash",0);assert not prefs.exists();pretend.unlink()
+ run("rom_psp_link",0);assert b"host-ppsspp-fixture" in prefs.read_bytes()
+ run("rom_psp_launch",1);run("rom_psp_applet",0)
+ core_data[-1]=1;dolphin.write_bytes(core_data);run("rom_psp_changed",0);core_data[-1]=0;dolphin.write_bytes(core_data)
+ run("rom_psp_content_changed",0);assert gc.read_bytes()==b"BAD";gc.write_bytes(gc_data)
+ dolphin.unlink();run("rom_psp_missing",0);gc.unlink()
+ reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
 
  run('tutorial_reopen',0);run('themegrid',0);assert 'columns=6' in (cfg/'layout.v1').read_text()
  reset('plz-appearance.v1');reset('layout.v1');run('lr_pages',0);assert not (cfg/'plz-appearance.v1').exists()

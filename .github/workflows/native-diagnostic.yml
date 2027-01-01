@@ -37,7 +37,16 @@ jobs:
         run: |
           git clone https://github.com/ouncebrew/ounce-devkit.git "$RUNNER_TEMP/ounce-devkit"
           git -C "$RUNNER_TEMP/ounce-devkit" checkout --detach 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
-          docker build -t plaza-native-diagnostic-sdk "$RUNNER_TEMP/ounce-devkit"
+          # A transient official CDN 403 may clear on one later attempt.
+          # Never substitute packages, keys, verification or compiler versions.
+          set -o pipefail
+          if ! docker build -t plaza-native-diagnostic-sdk "$RUNNER_TEMP/ounce-devkit" 2>&1 | tee "$RUNNER_TEMP/sdk-build.log"; then
+            if ! grep -Eq "failed retrieving file.*dkp-(linux|libs)\.db.*403" "$RUNNER_TEMP/sdk-build.log"; then
+              exit 1
+            fi
+            sleep 20
+            docker build -t plaza-native-diagnostic-sdk "$RUNNER_TEMP/ounce-devkit"
+          fi
       - name: Compile native diagnostics (no hardware claim)
         run: |
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-native-diagnostic-sdk sh -ec '

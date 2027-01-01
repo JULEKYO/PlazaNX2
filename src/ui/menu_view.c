@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "menu_view.h"
 #include <stdio.h>
+#include <inttypes.h>
 #include <string.h>
 #include "dock_icons.inc"
 #define C(r,g,b) ((uint32_t)(((r)<<16)|((g)<<8)|(b)))
@@ -271,6 +272,49 @@ static void arrow(const PlzPaint*p,PlzRect r,int dir,bool enabled,uint32_t card,
  int cx=r.x+r.w/2,cy=r.y+r.h/2,span=d/4;
  for(int j=0;j<=span;j++){int x=cx+dir*(j-span/2);int dy=span-j;R(p,x-2,cy-dy-2,4,5,2,ink);R(p,x-2,cy+dy-2,4,5,2,ink);}
 }
+bool plz_menu_progress_visible(const PlzMenuProgress*p){
+ return p&&(p->scan!=PLZ_PROGRESS_SCAN_NONE||p->repair||p->wallpaper||(p->art_known&&(p->ready||p->queued||p->loading||p->failed||p->not_requested))||p->gpu_dropped||p->gpu_glyph_deferred);
+}
+PlzRect plz_menu_progress_bounds(const PlzMenuLayout*l){
+ if(!l||!plz_menu_progress_visible(l->progress))return(PlzRect){0,0,0,0};
+ if(l->custom){PlzRect q=l->status;return(PlzRect){q.x+5,q.y+2,q.w/2-9,q.h-4};}
+ switch(l->style){case PLZ_WII:return(PlzRect){20,682,1240,34};case PLZ_DS:return(PlzRect){20,664,1240,34};case PLZ_3DS:return(PlzRect){20,684,1240,32};case PLZ_WII_U:return(PlzRect){20,694,1240,24};case PLZ_SWITCH:return(PlzRect){40,78,1200,32};case PLZ_SWITCH_2:return l->original_grid?(PlzRect){40,629,1200,25}:(PlzRect){40,78,1200,32};default:return(PlzRect){0};}
+}
+static int progress_font(const PlzMenuLayout*l,PlzRect r,const char*s,int desired){
+ unsigned pct=l->text_pct?l->text_pct:100,chars=(unsigned)strlen(s);
+ if(!chars)return desired;
+ /* Conservative width bound for ASCII counters, then the existing raster
+    still clips and ellipsizes safely. Never expand outside reserved strip. */
+ unsigned fit=(unsigned)r.w*10000u/(65u*chars*pct);
+ return fit<(unsigned)desired?(fit>7?(int)fit:7):desired;
+}
+static void progress_text(const PlzMenuLayout*l,const PlzPaint*p,PlzRect r,uint32_t color,const char*s,int desired){
+ if(s&&*s)T(p,r.x,r.y,r.w,r.h,progress_font(l,r,s,desired),color,PLZ_TEXT_LEFT,s);
+}
+static void progress_strip(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uint32_t txt,uint32_t accent){
+ const PlzMenuProgress*m=l->progress;PlzRect q=plz_menu_progress_bounds(l);if(!q.w||!q.h||!m)return;
+ const char*scan=m->scan==PLZ_PROGRESS_SCAN_QUICK?"Quick scan":m->scan==PLZ_PROGRESS_SCAN_BACKGROUND?"Background scan":m->scan==PLZ_PROGRESS_SCAN_FULL?"Full scan":m->scan==PLZ_PROGRESS_SCAN_PARTIAL?"Partial scan":m->scan==PLZ_PROGRESS_SCAN_CAPPED?"Scan limit reached":"";
+ char primary[144]={0},art[144]={0},gpu[96]={0};
+ if(m->scan!=PLZ_PROGRESS_SCAN_NONE)snprintf(primary,sizeof primary,"%s%s: %" PRIu64 " visited / %" PRIu64 " candidates",m->repair?"Repairing art | ":"",scan,m->visited,m->candidates);
+ else if(m->repair)snprintf(primary,sizeof primary,"Repairing artwork cache");
+ else if(m->wallpaper)snprintf(primary,sizeof primary,"Loading theme artwork");
+ if(m->art_known)snprintf(art,sizeof art,"Visible app art: %zu ready / %zu queued / %zu loading / %zu failed / %zu not requested",m->ready,m->queued,m->loading,m->failed,m->not_requested);
+ if(m->gpu_dropped||m->gpu_glyph_deferred)snprintf(gpu,sizeof gpu,"GPU last frame: %u dropped / %u glyphs deferred",m->gpu_dropped,m->gpu_glyph_deferred);
+ if(!*primary&&*gpu){snprintf(primary,sizeof primary,"%s",gpu);gpu[0]=0;}
+ R(p,q.x,q.y,q.w,q.h,5,card);R(p,q.x,q.y,q.w,2,1,accent);
+ if(l->custom){
+  /* Arbitrary user geometry can legally be very narrow. Keep the existing
+     clock/notice/actions, use compact exact counters in the brand half. */
+  if(m->scan!=PLZ_PROGRESS_SCAN_NONE)snprintf(primary,sizeof primary,"%s V%" PRIu64 " C%" PRIu64,m->repair?"Repair + scan":scan,m->visited,m->candidates);
+  if(m->art_known)snprintf(art,sizeof art,"Art R%zu Q%zu L%zu F%zu U%zu",m->ready,m->queued,m->loading,m->failed,m->not_requested);
+  int h=q.h/2;progress_text(l,p,(PlzRect){q.x+3,q.y+2,q.w-6,h-2},txt,*primary?primary:"Plaza-NX2",12);progress_text(l,p,(PlzRect){q.x+3,q.y+h,q.w-6,q.h-h},txt,*art?art:gpu,12);return;
+ }
+ if(*gpu&&*primary){size_t used=strlen(primary);if(used+40<sizeof primary)snprintf(primary+used,sizeof primary-used," | GPU last: %u dropped / %u glyphs deferred",m->gpu_dropped,m->gpu_glyph_deferred);}
+ if(*primary&&*art){
+  int w=q.w*42/100;progress_text(l,p,(PlzRect){q.x+8,q.y+2,w-12,q.h-3},txt,primary,15);R(p,q.x+w,q.y+5,1,q.h-10,0,accent);
+  progress_text(l,p,(PlzRect){q.x+w+8,q.y+2,q.w-w-16,q.h-3},txt,art,15);
+ }else progress_text(l,p,(PlzRect){q.x+8,q.y+2,q.w-16,q.h-3},txt,*primary?primary:art,15);
+}
 static void page_controls(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uint32_t txt,uint32_t accent,uint32_t muted){
  bool prev=prev_page(l),next=next_page(l);char label[100];PlzRect q=l->page_label;
  if(l->scrolling)snprintf(label,sizeof label,q.w<320?"Items %zu-%zu/%zu":"Items %zu-%zu of %zu",l->count?l->start+1:0,l->start+l->visible,l->count);
@@ -289,7 +333,7 @@ static void page_controls(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,u
   int x=q.x+(max?(int)((uint64_t)(q.w-width)*position/max):0);R(p,x,q.y,width,q.h,q.h/2,accent);
  }
  arrow(p,l->page_prev,-1,prev,card,accent,muted);arrow(p,l->page_next,1,next,card,accent,muted);
- q=l->page_hint;if(l->show_hints&&q.w>=75){char hint[128];const char*page=l->page_hint_text?l->page_hint_text:"L / R Pages";const char*search=l->search_hint_text?l->search_hint_text:"- Search";
+ q=l->page_hint;if(l->style==PLZ_3DS&&!l->custom&&plz_menu_progress_visible(l->progress))q=(PlzRect){930,149,294,30};if(l->show_hints&&q.w>=75){char hint[128];const char*page=l->page_hint_text?l->page_hint_text:"L / R Pages";const char*search=l->search_hint_text?l->search_hint_text:"- Search";
   if(q.w>=220)snprintf(hint,sizeof hint,"%s   %s",page,search);else snprintf(hint,sizeof hint,"%s",page);
   T(p,q.x,q.y,q.w,q.h,q.w<160?16:18,muted,PLZ_TEXT_CENTER,hint);
  }
@@ -439,7 +483,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
  R(p,0,0,1280,720,0,bg);
  if(l->background_rgba&&l->background_w&&l->background_h&&p->image)p->image(p->ctx,(PlzRect){0,0,1280,720},0,l->background_rgba,l->background_w,l->background_h);
  if(l->custom){
-  PlzRect q=l->status;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);T(p,q.x+10,q.y+4,q.w/2-14,q.h-8,20,txt,PLZ_TEXT_LEFT,"Plaza-NX2");T(p,q.x+q.w/2,q.y+4,q.w/2-10,q.h-8,17,muted,PLZ_TEXT_RIGHT,status);
+  PlzRect q=l->status;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);if(!plz_menu_progress_visible(l->progress))T(p,q.x+10,q.y+4,q.w/2-14,q.h-8,20,txt,PLZ_TEXT_LEFT,"Plaza-NX2");T(p,q.x+q.w/2,q.y+4,q.w/2-10,q.h-8,17,muted,PLZ_TEXT_RIGHT,status);
   q=l->info;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);int title_w=l->page_prev.x-q.x-18;if(title_w<30)title_w=30;const char*detail=sel?sel->kind:"Library empty";if(l->toolbar&&l->dock_focus&&l->dock_selected<l->toolbar->count){title=l->toolbar->slot[l->dock_selected].label;detail="Toolbar / Up to applications";}T(p,q.x+10,q.y+3,title_w,q.h/2-3,24,txt,PLZ_TEXT_LEFT,title);T(p,q.x+10,q.y+q.h/2,title_w,q.h/2-3,17,muted,PLZ_TEXT_LEFT,detail);
   q=l->actions;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);if(l->toolbar)custom_dock(l,p,card,txt,accent);
   for(unsigned i=0;i<l->capacity;i++){
@@ -451,7 +495,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
    T(p,r.x+b+4,r.y+r.h-b-label,r.w-2*b-8,label,(int)l->title_px,txt,PLZ_TEXT_CENTER,en->name);
    if(en->favourite)favourite_badge(p,r,b+5);
   }
-  page_controls(l,p,card,txt,accent,muted);return;
+  page_controls(l,p,card,txt,accent,muted);progress_strip(l,p,card,txt,accent);return;
  }
  if(s==PLZ_WII){
   for(int y=0;y<535;y+=5)R(p,0,y,1280,1,0,blend(bg,muted,13+(l->animate_background?(l->background_phase<200?l->background_phase:400-l->background_phase)/35:0)));
@@ -531,7 +575,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   else {int label=s==PLZ_SWITCH_2?35:25;int d=r.h-label-17;if(d>r.w-18)d=r.w-18;int max=r.h-label-11;if(max>r.w-12)max=r.w-12;d=scaled_icon(l,d,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},en,s==PLZ_DS?0:s==PLZ_SWITCH_2?14:12,muted);T(p,r.x+6,r.y+r.h-label-2,r.w-12,label, s==PLZ_SWITCH_2?18:16,txt,PLZ_TEXT_CENTER,en->name);}
   if(en->favourite)favourite_badge(p,r,b+5);
  }
- page_controls(l,p,card,txt,accent,muted);
+ page_controls(l,p,card,txt,accent,muted);progress_strip(l,p,card,txt,accent);
 }
 
 void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p){plz_menu_paint_status(l,c,e,count,p,NULL,NULL,NULL);}

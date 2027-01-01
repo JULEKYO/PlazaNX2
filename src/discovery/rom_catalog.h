@@ -59,6 +59,7 @@ typedef enum { PLZ_BACKEND_RELEASE_TESTED, PLZ_BACKEND_RELEASE_BUILT, PLZ_BACKEN
 typedef enum {PLZ_ROM_ROUTE_POSITIONAL,PLZ_ROM_ROUTE_GAME_FLAG} PlzRomRoute;
 typedef struct {
    const char *id,*label,*release_url,*filename,*sha256;
+   const char *primary_dir,*alternate_dir;
    uint64_t system_mask;
    PlzRomBackendEvidence evidence;
    PlzRomRoute route;bool requires_full_application;
