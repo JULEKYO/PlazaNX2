@@ -84,8 +84,9 @@ jobs:
       - name: Assemble separate test executables
         if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
         run: |
-          mkdir -p gpu-diagnostic/switch/Plaza-NX2-GPU-lab gpu-diagnostic/switch/Plaza-NX2-GPU-experimental
+          mkdir -p gpu-diagnostic/switch/Plaza-NX2-GPU-lab gpu-diagnostic/switch/Plaza-NX2-GPU-experimental gpu-diagnostic/switch/Plaza-NX2-CPU-diagnostic
           cp build/gpu-lab/PlazaNX2-GPU-lab.nro gpu-diagnostic/switch/Plaza-NX2-GPU-lab/
+          cp build/switch2-graphics/PlazaNX2-graphics-smoke.nro gpu-diagnostic/switch/Plaza-NX2-CPU-diagnostic/PlazaNX2-CPU-diagnostic.nro
           cp build/switch2-gpu/PlazaNX2-GPU-experimental.nro gpu-diagnostic/switch/Plaza-NX2-GPU-experimental/
           cp LICENSE.md licenses/DEJAVU-FONT.txt licenses/PLAZA-JP-OFL.txt gpu-diagnostic/
           cp third_party/lucide/LICENSE gpu-diagnostic/LUCIDE-LICENSE.txt

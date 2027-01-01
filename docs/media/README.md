@@ -27,3 +27,18 @@ PLZ_PREVIEW_DIR="$PWD/preview" python3 tests/test_native_graphics.py
 ```
 
 [Settings contact sheet](r38-settings-preview.jpg)
+
+
+## R41
+
+The [six-style contact sheet](r41-six-styles.jpg) shows the actual current C
+software renderer with 500 fictional entries and the default customizable
+toolbar; it is not a hardware screenshot. Reproduce the individual surfaces:
+
+```sh
+mkdir -p preview
+cc -std=c11 -O2 -Isrc/ui -Isrc/core src/ui/menu_view.c src/ui/raster.c \
+  src/ui/home_toolbar.c src/core/library.c tools/render_r36_preview.c \
+  -o preview/render_r41
+./preview/render_r41 preview
+```

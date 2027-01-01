@@ -4,6 +4,14 @@
 #include "library.h"
 #include "scan.h"
 typedef struct PlzSession PlzSession;
+#define PLZ_SCAN_DIAGNOSTIC_RECENT 128u
+typedef struct {uint64_t id,bytes;PlzEntryKind kind;PlzScanReason reason;char name[PLZ_NAME_CAP];} PlzScanDiagnostic;
+typedef struct {uint64_t reasons[PLZ_SCAN_REASON_COUNT],total;size_t recent;} PlzScanDiagnosticSummary;
+/* Aggregate and redacted recent reasons; `show_name` is explicit local UI only,
+ * never used by default diagnostic exports. No filesystem calls. */
+PlzScanDiagnosticSummary plz_session_scan_diagnostics(const PlzSession*);
+bool plz_session_scan_diagnostic_at(const PlzSession*,size_t newest_index,bool show_name,PlzScanDiagnostic*out);
+PlzScanReason plz_session_scan_reason(const PlzSession*,const char*canonical);
 /* Only the dedicated config directory is used; startup never writes. */
 PlzSession *plz_session_new_mode(const char*sd_root,const char*config_dir,size_t capacity,bool recovery);
 PlzSession *plz_session_new(const char *sd_root,const char *config_dir,size_t capacity);
@@ -30,6 +38,11 @@ bool plz_session_homebrew_path(PlzSession *session,const char *selected,char *ou
 bool plz_session_rescan(PlzSession *session);
 /* Bounded known-root refresh, used for startup/resume rather than full SD. */
 bool plz_session_quick_refresh(PlzSession*session);
+/* Begin nonstandard discovery only after a completed quick scan. Native worker
+ * checks a persisted, complete-background freshness marker without UI I/O.
+ * Manual Full Refresh always bypasses the marker. Returns false if already
+ * attempted during this session or recovery/active scan. */
+bool plz_session_background_refresh(PlzSession*session);
 /* Cancel and join worker; call before loader handoff / Hot Reload / exit. */
 void plz_session_stop_scan(PlzSession *session);
 /* Cleanup never implicitly saves or changes discovered files. */

@@ -70,6 +70,41 @@ The reviewed SDK provides an OunceVK/EGL/GLES path for a separate GPU renderer e
 
 ## R40 experimental GPU and explicit BreRun links
 
-The optional full-launcher GLES3 backend uses actual GPU quads and cached textures; it is a separate build, with the software NRO unchanged as a fallback. It supports the existing Japanese fallback through bounded glyph atlas pages. Real host Mesa EGL pixel regressions, 26 full-launcher scripted flows and texture-lifetime tests pass. The host driver is software (llvmpipe), not the Switch 2 GPU. Native EGL compilation and real device timing/thermal acceptance remain outstanding.
+The optional full-launcher GLES3 backend uses actual GPU quads and cached textures; it is a separate build, with the software NRO unchanged as a fallback. It supports the existing Japanese fallback through bounded glyph atlas pages. Real host Mesa EGL pixel regressions, 26 full-launcher scripted flows and texture-lifetime tests pass. The host driver is software (llvmpipe), not the Switch 2 GPU. R40a compiled the actual full-launcher GLES3 NRO and lab with the signed pinned Switch 2 SDK. Artifact checksum, NRO and package licensing notices were verified. Real device initialization, performance and thermal acceptance remain outstanding.
 
 BreRun inventory items can be explicitly associated with an existing valid generated ordinary NRO from BreRun 1.3. The user chooses and confirms the shortcut; Plaza records only a local mapping, checks current source eligibility and exact unchanged shortcut bytes before asking the ordinary NRO loader, and rejects missing or modified files. No raw NUP launch, no speculative opaque ID matching, no save reads or writes. Seven scripted native-host association cases and focused tests pass. Actual existing save continuity must be verified by the owner using their established BreRun mode/profile/slot and preferably no new save until verified.
+
+
+## R41 discovery, home arrangement and settings
+
+Ordinary NROs can be discovered on safe nonstandard SD roots, including nested
+Unicode paths. Cached quick startup is followed by a worker-managed background
+pass; a bounded persisted directory-stamp index detects changed nested
+directories without relisting unchanged files. Manual Full Refresh does not
+rely on that index. Protected system, save and technical directories remain
+excluded. The audit reports bounded recent decisions and aggregates; names
+are hidden by default. Fixed library capacity and loader path limits are
+reported rather than silently pretending all entries can launch.
+
+The six stock menus and supported custom geometry support a per-style customizable toolbar: app and feature
+shortcuts, icon selection, add/remove/reorder/restore, safe config persistence,
+and a dedicated kaiHEN shortcut. Settings and search remain available from the
+controller even when their toolbar shortcuts are removed. A short controller
+Open press still launches on release; holding it for 450 ms picks up the
+selected Home tile. Pointer hold, cross-page placement and explicit move/swap
+or custom-folder confirmation are implemented, and Undo restores the previous
+arrangement. Virtual folder changes never move the original files.
+
+The centralized Settings sidebar now includes kaiHEN, Toolbar and Diagnostics.
+The kaiHEN adapter queries the official running service and exact installed
+plugin folders, using confirmed non-force Start, Stop and Restart requests
+only when the verified current state permits. It refuses stale or partial
+results, reports unresolved actions, and defers Hot Reload while an action is
+unresolved. This is runtime control, not a change to boot configuration or a
+general plugin installer. Plugin versions/descriptions are not invented when
+the service cannot expose them.
+
+Portable and recording-host tests cover the source and lifecycle; real Switch 2
+launch, service access, touch ergonomics, performance and safe return remain
+physical acceptance gates. Direct Home dragging does not yet replace the
+existing Move-out-of-folder context action.

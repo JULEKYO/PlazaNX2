@@ -13,18 +13,23 @@
 #include <unistd.h>
 #define ROOT_CAP 1024
 #define DEPTH_CAP 32
-#define ENTRY_CAP 100000u
 #define STEP_CAP 128u
-#define QUICK_ROOT_CAP 2048u
-#define QUICK_SHALLOW_CAP 256u
-typedef struct { DIR *dir; char relative[PLZ_PATH_CAP-6]; } Level;
-struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found; void *context;PlzScanMetadataLookup metadata_lookup;void *metadata_context;bool recovery,switch_first,quick,quick_limited,quick_shallow;size_t quick_root;uint64_t quick_started; };
+
+typedef struct { DIR *dir; char relative[PLZ_PATH_CAP-6];PlzScanDirectoryStamp opened;bool stamp_valid; } Level;
+struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found,audit; void *context,*audit_context;PlzScanDirectoryFound directory_audit;void *directory_context;PlzScanMetadataLookup metadata_lookup;void *metadata_context;bool recovery,switch_first,quick,background,quick_shallow;size_t quick_root; };
 static unsigned char lower(unsigned char x){return x>='A'&&x<='Z'?(unsigned char)(x+32):x;}
 static bool prefix(const char *s,const char *p){while(*p){if(!*s||lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;}return *s==0||*s=='/';}
 static bool equals(const char *s,const char *p){while(*s&&*p)if(lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;return !*s&&!*p;}
 static bool suffix(const char *s,const char *e){size_t n=strlen(s),m=strlen(e);return n>=m&&equals(s+n-m,e);}
 static bool make_path(const PlzScan*s,const char*rel,char*out,size_t cap){int n=snprintf(out,cap,"%s%s%s",s->root,s->root[strlen(s->root)-1]=='/'?"":"/",rel);return n>=0&&(size_t)n<cap;}
 static void stop(PlzScan*s,PlzScanState st){while(s->count){closedir(s->levels[--s->count].dir);s->levels[s->count].dir=NULL;}s->state=st;}
+bool plz_scan_directory_stamp(const char*root,const char*rel,PlzScanDirectoryStamp*out){
+ if(!root||!*root||strlen(root)>=ROOT_CAP||!rel||strlen(rel)>=PLZ_PATH_CAP-6||!out||(*rel&&!plz_homebrew_directory_allowed(rel)))return false;
+ char path[ROOT_CAP+PLZ_PATH_CAP];struct stat st;size_t used=strlen(root);memcpy(path,root,used+1);if(lstat(path,&st)||!S_ISDIR(st.st_mode)||S_ISLNK(st.st_mode))return false;
+ const char*p=rel;while(*p){const char*slash=strchr(p,'/');size_t n=slash?(size_t)(slash-p):strlen(p);if(!n||p[n-1]==' '||p[n-1]=='.'||used+n+2>sizeof path)return false;for(size_t i=0;i<n;i++){unsigned char c=(unsigned char)p[i];if(c<32||c==127||c=='\\'||c==':'||c=='*'||c=='?'||c=='"'||c=='<'||c=='>'||c=='|')return false;}if(path[used-1]!='/')path[used++]='/';memcpy(path+used,p,n);used+=n;path[used]=0;if(lstat(path,&st)||!S_ISDIR(st.st_mode)||S_ISLNK(st.st_mode))return false;if(!slash)break;p=slash+1;if(!*p)return false;}
+ *out=(PlzScanDirectoryStamp){(uint64_t)st.st_mtime,(uint64_t)st.st_dev,(uint64_t)st.st_ino};return true;
+}
+static bool stamp_equal(PlzScanDirectoryStamp a,PlzScanDirectoryStamp b){return a.mtime==b.mtime&&a.device==b.device&&a.inode==b.inode;}
 static bool push(PlzScan*s,const char*rel){
  char path[ROOT_CAP+PLZ_PATH_CAP];if(s->count>DEPTH_CAP||strlen(rel)>=sizeof s->levels[0].relative||!make_path(s,rel,path,sizeof path)){s->stats.depth_skipped++;return false;}
  DIR*d=NULL;
@@ -34,7 +39,7 @@ static bool push(PlzScan*s,const char*rel){
  d=opendir(path);
 #endif
  if(!d){s->stats.errors++;return false;}
- Level*l=&s->levels[s->count++];l->dir=d;strcpy(l->relative,rel);s->stats.directories_opened++;return true;
+ Level*l=&s->levels[s->count++];l->dir=d;strcpy(l->relative,rel);l->stamp_valid=s->background&&plz_scan_directory_stamp(s->root,rel,&l->opened);s->stats.directories_opened++;return true;
 }
 static uint32_t le32(const unsigned char*p){return (uint32_t)p[0]|((uint32_t)p[1]<<8)|((uint32_t)p[2]<<16)|((uint32_t)p[3]<<24);}
 static uint64_t le64(const unsigned char*p){return (uint64_t)le32(p)|((uint64_t)le32(p+4)<<32);}
@@ -110,31 +115,34 @@ static bool marker_for_nro(const char*rel,const char*local){
  }
  closedir(d);return count==1&&found;
 }
+static void audit_path(PlzScan*,const char*,PlzScanReason);
 static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kind){
  char canonical[PLZ_PATH_CAP];int n=snprintf(canonical,sizeof canonical,"sdmc:/%s",rel);
  if(n<0||(size_t)n>=sizeof canonical){s->stats.depth_skipped++;return;}
- if(kind!=PLZ_HOME_BREW&&!plz_inventory_path_allowed(canonical)){s->stats.excluded++;return;}
+ if(kind!=PLZ_HOME_BREW&&!plz_inventory_path_allowed(canonical)){s->stats.excluded++;audit_path(s,rel,PLZ_SCAN_REASON_PROTECTED);return;}
  const char*name=strrchr(rel,'/');name=name?name+1:rel;
  char display[PLZ_NAME_CAP];size_t name_len=strlen(name);
  if(kind==PLZ_NUP_INVENTORY&&name>rel&&(equals(name,"00")||equals(name,"01")||equals(name,"000")||equals(name,"001"))){const char*end=name-1,*start=end;while(start>rel&&start[-1]!='/')start--;if(end>start){name=start;name_len=(size_t)(end-start);}}
  plz_display_text(display,sizeof display,name,name_len);
  PlzScanItem item={.path=canonical,.display_name=display[0]?display:"Unnamed item",.kind=kind};
  item.status=header(local,kind,&item.bytes);
+ item.reason=item.status==PLZ_HEADER_RECOGNIZED?PLZ_SCAN_REASON_NO_METADATA:item.status==PLZ_HEADER_MALFORMED?PLZ_SCAN_REASON_MALFORMED:item.status==PLZ_HEADER_UNSUPPORTED?PLZ_SCAN_REASON_UNSUPPORTED:PLZ_SCAN_REASON_UNREADABLE;
  if(!s->recovery&&item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW)item.hbmenu_favourite=marker_for_nro(rel,local);
  PlzNroMetadata meta={0};
  if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW){
   bool cached=s->metadata_lookup&&s->metadata_lookup(s->metadata_context,canonical,&meta);if(cached)s->stats.metadata_cache_hits++;
   if(cached||plz_nro_metadata_read(local,&meta,NULL,0,NULL)){
    if(*meta.name)item.display_name=meta.name;
-   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;
+   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;item.reason=meta.icon_available?PLZ_SCAN_REASON_ACCEPTED:PLZ_SCAN_REASON_NO_ARTWORK;
   }
  }
  else if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_NUP_INVENTORY){
   bool base=false;if(plz_nup_metadata_read(local,&meta,NULL,0,NULL,&base)){
    if(*meta.name)item.display_name=meta.name;
-   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;item.content_only=!base;item.platform=meta.platform;
+   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;item.reason=meta.icon_available?PLZ_SCAN_REASON_ACCEPTED:PLZ_SCAN_REASON_NO_ARTWORK;item.content_only=!base;item.platform=meta.platform;
   }
  }
+ if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW&&strlen(canonical)>=512)item.reason=PLZ_SCAN_REASON_LONG_LOADER_PATH;
  s->stats.candidates++;if(s->found)s->found(&item,s->context);
 }
 /* Private profile roots are never traversed, even if they contain files
@@ -145,31 +153,22 @@ static bool library_backend(const char*r){return plz_nup_library_relative(r)&&!p
 /* Ordinary /switch applications can legitimately sit in a folder named
    "config", "bin" or "plugins". Exclude real protected roots and private
    save/profile/ROM image components, not every generic tool folder name. */
-static bool ordinary_homebrew_dir(const char*r){
- if(!prefix(r,"switch")||library_backend(r)||backend_root(r)||plz_inventory_reserved_relative(r))return false;
- const char*blocked[]={"save","saves","savedata","save_data","profile","profiles","romfs","exefs"};
- const char*p=r;while(*p){const char*slash=strchr(p,'/');size_t n=slash?(size_t)(slash-p):strlen(p);
-  char part[PLZ_PATH_CAP];if(n>=sizeof part)return false;memcpy(part,p,n);part[n]=0;
-  if(suffix(part,".nxbrerun"))return false;
-  for(size_t i=0;i<sizeof blocked/sizeof*blocked;i++)if(equals(part,blocked[i]))return false;
-  if(!slash)break;
-  p=slash+1;
- }
- return true;
-}
+#define backend_technical plz_homebrew_backend_technical
+#define ordinary_homebrew_dir plz_homebrew_directory_allowed
 /* Startup does not visit common nested application resource trees. Full
  * refresh can still inspect an ordinary NRO placed in a tool subdirectory.
  * BreRun 1.3 generates its standard hbmenu shortcuts directly in /switch,
  * so this does not exclude those ordinary files. */
 static bool quick_resource_dir(const char*rel){
  const char*last=strrchr(rel,'/');if(!last||(prefix(rel,"switch")&&last==strchr(rel,'/')))return false;last++;
- const char*names[]={"assets","resources","textures","shaders","fonts","music","audio","sounds","screenshots","themes","thumbnails","config","bin","plugins","lib","cache","logs","backups"};
+ const char*names[]={"assets","resources","textures","shaders","fonts","music","audio","sounds","screenshots","themes","thumbnails","cache","logs","backups"};
  for(size_t i=0;i<sizeof names/sizeof*names;i++)if(equals(last,names[i]))return true;
  return false;
 }
-static bool backend_nro(const char*r){return equals(r,"switch/nx2-relink/nx2-relink.nro")||equals(r,"switch/nx2-brerun/nx2-brerun.nro")||equals(r,"switch/nx2-brerun-test/nx2-brerun.nro")||equals(r,"iz2s/modules/nx2-brerun/nx2-brerun.nro")||equals(r,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro");}
-
-
+#define backend_nro plz_homebrew_backend_nro
+PlzScanReason plz_scan_nro_path_policy(const char*canonical){switch(plz_homebrew_path_policy(canonical)){case PLZ_HB_PATH_ACCEPTED:return PLZ_SCAN_REASON_ACCEPTED;case PLZ_HB_PATH_LONG:return PLZ_SCAN_REASON_LONG_LOADER_PATH;case PLZ_HB_PATH_PROTECTED:return PLZ_SCAN_REASON_PROTECTED;default:return PLZ_SCAN_REASON_INVALID_PATH;}}
+const char*plz_scan_reason_name(PlzScanReason reason){static const char*const text[]={"Accepted","Accepted - no metadata/artwork","Intentionally hidden","Malformed header","Unsupported header/version","Unreadable file","Protected/private location","Invalid path","Library capacity reached","Accepted - loader path exceeds 511 bytes","Resource subtree deferred","Not scanned","Accepted - artwork unavailable"};return (unsigned)reason<PLZ_SCAN_REASON_COUNT?text[reason]:"Unknown";}
+static bool quick_known_root(const char*r){const char*roots[]={"switch","roms","Games","nx2-relink","iz2s/modules/nx2-brerun","nx2-brerun/games","nx2"};for(size_t i=0;i<sizeof roots/sizeof*roots;i++)if(prefix(r,roots[i]))return true;return false;}
 /* Read only documented application/game roots. Validate every parent
    component so a host symlink cannot redirect a quick check into private
    paths. Missing optional roots are normal, inaccessible roots are partial. */
@@ -192,47 +191,54 @@ static bool quick_next_root(PlzScan*s){
      variants. Stop after the first actual path to avoid duplicate scans. */
   for(unsigned i=0;i<3&&roots[index][i];i++)if(quick_safe_root(s,roots[index][i])){r=roots[index][i];break;}
   if(!r)continue;
-  s->quick_started=s->stats.visited;s->quick_shallow=!*r;if(push(s,r))return true;
+  s->quick_shallow=!*r;if(push(s,r))return true;
  }
  return false;
 }
 PlzScan *plz_scan_new_scope(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,PlzScanScope scope){
- if(!root||!*root||strlen(root)>=ROOT_CAP||(unsigned)scope>PLZ_SCAN_SCOPE_RECOVERY)return NULL;
+ if(!root||!*root||strlen(root)>=ROOT_CAP||(unsigned)scope>PLZ_SCAN_SCOPE_BACKGROUND)return NULL;
  PlzScan*s=calloc(1,sizeof*s);if(!s)return NULL;strcpy(s->root,root);
- s->depth=max_depth&&max_depth<DEPTH_CAP?max_depth:DEPTH_CAP;s->limit=max_entries&&max_entries<ENTRY_CAP?max_entries:ENTRY_CAP;s->found=found;s->context=context;s->recovery=scope==PLZ_SCAN_SCOPE_RECOVERY;s->quick=scope==PLZ_SCAN_SCOPE_QUICK;s->stats.quick_scope=s->quick;
+ s->depth=max_depth&&max_depth<DEPTH_CAP?max_depth:DEPTH_CAP;s->limit=max_entries?max_entries:UINT64_MAX;s->found=found;s->context=context;s->recovery=scope==PLZ_SCAN_SCOPE_RECOVERY;s->quick=scope==PLZ_SCAN_SCOPE_QUICK;s->background=scope==PLZ_SCAN_SCOPE_BACKGROUND;s->stats.quick_scope=s->quick;s->stats.background_scope=s->background;
  struct stat st;if(lstat(root,&st)||!S_ISDIR(st.st_mode)||S_ISLNK(st.st_mode)){stop(s,PLZ_SCAN_PARTIAL);s->stats.errors++;return s;}
  if(s->quick){if(!quick_next_root(s))stop(s,s->stats.errors?PLZ_SCAN_PARTIAL:PLZ_SCAN_DONE);return s;}
  if(!push(s,"")){stop(s,PLZ_SCAN_PARTIAL);s->stats.errors++;}
- else {char first[ROOT_CAP+PLZ_PATH_CAP];if(make_path(s,"switch",first,sizeof first)&&!lstat(first,&st)&&S_ISDIR(st.st_mode)&&!S_ISLNK(st.st_mode))s->switch_first=push(s,"switch");}
+ else if(!s->background){const char*spellings[]={"switch","Switch","SWITCH"};for(size_t i=0;i<3;i++)if(quick_safe_root(s,spellings[i])){s->switch_first=push(s,spellings[i]);break;}}
  return s;
 }
 PlzScan *plz_scan_new_mode(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,bool recovery){return plz_scan_new_scope(root,max_depth,max_entries,found,context,recovery?PLZ_SCAN_SCOPE_RECOVERY:PLZ_SCAN_SCOPE_FULL);}
 PlzScan *plz_scan_new(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context){return plz_scan_new_mode(root,max_depth,max_entries,found,context,false);}
 void plz_scan_set_metadata_lookup(PlzScan*s,PlzScanMetadataLookup lookup,void*context){if(s&&!s->recovery){s->metadata_lookup=lookup;s->metadata_context=context;}}
+void plz_scan_set_directory_audit(PlzScan*s,PlzScanDirectoryFound found,void*context){if(s){s->directory_audit=found;s->directory_context=context;}}
+void plz_scan_set_audit(PlzScan*s,PlzScanFound found,void*context){if(s){s->audit=found;s->audit_context=context;}}
+static void audit_path(PlzScan*s,const char*rel,PlzScanReason reason){if(!s->audit||!rel)return;char p[PLZ_PATH_CAP];int n=snprintf(p,sizeof p,"sdmc:/%s",rel);if(n<=0||(size_t)n>=sizeof p)return;PlzScanItem item={.path=p,.display_name="",.kind=PLZ_HOME_BREW,.status=PLZ_HEADER_UNSUPPORTED,.reason=reason,.diagnostic_only=true};s->audit(&item,s->audit_context);}
 PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
  if(!s)return PLZ_SCAN_PARTIAL;
  if(budget>STEP_CAP)budget=STEP_CAP;
  while(budget--&&s->state==PLZ_SCAN_ACTIVE){
-  if(!s->count){if(s->quick&&quick_next_root(s))continue;stop(s,(s->stats.errors||s->stats.depth_skipped)?PLZ_SCAN_PARTIAL:s->quick_limited?PLZ_SCAN_CAPPED:PLZ_SCAN_DONE);break;}
+  if(!s->count){if(s->quick&&quick_next_root(s))continue;stop(s,(s->stats.errors||s->stats.depth_skipped)?PLZ_SCAN_PARTIAL:PLZ_SCAN_DONE);break;}
   if(s->stats.visited>=s->limit){stop(s,PLZ_SCAN_CAPPED);break;}
-  if(s->quick&&s->stats.visited-s->quick_started>=(s->quick_shallow?QUICK_SHALLOW_CAP:QUICK_ROOT_CAP)){s->quick_limited=true;stop(s,PLZ_SCAN_ACTIVE);continue;}
   Level*l=&s->levels[s->count-1];errno=0;struct dirent*d=readdir(l->dir);
-  if(!d){if(errno)s->stats.errors++;closedir(l->dir);s->count--;continue;}
+  if(!d){if(errno)s->stats.errors++;else if(s->directory_audit){PlzScanDirectoryStamp completed={0};bool valid=l->stamp_valid&&plz_scan_directory_stamp(s->root,l->relative,&completed);if(valid&&!stamp_equal(l->opened,completed))s->stats.errors++;else s->directory_audit(l->relative,completed,s->directory_context);}closedir(l->dir);s->count--;continue;}
   if(!strcmp(d->d_name,".")||!strcmp(d->d_name,".."))continue;
   s->stats.visited++;
-  if(s->switch_first&&!*l->relative&&!strcmp(d->d_name,"switch"))continue;
+  if(s->switch_first&&!*l->relative&&equals(d->d_name,"switch"))continue;
   char rel[PLZ_PATH_CAP-6],path[ROOT_CAP+PLZ_PATH_CAP];
   int n=snprintf(rel,sizeof rel,"%s%s%s",l->relative,*l->relative?"/":"",d->d_name);
   if(n<0||(size_t)n>=sizeof rel||strchr(d->d_name,'/')||!make_path(s,rel,path,sizeof path)){s->stats.depth_skipped++;continue;}
   if(s->quick_shallow){char canonical[PLZ_PATH_CAP];int cn=snprintf(canonical,sizeof canonical,"sdmc:/%s",rel);
-   if(!(cn>0&&(size_t)cn<sizeof canonical&&plz_nup_candidate_path(canonical))&&!suffix(rel,".nsp")&&!suffix(rel,".nsz")&&!suffix(rel,".xci"))continue;
+   if(!(cn>0&&(size_t)cn<sizeof canonical&&plz_nup_candidate_path(canonical))&&!suffix(rel,".nsp")&&!suffix(rel,".nsz")&&!suffix(rel,".xci")&&!suffix(rel,".nro"))continue;
   }
-  struct stat st;if(lstat(path,&st)){s->stats.errors++;continue;}if(S_ISLNK(st.st_mode)){s->stats.symlinks++;continue;}
+  struct stat st;if(lstat(path,&st)){s->stats.errors++;audit_path(s,rel,PLZ_SCAN_REASON_UNREADABLE);continue;}if(S_ISLNK(st.st_mode)){s->stats.symlinks++;audit_path(s,rel,PLZ_SCAN_REASON_PROTECTED);continue;}
   if(S_ISDIR(st.st_mode)){
    if(s->quick_shallow)continue;
-   if(s->quick&&quick_resource_dir(rel)){s->stats.excluded++;continue;}
-   if((reserved(rel)&&!ordinary_homebrew_dir(rel)&&!(backend_root(rel)&&library_backend(rel)&&!s->recovery))||(s->recovery&&!prefix(rel,"switch"))){
-    s->stats.excluded++;
+   if(s->quick&&quick_resource_dir(rel)){s->stats.resource_deferred++;audit_path(s,rel,PLZ_SCAN_REASON_RESOURCE_DEFERRED);continue;}
+   /* The slow scope searches previously unvisited/nonstandard roots only.
+      It may inspect normal deferred resource dirs under known roots only on
+      an explicit Full refresh; that avoids repeated huge asset traversal. */
+   if(s->background&&quick_known_root(rel))continue;
+   if(s->background&&quick_resource_dir(rel)){s->stats.resource_deferred++;audit_path(s,rel,PLZ_SCAN_REASON_RESOURCE_DEFERRED);continue;}
+   if((backend_technical(rel)&&!library_backend(rel)&&!backend_root(rel)&&!equals(rel,"iz2s/modules")&&!equals(rel,"nx2-brerun"))||(reserved(rel)&&!ordinary_homebrew_dir(rel)&&!(backend_root(rel)&&library_backend(rel)&&!s->recovery))||(s->recovery&&!prefix(rel,"switch"))){
+    s->stats.excluded++;audit_path(s,rel,PLZ_SCAN_REASON_PROTECTED);
     if(!s->recovery&&backend_root(rel)){
      char item[PLZ_PATH_CAP-6],file[ROOT_CAP+PLZ_PATH_CAP];
      int k=snprintf(item,sizeof item,"%s/nx2-brerun.nro",rel);
@@ -244,11 +250,12 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
    if(s->count>s->depth)s->stats.depth_skipped++;else push(s,rel);
   }else if(S_ISREG(st.st_mode)){
    if(equals(rel,"switch/Plaza-NX2/Plaza-NX2.nro"))continue;
+   if(s->background&&!*l->relative)continue;
    if(s->recovery){if(prefix(rel,"switch")&&suffix(rel,".nro"))emit_file(s,rel,path,PLZ_HOME_BREW);continue;}
    char canonical[PLZ_PATH_CAP];int cn=snprintf(canonical,sizeof canonical,"sdmc:/%s",rel);
    if(cn>0&&(size_t)cn<sizeof canonical&&plz_nup_candidate_path(canonical))emit_file(s,rel,path,PLZ_NUP_INVENTORY);
    else if((suffix(rel,".nsp")||suffix(rel,".nsz")||suffix(rel,".xci"))&&!suffix(rel,".update.nsp")&&!suffix(rel,".update.nsz")&&!suffix(rel,".update.xci"))emit_file(s,rel,path,PLZ_ARCHIVE_INVENTORY);
-   else if(backend_nro(rel)||(prefix(rel,"switch")&&!library_backend(rel)&&suffix(rel,".nro")))emit_file(s,rel,path,PLZ_HOME_BREW);
+   else if(suffix(rel,".nro")){PlzScanReason policy=plz_scan_nro_path_policy(canonical);if(policy==PLZ_SCAN_REASON_ACCEPTED||policy==PLZ_SCAN_REASON_LONG_LOADER_PATH)emit_file(s,rel,path,PLZ_HOME_BREW);else{s->stats.excluded++;audit_path(s,rel,policy);}}
   }
  }
  return s->state;
@@ -258,12 +265,9 @@ void plz_scan_cancel(PlzScan*s){if(s&&s->state==PLZ_SCAN_ACTIVE)stop(s,PLZ_SCAN_
 void plz_scan_free(PlzScan*s){if(s){plz_scan_cancel(s);free(s);}}
 
 bool plz_scan_revalidate_nro(const char*root,const char*canonical){
- if(!root||!*root||strlen(root)>=ROOT_CAP||!canonical||strncmp(canonical,"sdmc:/",6)||strlen(canonical)>=PLZ_PATH_CAP||!suffix(canonical,".nro"))return false;
- const char*rel=canonical+6;if(equals(rel,"switch/Plaza-NX2/Plaza-NX2.nro"))return false;
- /* Only ordinary /switch NRO and exact documented backend NRO paths under legacy roots. */
- if(!prefix(rel,"switch")&&!equals(rel,"iz2s/modules/nx2-brerun/nx2-brerun.nro")&&!equals(rel,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro"))return false;
- if(!*rel||strchr(rel,'\\')||strchr(rel,':')||strchr(rel,'"'))return false;
- bool backend=equals(rel,"switch/nx2-brerun/nx2-brerun.nro")||equals(rel,"switch/nx2-brerun-test/nx2-brerun.nro")||equals(rel,"iz2s/modules/nx2-brerun/nx2-brerun.nro")||equals(rel,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro");
+ if(!root||!*root||strlen(root)>=ROOT_CAP)return false;
+ PlzScanReason policy=plz_scan_nro_path_policy(canonical);if(policy!=PLZ_SCAN_REASON_ACCEPTED&&policy!=PLZ_SCAN_REASON_LONG_LOADER_PATH)return false;
+ const char*rel=canonical+6;bool backend=backend_nro(rel);
  char path[ROOT_CAP+PLZ_PATH_CAP],prefix_path[PLZ_PATH_CAP];struct stat st;
  if(lstat(root,&st)||!S_ISDIR(st.st_mode))return false;
  int n=snprintf(path,sizeof path,"%s%s",root,root[strlen(root)-1]=='/'?"":"/");

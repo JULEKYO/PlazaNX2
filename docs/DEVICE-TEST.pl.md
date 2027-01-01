@@ -64,3 +64,21 @@ potrzebna będzie kopia oryginalnego hbmenu.nro i osobna instrukcja recovery.
 - [ ] Settings → Accessibility: większy tekst, mocny kontur, wysoki kontrast, reduced motion; Settings → Controls: zmień przypisanie, zapisz, uruchom ponownie.
 - [ ] Settings → Advanced → Developer performance overlay: obserwuj stabilność frame/present/scan/paint podczas szybkiej nawigacji z muzyką. GPU N/A oznacza brak dostępnego pomiaru GPU, nie zero.
 - [ ] Nie testuj ważnego zapisu Ocarina na podstawie samego wykrycia pliku; uruchamiaj przez znany działający BreRun i zachowaj zapisy.
+
+### R41 — dodatkowe próby
+
+- Otwórz osobny NRO (nie zastępuj hbmenu.nro). Sprawdź szybki start i poczekaj
+  na zakończenie tle indeksowania. W Diagnostics → Discovery audit znajdziesz
+  przyczyny i liczniki; X pokazuje lokalne nazwy, nie udostępniaj ich publicznie.
+- W Settings → Toolbar zmień kolejność i ikonę, dodaj skrót do znanej
+  aplikacji, zrestartuj Plaza i sprawdź zapis. Ustawienia i wyszukiwanie nadal
+  mają skróty z pada. Sprawdź sześć stylów osobno.
+- Przytrzymaj Open na kaflu w Home przez około pół sekundy, przesuń go,
+  zwolnij, wybierz Move/Swap albo Cancel. Sprawdź Undo w Home placement.
+  Zwyczajne krótkie kliknięcie musi nadal otwierać aplikację.
+- Settings → kaiHEN: sprawdź jedynie odczyt stanu. Nie uruchamiaj ani nie
+  zatrzymuj ważnych pluginów podczas gry lub transferu. Potwierdzone akcje
+  mogą przerwać działanie narzędzi; nie są wymagane do pierwszego testu.
+- Porównaj CPU i GPU NRO w identycznych warunkach, bez OC. Zapisz FPS,
+  czasy klatek i temperaturę po starcie, przełączaniu kategorii i stron.
+  Jeśli GPU NRO nie startuje lub się zawiesza, wróć do osobnego CPU NRO.

@@ -22,6 +22,13 @@ typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color,manual_ord
 typedef struct {size_t visible_count,hidden_count,preview_count;size_t preview[PLZ_FOLDER_PREVIEW_MAX];} PlzFolderSummary;
 typedef struct PlzLibrary PlzLibrary;
 /* Inventory visibility only; does not remove legacy config rows. */
+typedef enum {PLZ_HB_PATH_ACCEPTED,PLZ_HB_PATH_LONG,PLZ_HB_PATH_INVALID,PLZ_HB_PATH_PROTECTED} PlzHomebrewPathPolicy;
+/* Pure shared policy: candidate visibility, scanner and artwork source. No I/O. */
+PlzHomebrewPathPolicy plz_homebrew_path_policy(const char*canonical);
+bool plz_homebrew_path_allowed(const char*canonical);
+bool plz_homebrew_directory_allowed(const char*relative);
+bool plz_homebrew_backend_technical(const char*relative);
+bool plz_homebrew_backend_nro(const char*relative);
 bool plz_inventory_reserved_relative(const char*relative);
 bool plz_inventory_path_allowed(const char*path);
 bool plz_inventory_private_relative(const char*relative);

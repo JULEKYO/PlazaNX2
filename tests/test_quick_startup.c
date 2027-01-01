@@ -33,9 +33,9 @@ int main(void){
  printf("PROFILE quick visited=%" PRIu64 " opened=%" PRIu64 "; full visited=%" PRIu64 " opened=%" PRIu64 " (synthetic SD, not hardware timing)\n",quick.visited,quick.directories_opened,full.visited,full.directories_opened);
  /* New/removed files in user-confirmed root become visible/blocked on bounded refresh. */
  path(new_game,roms,"New.nup");put(new_game,nup,sizeof nup);assert(!unlink(existing)&&plz_session_quick_refresh(s));complete(s);assert(plz_entry_find(l,"sdmc:/ROMS/New.nup")&&plz_entry_find(l,"sdmc:/switch/Existing.nro")&&!plz_session_homebrew_path(s,"sdmc:/switch/Existing.nro",launch,sizeof launch));
- /* One very large known root cannot starve the other roots; cap is honest. */
- many(roms,2100,false);assert(plz_session_quick_refresh(s));complete(s);PlzScanStats capped=plz_session_scan_stats(s);assert(plz_session_scan_state(s)==PLZ_SCAN_CAPPED&&capped.quick_scope&&capped.visited<2200&&plz_entry_find(l,"sdmc:/Games/Known.nup")&&plz_entry_find(l,"sdmc:/Unrelated/Old.nup"));many(roms,2100,true);
+ /* Large known root is processed to completion; no permanent 2048 discard. */
+ many(roms,2100,false);assert(plz_session_quick_refresh(s));complete(s);PlzScanStats capped=plz_session_scan_stats(s);assert(plz_session_scan_state(s)==PLZ_SCAN_DONE&&capped.quick_scope&&capped.visited>2100&&plz_entry_find(l,"sdmc:/Games/Known.nup")&&plz_entry_find(l,"sdmc:/Unrelated/Old.nup"));many(roms,2100,true);
  plz_session_free(s);s=plz_session_new("/definitely/nonexistent-plaza-sd",cfg,32);assert(s&&plz_entry_count(plz_session_library(s))==3);complete(s);assert(plz_session_scan_state(s)==PLZ_SCAN_PARTIAL&&plz_entry_count(plz_session_library(s))==3);assert(!plz_session_homebrew_path(s,"sdmc:/switch/Existing.nro",launch,sizeof launch));plz_session_free(s);
  many(data,6000,true);many(assets,4000,true);many(bin,100,true);assert(!unlink(shortcut)&&!unlink(nested)&&!unlink(rom)&&!unlink(game)&&!unlink(arbitrary)&&!unlink(new_game));path(p,cfg,"plz-library.v1");assert(!unlink(p));assert(!rmdir(assets)&&!rmdir(tool)&&!rmdir(sw)&&!rmdir(romgame)&&!rmdir(roms)&&!rmdir(games)&&!rmdir(bin)&&!rmdir(kaihen)&&!rmdir(data)&&!rmdir(other)&&!rmdir(sd)&&!rmdir(cfg)&&!rmdir(tmp));
- puts("PASS cached library immediately visible, quick known roots/ROMS and ordinary shortcuts, full refresh, new/removed files, cap and unavailable SD preserving cached rows");
+ puts("PASS cached library immediately visible, quick known roots/ROMS and ordinary shortcuts, full refresh, new/removed files, large root and unavailable SD preserving cached rows");
 }

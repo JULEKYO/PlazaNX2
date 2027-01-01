@@ -22,6 +22,8 @@ bool plz_home_placement_build(PlzHomePlacement*p,PlzStyle style,const PlzLibrary
 /* Commit only after confirming place; pickup/cancel are UI-only until this call.
  * Destination can be an empty slot on a later page. Occupied targets swap. */
 PlzResult plz_home_placement_move(PlzHomePlacement*p,PlzStyle style,const PlzLibraryView*home,const PlzLibrary*library,size_t from_slot,size_t to_slot);
+/* Confirmed direct Home move: Automatic becomes Manual in the same undoable transaction. */
+PlzResult plz_home_placement_move_direct(PlzHomePlacement*,PlzStyle,const PlzLibraryView*,const PlzLibrary*,size_t from_slot,size_t to_slot);
 bool plz_home_placement_can_undo(const PlzHomePlacement*p,PlzStyle style);
 bool plz_home_placement_undo(PlzHomePlacement*p,PlzStyle style);
 PlzResult plz_home_placement_reset(PlzHomePlacement*p,PlzStyle style);

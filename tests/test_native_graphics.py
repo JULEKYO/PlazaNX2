@@ -3,14 +3,14 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
-     "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+     "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c","src/ui/home_toolbar.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -77,6 +77,26 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("brerun_unlinked",0,"loads=0 system=0")
     assert inv.read_bytes()==raw and short.read_bytes()==sc
     inv.unlink();short.unlink();reset("plz-brerun-links.v1");reset("navigation.v1");reset("plz-library.v1")
+    # Customization through actual Settings, and exact persisted action after restart.
+    toolbar=config.parent/"toolbar.v1"
+    run("toolbar_assign_kaihen",0,"loads=0 system=0")
+    tb=toolbar.read_bytes();assert tb[:8]==b"PLZTBR01" and zlib.crc32(tb[:-4])==struct.unpack_from("<I",tb,len(tb)-4)[0]
+    stride=3+1024;record=12+5*(4+8*stride)+4
+    assert tb[record:record+3]==bytes([0,9,27]),"Kaihena shortcut not assigned"
+    run("toolbar_kaihen",0,"loads=0 system=0")
+    run("settings_kaihen",0,"loads=0 system=0")
+    run("settings_diagnostics",0,"loads=0 system=0")
+    report=list(config.parent.glob("diagnostic-*.txt"));assert len(report)==1 and report[0].read_bytes().startswith(b"Plaza-NX2")
+    report[0].unlink()
+    run("toolbar_assign_app",0,"loads=0 system=0")
+    tb=toolbar.read_bytes();assert tb[record]==1 and tb[record+3:record+3+len(b"sdmc:/switch/test.nro")]==b"sdmc:/switch/test.nro"
+    run("toolbar_launch",0,"loads=1 system=0")
+    assert nro.read_bytes()==data
+    (config.parent/"layout.v1").write_text("version=1\nenabled=1\ncolumns=4\nrows=2\n")
+    run("toolbar_custom_launch",0,"loads=1 system=0")
+    run("toolbar_custom_touch",0,"loads=1 system=0")
+    reset("layout.v1")
+    reset("toolbar.v1");reset("navigation.v1")
     run("tutorial_reopen",0,"begins=14 ends=14 loads=0")
     assert tutorial.read_bytes()[8]==1
     run("fullscreen",0,"begins=14 ends=14 loads=0")
@@ -145,7 +165,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     lib=config.parent/"plz-library.v1"
     assert lib.exists() and lib.read_bytes().startswith(b"PLZLIB01")
     data=lib.read_bytes()
-    assert struct.unpack_from("<III",data,24)==(1,0,1), "real favourite flag persisted"
+    assert struct.unpack_from("<III",data,24)==(1,0,1), ("real favourite flag persisted",data[:150])
     run("org",0,"begins=22 ends=22 loads=0")
     data=lib.read_bytes()
     assert struct.unpack_from("<I",data,12)[0]==1, "virtual folder saved through controller"
@@ -181,8 +201,8 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert not nav.exists(), "rejected loader handoff must not persist navigation"
     run("launch",0,"begins=7 ends=7 loads=1")
     assert lib.read_bytes().startswith(b"PLZLIB04"), "accepted ordinary NRO request stores recent history"
-    run("mouse",0,"begins=6 ends=6 loads=1")
-    run("joymouse",0,"begins=6 ends=6 loads=1")
+    run("mouse",0,"begins=7 ends=7 loads=1")
+    run("joymouse",0,"begins=7 ends=7 loads=1")
     run("touch",0,"begins=6 ends=6 loads=1")
     run("search",0,"begins=16 ends=16 loads=1")
     kind,_,_,identity,query,_=nav_state()
@@ -219,6 +239,26 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("placement_resume",0,"loads=1")
     assert nav_state()[3]=="sdmc:/switch/test.nro"
     reset("home-placement.v1");reset("navigation.v1");reset("plz-library.v1")
+    # Real main-screen hold: A press + held, directional motion, release then
+    # explicit confirm; no separate edit screen and never a launch.
+    reset("plz-appearance.v1");reset("layout.v1")
+    run("direct_cancel",0,"loads=0 system=0")
+    assert not placement.exists(), "canceled direct hold wrote placement"
+    run("direct_hold",0,"loads=0 system=0")
+    raw=placement.read_bytes();assert raw.startswith(b"PLZHOM01")
+    pos=16;maps=[]
+    for i in range(6):
+        md,nr=struct.unpack_from("<II",raw,pos);pos+=8;rows=[]
+        for _ in range(nr):
+            sl,ki,fi,n=struct.unpack_from("<IIII",raw,pos);pos+=16;identity=raw[pos:pos+n].decode();pos+=n;rows.append((sl,ki,fi,identity))
+        maps.append((md,rows))
+    assert maps[5][0]==2 and any(x[0]==1 and x[3]=="sdmc:/switch/test.nro" for x in maps[5][1]),maps
+    reset("home-placement.v1");reset("navigation.v1");reset("plz-library.v1")
+    run("direct_undo",0,"loads=0 system=0")
+    raw=placement.read_bytes();assert all(struct.unpack_from("<II",raw,16+i*8)==(0,0) for i in range(6)),"Undo failed to restore Automatic"
+    reset("home-placement.v1");reset("navigation.v1");reset("plz-library.v1")
+    # Earlier installed-title tests expected DS mode, restore their fixture.
+    run("theme_ds_restore",0,"loads=0 system=0")
     run("installed",0,"begins=8 ends=8 loads=0 system=1")
     kind,folder,_,identity,_,flags=nav_state()
     assert kind==7 and folder==0xffffffff and identity=="title:0000000000000111" and flags&1

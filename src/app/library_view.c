@@ -58,6 +58,7 @@ bool plz_library_view_is_auto_folder(uint32_t id){return id==AUTO_SW1||id==AUTO_
 static const PlzFolder*folder_at_index(const PlzLibrary*l,size_t i){return i==AUTO_INDEX1?&automatic1:i==AUTO_INDEX2?&automatic2:i==AUTO_INDEX_UNKNOWN?&automatic_unknown:plz_folder_at(l,i);}
 static bool include(const PlzLibraryView*v,const PlzEntry*e){
  if(!e)return false;
+ if(e->kind==PLZ_HOME_BREW&&!plz_homebrew_path_allowed(e->path))return false;
  if((e->kind==PLZ_NUP_INVENTORY||e->kind==PLZ_ARCHIVE_INVENTORY)&&!plz_inventory_path_allowed(e->path))return false;
  if(v->kind==PLZ_VIEW_HIDDEN)return e->hidden;
  if(e->hidden)return false;
@@ -81,6 +82,7 @@ const PlzFolder *plz_library_view_folder(const PlzLibraryView*v,const PlzLibrary
  return (v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_SEARCH||v->kind==PLZ_VIEW_HIDDEN)&&v->index[row]>=HOME_FOLDER_BASE?folder_at_index(l,v->index[row]-HOME_FOLDER_BASE):NULL;}
 static bool search_entry_visible(const PlzEntry*e,PlzSearchFilter f){
  if(!e)return false;
+ if(e->kind==PLZ_HOME_BREW&&!plz_homebrew_path_allowed(e->path))return false;
  if((e->kind==PLZ_NUP_INVENTORY||e->kind==PLZ_ARCHIVE_INVENTORY)&&!plz_inventory_path_allowed(e->path))return false;
  if(f==PLZ_SEARCH_HIDDEN)return e->hidden;
  if(e->hidden)return false;

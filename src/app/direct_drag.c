@@ -1,0 +1,123 @@
+/* SPDX-License-Identifier: ISC */
+#include "direct_drag.h"
+#include <string.h>
+#include <stdio.h>
+#define HOLD_MS 450u
+#define SLOP 18
+#define EDGE_FIRST 450u
+#define EDGE_REPEAT 600u
+static PlzDirectDragAction action(PlzDirectDragActionKind kind,size_t slot,int page){return(PlzDirectDragAction){kind,slot,page};}
+static uint64_t after(uint64_t t,uint64_t d){return UINT64_MAX-t<d?UINT64_MAX:t+d;}
+static bool empty(PlzDirectIdentity a){return !a.folder&&!a.path[0];}
+static bool eq(PlzDirectIdentity a,PlzDirectIdentity b){return a.folder==b.folder&&!strcmp(a.path,b.path);}
+static bool get(const PlzLibraryView*v,const PlzLibrary*l,const size_t*rows,size_t count,size_t slot,PlzDirectIdentity*out){
+ *out=(PlzDirectIdentity){0};
+ if(!v||!l||v->kind!=PLZ_VIEW_HOME||!rows||count>PLZ_HOME_SLOT_MAX||slot>=PLZ_HOME_SLOT_MAX)return false;
+ if(slot>=count||rows[slot]==PLZ_HOME_EMPTY)return true;
+ if(rows[slot]>=v->count)return false;
+ const PlzFolder*f=plz_library_view_folder(v,l,rows[slot]);const PlzEntry*e=plz_library_view_entry(v,l,rows[slot]);
+ if(f){out->folder=f->id;return out->folder!=0;}
+ if(!e||!e->path[0]||e->hidden||e->content_only)return false;
+ memcpy(out->path,e->path,strlen(e->path)+1);return true;
+}
+static bool matches(const PlzLibraryView*v,const PlzLibrary*l,const size_t*rows,size_t n,size_t slot,PlzDirectIdentity expected){PlzDirectIdentity got;return get(v,l,rows,n,slot,&got)&&eq(got,expected);}
+static const PlzFolder*custom_folder(const PlzLibrary*l,uint32_t id){
+ if(!id||plz_library_view_is_auto_folder(id))return NULL;
+ for(size_t i=0;i<plz_folder_count(l);i++){const PlzFolder*f=plz_folder_at(l,i);if(f&&f->id==id&&!f->hidden)return f;}
+ return NULL;
+}
+static void reset_gesture(PlzDirectDrag*d){d->stage=PLZ_DRAG_IDLE;d->source=PLZ_DRAG_NO_SOURCE;d->from=d->to=SIZE_MAX;d->picked=d->target=(PlzDirectIdentity){0};d->edge=0;d->edge_at=0;d->moved=d->can_folder_drop=false;}
+void plz_direct_drag_init(PlzDirectDrag*d){if(d){memset(d,0,sizeof*d);reset_gesture(d);}}
+void plz_direct_drag_cancel(PlzDirectDrag*d){if(d)reset_gesture(d);}
+void plz_direct_drag_clear_undo(PlzDirectDrag*d){if(d)d->undo_valid=false;}
+PlzDirectDragAction plz_direct_drag_step(PlzDirectDrag*d,PlzStyle st,const PlzLibraryView*v,const PlzLibrary*l,const size_t*rows,size_t n,const PlzDirectDragInput*in){
+ const PlzDirectDragAction none=action(PLZ_DRAG_IGNORE,SIZE_MAX,0);
+ if(!d||!in)return none;
+ if(d->stage==PLZ_DRAG_CONFIRM)return action(PLZ_DRAG_CONSUME,SIZE_MAX,0);
+ if(d->stage==PLZ_DRAG_IDLE){
+  if(!in->pressed||in->source==PLZ_DRAG_NO_SOURCE||!get(v,l,rows,n,in->slot,&d->picked)||empty(d->picked))return none;
+  d->stage=PLZ_DRAG_PRESSED;d->source=in->source;d->style=st;d->from=d->to=in->slot;d->start_ms=d->last_ms=in->time_ms;d->x=in->x;d->y=in->y;
+  return action(PLZ_DRAG_SELECT,d->from,0);
+ }
+ if(in->cancelled||in->source!=d->source||st!=d->style||in->time_ms<d->last_ms||!matches(v,l,rows,n,d->from,d->picked)){
+  reset_gesture(d);return action(PLZ_DRAG_CANCEL,SIZE_MAX,0);
+ }
+ d->last_ms=in->time_ms;
+ if(d->source!=PLZ_DRAG_CONTROLLER){
+  int64_t dx=(int64_t)in->x-d->x,dy=(int64_t)in->y-d->y;
+  if(dx>SLOP||dx< -SLOP||dy>SLOP||dy< -SLOP)d->moved=true;
+ }
+ if(d->stage==PLZ_DRAG_PRESSED){
+  if(in->released){
+   size_t from=d->from;bool same=in->slot==from;bool tap=!d->moved&&same&&in->time_ms-d->start_ms<HOLD_MS;
+   bool swipe=d->source==PLZ_DRAG_TOUCH&&d->moved;
+   reset_gesture(d);return action(tap?PLZ_DRAG_TAP:swipe?PLZ_DRAG_SWIPE:PLZ_DRAG_CANCEL,from,0);
+  }
+  if(!in->down){reset_gesture(d);return action(PLZ_DRAG_CANCEL,SIZE_MAX,0);}
+  if(in->time_ms-d->start_ms>=HOLD_MS&&!d->moved){
+   d->stage=PLZ_DRAG_HELD;return action(PLZ_DRAG_PICKUP,d->from,0);
+  }
+  return action(PLZ_DRAG_CONSUME,SIZE_MAX,0);
+ }
+ if(in->released){
+  if(in->slot==SIZE_MAX||in->slot==d->from||!get(v,l,rows,n,in->slot,&d->target)){
+   reset_gesture(d);return action(PLZ_DRAG_CANCEL,SIZE_MAX,0);
+  }
+  d->to=in->slot;d->can_folder_drop=d->picked.path[0]&&custom_folder(l,d->target.folder);
+  d->stage=PLZ_DRAG_CONFIRM;return action(PLZ_DRAG_DROP,d->to,0);
+ }
+ if(!in->down){reset_gesture(d);return action(PLZ_DRAG_CANCEL,SIZE_MAX,0);}
+ int edge=in->edge<0?-1:in->edge>0?1:0;
+ if(in->page_pressed&&edge){d->edge=0;d->edge_at=0;return action(PLZ_DRAG_PAGE,SIZE_MAX,edge);}
+ if(edge){if(edge!=d->edge){d->edge=edge;d->edge_at=after(in->time_ms,EDGE_FIRST);}else if(in->time_ms>=d->edge_at){d->edge_at=after(in->time_ms,EDGE_REPEAT);return action(PLZ_DRAG_PAGE,SIZE_MAX,edge);}}
+ else{d->edge=0;d->edge_at=0;}
+ if(in->slot!=SIZE_MAX&&in->slot<PLZ_HOME_SLOT_MAX&&in->slot!=d->to){d->to=in->slot;return action(PLZ_DRAG_SELECT,d->to,0);}
+ return action(PLZ_DRAG_CONSUME,SIZE_MAX,0);
+}
+PlzResult plz_direct_drag_confirm(PlzDirectDrag*d,PlzDirectDropKind kind,PlzHomePlacement*p,PlzStyle st,const PlzLibraryView*v,PlzLibrary*l,const size_t*rows,size_t n){
+ if(!d||d->stage!=PLZ_DRAG_CONFIRM||st!=d->style||kind>PLZ_DROP_IN_FOLDER||
+    !matches(v,l,rows,n,d->from,d->picked)||!matches(v,l,rows,n,d->to,d->target)){plz_direct_drag_cancel(d);return PLZ_INVALID;}
+ PlzResult r=PLZ_INVALID;
+ if(kind==PLZ_DROP_IN_FOLDER){
+  const PlzEntry*e=plz_entry_find(l,d->picked.path);
+  if(e&&d->can_folder_drop&&custom_folder(l,d->target.folder)){uint32_t old=e->folder;bool home=e->on_home;const char*paths[]={d->picked.path};r=plz_entries_move_to_folder(l,paths,1,d->target.folder);
+   if(r==PLZ_OK){d->undo_folder=true;d->undo_old_folder=old;d->undo_new_folder=d->target.folder;d->undo_home=home;}}
+ }else{
+  r=plz_home_placement_move_direct(p,st,v,l,d->from,d->to);
+  if(r==PLZ_OK)d->undo_folder=false;
+ }
+ if(r==PLZ_OK){d->undo_valid=true;d->undo_style=st;d->undo_from=d->from;d->undo_to=d->to;d->undo_picked=d->picked;d->undo_target=d->target;}
+ reset_gesture(d);return r;
+}
+PlzResult plz_direct_drag_undo(PlzDirectDrag*d,PlzHomePlacement*p,PlzStyle st,const PlzLibraryView*v,PlzLibrary*l,const size_t*rows,size_t n){
+ if(!d||!d->undo_valid||d->stage!=PLZ_DRAG_IDLE||d->undo_style!=st)return PLZ_INVALID;
+ PlzResult r=PLZ_INVALID;
+ if(d->undo_folder){
+  const PlzEntry*e=plz_entry_find(l,d->undo_picked.path);
+  if(e&&!e->hidden&&!e->content_only&&e->folder==d->undo_new_folder&&!e->on_home&&(!d->undo_old_folder||custom_folder(l,d->undo_old_folder))&&
+     (!d->undo_home||e->kind==PLZ_INSTALLED_TITLE||plz_inventory_path_allowed(e->path))){
+   bool is_game=e->kind!=PLZ_HOME_BREW;
+   r=plz_entry_folder(l,e->path,d->undo_old_folder);
+   if(r==PLZ_OK&&is_game)r=plz_entry_on_home(l,e->path,d->undo_home);
+  }
+ }else if(matches(v,l,rows,n,d->undo_to,d->undo_picked)&&matches(v,l,rows,n,d->undo_from,d->undo_target)&&plz_home_placement_undo(p,st))r=PLZ_OK;
+ if(r==PLZ_OK)d->undo_valid=false;
+ return r;
+}
+static const char*name(const PlzVisualEntry*e,size_t n,size_t i){return e&&i<n&&e[i].name&&*e[i].name?e[i].name:"Empty slot";}
+void plz_direct_drag_paint(const PlzDirectDrag*d,const PlzMenuLayout*l,const PlzVisualEntry*e,size_t n,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+ if(!d||!p||!p->rect||!p->text||(d->stage!=PLZ_DRAG_HELD&&d->stage!=PLZ_DRAG_CONFIRM))return;
+ uint32_t bg=plz_theme_color(st,pal,PLZ_BG),card=plz_theme_color(st,pal,PLZ_SURFACE),txt=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ if(d->stage==PLZ_DRAG_HELD){
+  if(l)for(unsigned i=0;i<l->visible;i++){size_t slot=l->start+i;if(slot!=d->from&&slot!=d->to)continue;PlzRect r=plz_menu_visual_tile_rect(l,i);if(r.w<4||r.h<4)continue;
+   p->rect(p->ctx,(PlzRect){r.x,r.y,r.w,4},1,accent);p->rect(p->ctx,(PlzRect){r.x,r.y+r.h-4,r.w,4},1,accent);p->rect(p->ctx,(PlzRect){r.x,r.y,4,r.h},1,accent);p->rect(p->ctx,(PlzRect){r.x+r.w-4,r.y,4,r.h},1,accent);}
+  p->rect(p->ctx,(PlzRect){20,650,1240,66},12,card);p->text(p->ctx,(PlzRect){40,652,1200,30},20,txt,PLZ_TEXT_CENTER,name(e,n,d->from));p->text(p->ctx,(PlzRect){40,682,1200,28},18,txt,PLZ_TEXT_CENTER,"Release to place | L/R or hold edge for pages | B Cancel");return;
+ }
+ p->rect(p->ctx,(PlzRect){130,176,1020,376},20,card);
+ p->text(p->ctx,(PlzRect){160,196,960,56},31,txt,PLZ_TEXT_CENTER,"Confirm Home arrangement");
+ char line[180];snprintf(line,sizeof line,"Slot %zu to slot %zu",d->from+1,d->to+1);p->text(p->ctx,(PlzRect){160,260,960,46},23,txt,PLZ_TEXT_CENTER,line);
+ p->text(p->ctx,(PlzRect){160,310,960,42},21,txt,PLZ_TEXT_CENTER,name(e,n,d->from));p->text(p->ctx,(PlzRect){160,354,960,42},20,txt,PLZ_TEXT_CENTER,name(e,n,d->to));
+ p->rect(p->ctx,(PlzRect){170,440,300,72},12,accent);p->text(p->ctx,(PlzRect){170,440,300,72},22,card,PLZ_TEXT_CENTER,empty(d->target)?"A Move":"A Swap");
+ if(d->can_folder_drop){p->rect(p->ctx,(PlzRect){490,440,300,72},12,accent);p->text(p->ctx,(PlzRect){490,440,300,72},22,card,PLZ_TEXT_CENTER,"X Into folder");}
+ p->rect(p->ctx,(PlzRect){810,440,300,72},12,bg);p->text(p->ctx,(PlzRect){810,440,300,72},22,txt,PLZ_TEXT_CENTER,"B Cancel");
+}

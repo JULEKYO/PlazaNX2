@@ -11,3 +11,8 @@ To osobny test, nie wydanie V1. Zachowaj działający launcher i kopię zapasow�
 7. Dla gier NUP użyj oficjalnie wygenerowanych skrótów BreRun 1.3. W Plaza wybierz grę → Y Options → Link existing BreRun shortcut → wybierz i jawnie potwierdź dokładny skrót. Potwierdzenie nie uruchamia gry. Następne A sprawdza aktualny skrót i dopiero prosi zwykły loader o start. Nie zmieniaj trybu, profilu ani slotu zapisu. Najpierw przetestuj bezpieczną grę; nie zapisuj w wartościowym save, jeśli coś się nie zgadza.
 
 Nie ma deklaracji 60 FPS ani gotowości do wydania, dopóki rzeczywisty test na Switchu 2 tego nie potwierdzi.
+
+
+Od R41 wspólne archiwum diagnostyczne zawiera także osobny
+`switch/Plaza-NX2-CPU-diagnostic/PlazaNX2-CPU-diagnostic.nro` z tego samego
+commitu. To wersja CPU do bezpośredniego porównania; nie zastępuje hbmenu.nro.

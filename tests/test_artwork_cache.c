@@ -70,6 +70,9 @@ int main(void){
  eb.icon_available=false;assert(plz_artwork_cache_source(c,&eb,&tb)&&plz_artwork_cache_store_metadata(c,&eb,&tb)&&plz_artwork_cache_read_metadata(c,&eb,&m)&&!strcmp(m.name,"Real B"));
  assert(!plz_artwork_cache_read(c,&eb,out,NULL)&&!out->w);
  eb.publisher[0]=eb.version[0]=0;assert(!plz_artwork_cache_store_metadata(c,&eb,&tb));assert(plz_artwork_cache_clear(c));
+ /* Shared NRO path policy now admits nonstandard nested/Unicode paths for
+    persistent artwork while protecting save/system paths before any read. */
+ char custom[2048],nested[2048],safe[2048],save[2048],secret[2048];path(custom,sd,"Homebrew Ω");path(nested,custom,"bin");path(safe,nested,"Tool 日本.nro");path(save,custom,"saves");path(secret,save,"Private.nro");assert(!mkdir(custom,0700)&&!mkdir(nested,0700)&&!mkdir(save,0700));put(safe,"real",4);put(secret,"PRIVATE",7);PlzEntry external,private;entry(&external,"sdmc:/Homebrew Ω/bin/Tool 日本.nro","Real external");entry(&private,"sdmc:/Homebrew Ω/saves/Private.nro","Private");assert(plz_artwork_cache_source(c,&external,&td)&&plz_artwork_cache_store(c,&external,&td,icon)&&plz_artwork_cache_read(c,&external,out,&m)&&!strcmp(m.name,"Real external"));assert(!plz_artwork_cache_source(c,&private,&td));assert(plz_artwork_cache_clear(c));assert(!unlink(safe)&&!unlink(secret)&&!rmdir(nested)&&!rmdir(save)&&!rmdir(custom));
  /* Source must still exist and cannot be a symbolic link. */
  assert(!unlink(d)&&!symlink(a,d));assert(!plz_artwork_cache_source(c,&ed,&td));assert(!unlink(d));
  path(outside,tmp,"outside");put(outside,"KEEP",4);assert(!symlink(outside,af));assert(!plz_artwork_cache_read(c,&ea,out,&m)&&!plz_artwork_cache_store(c,&ea,&ta,icon));assert(plz_artwork_cache_clear(c)&&!unlink(af));

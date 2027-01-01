@@ -4,11 +4,13 @@
 #include "menu_view.h"
 #include "update_center.h"
 void plz_update_paint(const PlzUpdateCenter*c,const PlzPaint*p,PlzStyle style,const PlzCustomColors*palette);
-enum { PLZ_SETTINGS_COUNT=10 };
+enum { PLZ_SETTINGS_KAIHEN=10, PLZ_SETTINGS_TOOLBAR=11, PLZ_SETTINGS_DIAGNOSTICS=12, PLZ_SETTINGS_COUNT=13 };
 typedef struct { char value[PLZ_SETTINGS_COUNT][64]; } PlzSettingsSummary;
+unsigned plz_settings_row(unsigned category);
+unsigned plz_settings_move(unsigned category,int direction);
 const char *plz_settings_name(unsigned category);
 bool plz_settings_can_reset(unsigned category);
-#define PLZ_SETTINGS_PANEL_MAX 32
+#define PLZ_SETTINGS_PANEL_MAX 132
 #define PLZ_SETTINGS_PANEL_PAGE 8
 typedef struct {char name[80],value[72],detail[112];bool adjustable;} PlzSettingsRow;
 typedef struct {unsigned category;bool active,preview;size_t count,selected;PlzSettingsRow row[PLZ_SETTINGS_PANEL_MAX];char notice[128],hint_a[44],hint_x[44],hint_y[44],hint_b[44];} PlzSettingsPanel;

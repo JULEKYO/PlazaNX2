@@ -7,14 +7,17 @@ static void heading(const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const
  rect(p,0,0,1280,720,0,plz_theme_color(st,pal,PLZ_BG));
  txt(p,65,35,1150,60,35,plz_theme_color(st,pal,PLZ_TEXT),name);
 }
-static const char*const settings_names[]={"Appearance","Themes","Layout","Library","Audio","Accessibility","Controls","Storage","Advanced","About"};
-static const char*const settings_details[]={"Menu style and visual identity","Palettes and local theme assets","Density and icon geometry","Categories, search and folders","Music and sound effects","Text, contrast, motion and input","Controller assignments and navigation","SD and device information","Updates, reload, diagnostics and exit","Project information and tutorial"};
+static const char*const settings_names[]={"Appearance","Themes","Layout","Library","Audio","Accessibility","Controls","Storage","Advanced","About","kaiHEN","Toolbar","Diagnostics"};
+static const char*const settings_details[]={"Menu style and visual identity","Palettes and local theme assets","Density and icon geometry","Categories, search and folders","Music and sound effects","Text, contrast, motion and input","Controller assignments and navigation","SD and device information","Updates, recovery and exit","Project information and tutorial","Plugin status and supported actions","Customize shortcuts for this style","Measured performance and repair"};
 const char*plz_settings_name(unsigned category){return category<PLZ_SETTINGS_COUNT?settings_names[category]:"";}
 bool plz_settings_can_reset(unsigned category){return category==0||category==1||category==2||category==4||category==5||category==6;}
 /* The settings shell has one common visual and hit geometry. Category focus
  * previews real current options; right-pane focus edits using existing handlers. */
-static const PlzSystemIcon setting_glyphs[]={PLZ_SYS_THEME,PLZ_SYS_FOLDER,PLZ_SYS_LAYOUT,PLZ_SYS_LIBRARY,PLZ_SYS_AUDIO,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_CONTROL,PLZ_SYS_STORAGE,PLZ_SYS_OPTIONS,PLZ_SYS_HELP};
-static PlzRect sidebar_rect(unsigned i){return(PlzRect){40,92+52*(int)i,306,47};}
+static const PlzSystemIcon setting_glyphs[]={PLZ_SYS_THEME,PLZ_SYS_FOLDER,PLZ_SYS_LAYOUT,PLZ_SYS_LIBRARY,PLZ_SYS_AUDIO,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_CONTROL,PLZ_SYS_STORAGE,PLZ_SYS_OPTIONS,PLZ_SYS_HELP,PLZ_SYS_REFRESH,PLZ_SYS_LAYOUT,PLZ_SYS_OPTIONS};
+static const unsigned settings_order[PLZ_SETTINGS_COUNT]={0,1,2,3,4,5,6,PLZ_SETTINGS_KAIHEN,PLZ_SETTINGS_TOOLBAR,PLZ_SETTINGS_DIAGNOSTICS,7,8,9};
+unsigned plz_settings_row(unsigned category){for(unsigned i=0;i<PLZ_SETTINGS_COUNT;i++)if(settings_order[i]==category)return i;return 0;}
+unsigned plz_settings_move(unsigned category,int direction){unsigned i=plz_settings_row(category);return settings_order[(i+PLZ_SETTINGS_COUNT+(direction<0?-1:direction>0?1:0))%PLZ_SETTINGS_COUNT];}
+static PlzRect sidebar_rect(unsigned i){return(PlzRect){40,92+40*(int)plz_settings_row(i),306,36};}
 static PlzRect split_row_rect(const PlzSettingsPanel*q,unsigned i){return(PlzRect){376,142+53*(int)i,q->preview?472:840,48};}
 static bool hit_rect(PlzRect r,int x,int y){return x>=r.x&&x<r.x+r.w&&y>=r.y&&y<r.y+r.h;}
 static PlzRect action_rect(unsigned i){return(PlzRect){376+211*(int)i,644,204,44};}
@@ -22,7 +25,7 @@ void plz_settings_split_paint(const PlzSettingsPanel*q,const PlzPaint*p,PlzStyle
  if(!q||!p||!p->rect||!p->text||q->category>=PLZ_SETTINGS_COUNT||q->count>PLZ_SETTINGS_PANEL_MAX||(q->count&&q->selected>=q->count))return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  heading(p,st,pal,"Plaza-NX2  /  Settings");
- for(unsigned i=0;i<PLZ_SETTINGS_COUNT;i++){PlzRect r=sidebar_rect(i);bool sel=i==q->category;rect(p,r.x,r.y,r.w,r.h,11,sel?accent:surface);rect(p,r.x+3,r.y+3,r.w-6,r.h-6,9,surface);plz_system_icon_paint(p,setting_glyphs[i],(PlzRect){r.x+12,r.y+8,31,31},sel?accent:text,surface,sel&&!q->active?PLZ_SYS_FOCUSED:PLZ_SYS_NORMAL);txt(p,r.x+54,r.y+3,r.w-64,r.h-6,20,text,settings_names[i]);}
+ for(unsigned i=0;i<PLZ_SETTINGS_COUNT;i++){PlzRect r=sidebar_rect(i);bool sel=i==q->category;rect(p,r.x,r.y,r.w,r.h,11,sel?accent:surface);rect(p,r.x+3,r.y+3,r.w-6,r.h-6,9,surface);plz_system_icon_paint(p,setting_glyphs[i],(PlzRect){r.x+12,r.y+5,26,26},sel?accent:text,surface,sel&&!q->active?PLZ_SYS_FOCUSED:PLZ_SYS_NORMAL);txt(p,r.x+48,r.y+3,r.w-58,r.h-6,19,text,settings_names[i]);}
  rect(p,358,92,876,534,17,surface);txt(p,376,98,520,37,25,text,settings_names[q->category]);
  if(q->count>PLZ_SETTINGS_PANEL_PAGE){char pages[56];snprintf(pages,sizeof pages,"Page %zu of %zu",q->selected/PLZ_SETTINGS_PANEL_PAGE+1,(q->count+PLZ_SETTINGS_PANEL_PAGE-1)/PLZ_SETTINGS_PANEL_PAGE);p->text(p->ctx,(PlzRect){936,100,278,34},17,text,PLZ_TEXT_RIGHT,pages);}
  size_t first=q->selected/PLZ_SETTINGS_PANEL_PAGE*PLZ_SETTINGS_PANEL_PAGE;
@@ -50,8 +53,8 @@ void plz_settings_paint_summary(unsigned selected,const PlzSettingsSummary*sum,c
  if(!p||!p->rect||!p->text)return;
  heading(p,st,pal,"Plaza-NX2  /  Settings");
  uint32_t surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- const PlzSystemIcon glyphs[]={PLZ_SYS_THEME,PLZ_SYS_FOLDER,PLZ_SYS_LAYOUT,PLZ_SYS_LIBRARY,PLZ_SYS_AUDIO,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_CONTROL,PLZ_SYS_STORAGE,PLZ_SYS_OPTIONS,PLZ_SYS_HELP};
- for(unsigned i=0;i<PLZ_SETTINGS_COUNT;i++){int y=92+52*(int)i;rect(p,65,y,1150,47,12,i==selected?accent:surface);rect(p,69,y+3,1142,41,9,surface);plz_system_icon_paint(p,glyphs[i],(PlzRect){82,y+7,32,32},i==selected?accent:text,surface,PLZ_SYS_NORMAL);txt(p,125,y+4,260,38,21,text,settings_names[i]);txt(p,392,y+4,475,38,17,text,settings_details[i]);if(sum&&sum->value[i][0])p->text(p->ctx,(PlzRect){875,y+4,315,38},16,text,PLZ_TEXT_RIGHT,sum->value[i]);}
+ const PlzSystemIcon glyphs[]={PLZ_SYS_THEME,PLZ_SYS_FOLDER,PLZ_SYS_LAYOUT,PLZ_SYS_LIBRARY,PLZ_SYS_AUDIO,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_CONTROL,PLZ_SYS_STORAGE,PLZ_SYS_OPTIONS,PLZ_SYS_HELP,PLZ_SYS_REFRESH,PLZ_SYS_LAYOUT,PLZ_SYS_OPTIONS};
+ for(unsigned i=0;i<PLZ_SETTINGS_COUNT;i++){int y=92+40*(int)plz_settings_row(i);rect(p,65,y,1150,36,9,i==selected?accent:surface);rect(p,69,y+3,1142,30,7,surface);plz_system_icon_paint(p,glyphs[i],(PlzRect){82,y+5,26,26},i==selected?accent:text,surface,PLZ_SYS_NORMAL);txt(p,125,y+3,260,30,19,text,settings_names[i]);txt(p,392,y+3,475,30,17,text,settings_details[i]);if(sum&&sum->value[i][0])p->text(p->ctx,(PlzRect){875,y+3,315,30},16,text,PLZ_TEXT_RIGHT,sum->value[i]);}
  if(notice&&*notice)txt(p,65,612,1150,19,15,text,notice);
  txt(p,65,635,600,40,20,text,"Up / Down  Select    A  Open");
  if(plz_settings_can_reset(selected)){rect(p,680,635,350,40,8,surface);txt(p,695,635,320,40,19,text,"X  Restore category");}

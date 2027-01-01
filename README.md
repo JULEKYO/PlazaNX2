@@ -10,7 +10,7 @@
 
 Plaza-NX2 aims to make your homebrew library feel like your own console dashboard: familiar layouts, personal themes, organized applications and a unified library of supported games.
 
-<img src="docs/media/r36-six-styles.jpg" alt="Six Plaza-NX2 desktop source-rendered style previews plus high-contrast example" width="100%">
+<img src="docs/media/r41-six-styles.jpg" alt="Six current Plaza-NX2 desktop source-rendered styles with customizable toolbar defaults" width="100%">
 
 *Actual desktop software-raster output with 500 synthetic entries; not physical Switch 2 screenshots.*
 
@@ -21,20 +21,21 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Feature | Development status |
 |---|---|
 | Six distinct console-inspired layouts and customizable RGB colors | Host-tested |
-| Homebrew discovery, favourites, virtual folders and categories | Host-tested core, folder editor/color presets, display aliases and saved automatic/manual/hybrid positions for each style |
+| Homebrew discovery, favourites, virtual folders and categories | Host-tested recursive safe-root discovery, cached quick startup, virtual folders, per-style manual/hybrid positions and direct Home hold-to-move |
+| Custom toolbar | Six styles and declarative custom layouts; per-style shortcuts, feature/app assignment, original glyph selection and persistent reorder/restore, host-tested |
 | NRO, NUP, NSP, NSZ and XCI inventory | Read-only header recognition and bounded NUP metadata/cover reading; host-tested |
 | Switch 1 / Switch 2 / unknown game categories | Native NS adapter exercised against host doubles; console verification pending |
 | Physical game-card guard | Host-tested exact card identity, missing/different/unknown guard, Retry/Cancel; device NS availability pending |
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
 | Local WAV / Ogg Opus music and sound effects | Mixer and native audio worker exercised against host recording doubles; physical playback pending |
-| In-menu Update Center | Menu, release parser and direct kaiHEN 1.0.0 Hot Reload and ordinary BreRun NRO handoff host-tested; native HTTPS and installation pending |
+| In-menu Update Center | Menu, release parser and direct kaiHEN 1.0.0 Hot Reload, confirmed plugin actions and ordinary BreRun NRO handoff host-tested; native HTTPS and installation pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
 | Declarative custom layouts and adjustable 3DS grid | Host-tested editor and persistence |
 | USB mouse, Joy-Con 2 pointer and touch | Native API adapter exercised against host doubles; hardware verification pending |
 | Local theme background images | JPEG/PNG, aspect-fit and live reload host-tested; see [custom layouts](docs/CUSTOM-LAYOUT.md) |
 | External fonts, additional archive metadata and supported game integration | In development |
 
-The launcher does not include commercial games, firmware, keys or proprietary music. Startup uses a cached library and bounded known-root Quick Scan, including /roms; Full Refresh remains in Advanced. Title catalog matches are advisory and never confer launch eligibility. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
+The launcher does not include commercial games, firmware, keys or proprietary music. Startup uses a cached library and known-root Quick Scan, including /roms. A worker then checks nonstandard safe directories; the persisted directory-stamp index avoids unnecessary listings. Full Refresh remains explicit in Advanced. Discovery audit explains accepted, hidden, protected, malformed and other outcomes. Title catalog matches are advisory and never confer launch eligibility. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
 
 For a custom cover, open Library tools → Information / custom icon. Copy your PNG/JPEG to `switch/Plaza-NX2/icons/<displayed key>.png` (maximum 256 KiB and 1024 × 1024); refresh the library. Invalid or removed files restore the embedded cover or generic application/game icon. No source game or NRO is changed.
 
@@ -46,7 +47,7 @@ Existing compatible HBMenu `.filename.nro.star` files are imported for newly dis
 
 Audio → Music source supports Default / theme and Homebrew Channel. Add your own `menu.opus` or `music.wav` and optional `homebrew-channel.opus` or `homebrew-channel.wav` to `switch/Plaza-NX2/`. Audio content is not bundled.
 
-Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. The central settings sidebar shows the selected category’s actual options in the adjacent pane; X opens a confirmed, scoped default reset for Appearance, Themes, Layout, Audio, Accessibility or Controls. The appearance picker previews the actual layout geometry (cover images omitted) before applying it. Developer performance overlay reports measured CPU paint, scan/NS and present intervals, not a purported GPU timer.
+Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. The central settings sidebar includes kaiHEN, Toolbar and Diagnostics, with the selected category’s actual options in the adjacent pane; X opens a confirmed, scoped default reset for Appearance, Themes, Layout, Audio, Accessibility or Controls. The appearance picker previews the actual layout geometry (cover images omitted) before applying it. Developer performance overlay reports measured CPU paint, scan/NS and present intervals, not a purported GPU timer. The separate experimental GLES3 NRO has compiled with the pinned Switch 2 SDK; physical acceleration and frame pacing are not yet verified.
 
 ## Project status
 

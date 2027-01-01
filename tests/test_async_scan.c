@@ -50,6 +50,12 @@ static void reused_metadata(void){
  put(file,raw,n+1);s=plz_session_new(sd,cfg,32);assert(s);complete(s,8);assert(plz_session_scan_stats(s).metadata_cache_hits==0&&atomic_load(&cached_source_reads)==before+2);plz_session_free(s);
  atomic_store(&allow_main_directory,true);assert(plz_artwork_cache_clear(writer));plz_artwork_cache_close(writer);path(cache,root,"cache");path(dir,cache,"artwork-v2");assert(!rmdir(dir)&&!rmdir(cache));atomic_store(&allow_main_directory,false);free(raw);assert(!unlink(file)&&!rmdir(cfg)&&!rmdir(root)&&!rmdir(sw)&&!rmdir(sd)&&!rmdir(tmp));
 }
+static void background_index(void){
+ char tmp[]="/tmp/plz-async-background-XXXXXX";assert(mkdtemp(tmp));char sd[2048],cfg[2048],outer[2048],inner[2048],nro[2048],marker[2048],library[2048];path(sd,tmp,"sd");path(cfg,tmp,"cfg");assert(!mkdir(sd,0700)&&!mkdir(cfg,0700));path(outer,sd,"External Apps");path(inner,outer,"Tools");assert(!mkdir(outer,0700)&&!mkdir(inner,0700));path(nro,inner,"External.nro");unsigned char raw[128]={0};memcpy(raw+16,"NRO0",4);raw[24]=128;put(nro,raw,sizeof raw);
+ atomic_store(&allow_main_directory,false);PlzSession*s=plz_session_new(sd,cfg,16);assert(s);complete(s,8);assert(plz_session_background_refresh(s));complete(s,8);assert(plz_entry_find(plz_session_library(s),"sdmc:/External Apps/Tools/External.nro")&&plz_session_scan_stats(s).checkpoint_index_complete);path(marker,cfg,"scan-background.v1");assert(access(marker,F_OK)!=0);assert(plz_session_save(s)==PLZ_CONFIG_OK);for(unsigned n=0;n<2000&&access(marker,F_OK)!=0;n++)svcSleepThread(1000000);assert(access(marker,F_OK)==0);plz_session_free(s);
+ s=plz_session_new(sd,cfg,16);assert(s);complete(s,8);unsigned before=atomic_load(&worker_dirs);assert(plz_session_background_refresh(s));complete(s,8);PlzScanStats x=plz_session_scan_stats(s);assert(x.checkpoint_skipped&&x.directory_stamp_checks==2&&x.visited==0&&atomic_load(&worker_dirs)==before);plz_session_free(s);
+ path(library,cfg,"plz-library.v1");assert(!unlink(marker)&&!unlink(library)&&!unlink(nro)&&!rmdir(inner)&&!rmdir(outer)&&!rmdir(sd)&&!rmdir(cfg)&&!rmdir(tmp));puts("PASS background marker persisted by worker, unchanged nested directories stat-only and zero directory enumeration");
+}
 int main(void){
  main_thread=pthread_self();char tmp[]="/tmp/plz-async-scan-XXXXXX";assert(mkdtemp(tmp));char sd[2048],cfg[2048],sw[2048],p[2048],marker[2048],nup_path[2048];path(sd,tmp,"sd");path(cfg,tmp,"cfg");assert(!mkdir(sd,0700)&&!mkdir(cfg,0700));path(sw,sd,"switch");assert(!mkdir(sw,0700));make_apps(sw,160,false);
  PlzSession*s=plz_session_new(sd,cfg,512);assert(s&&plz_session_scan_state(s)==PLZ_SCAN_ACTIVE);wait_full(s);assert(!plz_entry_count(plz_session_library(s))&&atomic_load(&worker_dirs)>0&&!atomic_load(&main_dirs));
@@ -68,6 +74,6 @@ int main(void){
  /* Explicit read-only recovery still runs the existing synchronous path. */
  atomic_store(&allow_main_directory,true);s=plz_session_new_mode(sd,cfg,512,true);assert(s);complete(s,16);assert(plz_entry_count(plz_session_library(s))==161&&atomic_load(&main_dirs)>0&&atomic_load(&joins)==2&&!plz_session_import_hbmenu_favourites(s));plz_session_free(s);
  make_apps(sw,160,true);assert(!unlink(p)&&!unlink(marker)&&!unlink(nup_path)&&!rmdir(sw)&&!rmdir(sd)&&!rmdir(cfg)&&!rmdir(tmp));
- reused_metadata();
+ reused_metadata();background_index();
  puts("PASS actual worker filesystem traversal off main, bounded queue/backpressure, generation replacement, capped consumption, cancellation/join, read-only recovery");
 }

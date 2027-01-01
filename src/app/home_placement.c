@@ -77,9 +77,16 @@ PlzResult plz_home_placement_set_mode(PlzHomePlacement*p,PlzStyle s,PlzHomeMode 
 }
 static void erase(StyleMap*m,size_t n){record_free(&m->records[n]);m->records[n]=m->records[--m->n];}
 static void remove_matching(StyleMap*m,size_t a,size_t b,Identity x,Identity y){for(size_t i=0;i<m->n;){Record*r=&m->records[i];if(r->slot==a||r->slot==b||(x.kind!=REC_EMPTY&&id_equal(record_id(r),x))||(y.kind!=REC_EMPTY&&id_equal(record_id(r),y)))erase(m,i);else i++;}}
-PlzResult plz_home_placement_move(PlzHomePlacement*p,PlzStyle s,const PlzLibraryView*v,const PlzLibrary*l,size_t from,size_t to){
- if(!p||!style_ok(s)||!home_ok(v,l)||from>=PLZ_HOME_SLOT_MAX||to>=PLZ_HOME_SLOT_MAX||p->maps[s].mode==PLZ_HOME_AUTOMATIC)return PLZ_INVALID;
- size_t*rows=malloc(PLZ_HOME_SLOT_MAX*sizeof*rows);if(!rows)return PLZ_NO_MEMORY;size_t count=0;StyleMap next;if(!clone(&next,&p->maps[s])){free(rows);return PLZ_NO_MEMORY;}
+static PlzResult move_impl(PlzHomePlacement*p,PlzStyle s,const PlzLibraryView*v,const PlzLibrary*l,size_t from,size_t to,bool direct){
+ if(!p||!style_ok(s)||!home_ok(v,l)||from>=PLZ_HOME_SLOT_MAX||to>=PLZ_HOME_SLOT_MAX||(!direct&&p->maps[s].mode==PLZ_HOME_AUTOMATIC))return PLZ_INVALID;
+ size_t*rows=malloc(PLZ_HOME_SLOT_MAX*sizeof*rows);if(!rows)return PLZ_NO_MEMORY;size_t count=0;StyleMap next={0};
+ if(p->maps[s].mode==PLZ_HOME_AUTOMATIC){
+  /* Direct home drag starts from the actual automatic order, not dormant
+     historical manual positions. One commit preserves the original mode/map
+     in Undo. No mode or placement change before confirmed drop. */
+  next.mode=PLZ_HOME_MANUAL;
+  for(size_t i=0;i<v->count;i++)if(!append(&next,i,identity(v,l,i))){free(rows);map_free(&next);return PLZ_NO_MEMORY;}
+ }else if(!clone(&next,&p->maps[s])){free(rows);return PLZ_NO_MEMORY;}
  if(!build_map(&next,v,l,rows,&count,NULL,true)){free(rows);map_free(&next);return PLZ_NO_MEMORY;}
  if(from>=count||rows[from]==SIZE_MAX){free(rows);map_free(&next);return PLZ_NOT_FOUND;}
  if(from==to){free(rows);map_free(&next);return PLZ_OK;}
@@ -97,6 +104,8 @@ PlzResult plz_home_placement_move(PlzHomePlacement*p,PlzStyle s,const PlzLibrary
  if(!reserve(&next,next.n+2)){record_free(&ra);record_free(&rb);free(rows);map_free(&next);return PLZ_LIMIT;}
  next.records[next.n++]=ra;next.records[next.n++]=rb;free(rows);commit(p,s,&next);return PLZ_OK;
 }
+PlzResult plz_home_placement_move(PlzHomePlacement*p,PlzStyle s,const PlzLibraryView*v,const PlzLibrary*l,size_t from,size_t to){return move_impl(p,s,v,l,from,to,false);}
+PlzResult plz_home_placement_move_direct(PlzHomePlacement*p,PlzStyle s,const PlzLibraryView*v,const PlzLibrary*l,size_t from,size_t to){return move_impl(p,s,v,l,from,to,true);}
 bool plz_home_placement_can_undo(const PlzHomePlacement*p,PlzStyle s){return p&&style_ok(s)&&p->undo_valid[s];}
 bool plz_home_placement_undo(PlzHomePlacement*p,PlzStyle s){if(!plz_home_placement_can_undo(p,s))return false;map_free(&p->maps[s]);p->maps[s]=p->undo[s];memset(&p->undo[s],0,sizeof p->undo[s]);p->undo_valid[s]=false;return true;}
 PlzResult plz_home_placement_reset(PlzHomePlacement*p,PlzStyle s){if(!p||!style_ok(s))return PLZ_INVALID;StyleMap next={0};commit(p,s,&next);return PLZ_OK;}

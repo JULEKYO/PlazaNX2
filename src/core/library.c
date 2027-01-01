@@ -69,6 +69,35 @@ bool plz_inventory_path_allowed(const char*path){
  for(size_t i=0;i<sizeof restricted/sizeof*restricted;i++)if(path_prefix(rel,restricted[i]))return plz_nup_library_relative(rel)&&plz_nup_candidate_path(path);
  return true;
 }
+bool plz_homebrew_backend_technical(const char*r){if(!r)return true;const char*roots[]={"iz2s/modules","switch/nx2-brerun","switch/nx2-brerun-test","switch/nx2-relink","nx2-brerun","nx2-relink","nx2"};for(size_t i=0;i<sizeof roots/sizeof*roots;i++)if(path_prefix(r,roots[i]))return true;return false;}
+bool plz_homebrew_backend_nro(const char*r){return r&&(equal_fold(r,"switch/nx2-relink/nx2-relink.nro")||equal_fold(r,"switch/nx2-brerun/nx2-brerun.nro")||equal_fold(r,"switch/nx2-brerun-test/nx2-brerun.nro")||equal_fold(r,"iz2s/modules/nx2-brerun/nx2-brerun.nro")||equal_fold(r,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro"));}
+bool plz_homebrew_directory_allowed(const char*r){
+ if(!r||plz_homebrew_backend_technical(r)||plz_inventory_reserved_relative(r))return false;
+ /* App-local config/bin/plugins may contain ordinary NROs. Distinguish
+    real private save/profile/system roots from generic developer names. */
+ const char*root_block[]={"config","cache","logs","backups","bin","lib","plugins","preload","patches","staging","tmp","temp"};
+ for(size_t i=0;i<sizeof root_block/sizeof*root_block;i++)if(path_prefix(r,root_block[i]))return false;
+ const char*blocked[]={"save","saves","savedata","save_data","profile","profiles","romfs","exefs","system","contents","cache","logs","backups","preload","patches","staging","tmp","temp"};
+ const char*p=r;while(*p){const char*slash=strchr(p,'/');size_t n=slash?(size_t)(slash-p):strlen(p);
+  if(n>=9&&component(p+n-9,9,".nxbrerun"))return false;
+  for(size_t i=0;i<sizeof blocked/sizeof*blocked;i++)if(component(p,n,blocked[i]))return false;
+  if(!slash)break;
+  p=slash+1;
+ }
+ return true;
+}
+PlzHomebrewPathPolicy plz_homebrew_path_policy(const char*canonical){
+ size_t len=bounded_len(canonical,PLZ_PATH_CAP);if(!canonical||len>=PLZ_PATH_CAP||len<10||strncmp(canonical,"sdmc:/",6)||!suffix_fold(canonical,".nro"))return PLZ_HB_PATH_INVALID;
+ const char*r=canonical+6,*p=r;if(!*p)return PLZ_HB_PATH_INVALID;
+ while(*p){const char*slash=strchr(p,'/');size_t n=slash?(size_t)(slash-p):strlen(p);if(!n||p[n-1]==' '||p[n-1]=='.')return PLZ_HB_PATH_INVALID;
+  for(size_t i=0;i<n;i++){unsigned char c=(unsigned char)p[i];if(c<32||c==127||c=='\\'||c==':'||c=='*'||c=='?'||c=='"'||c=='<'||c=='>'||c=='|')return PLZ_HB_PATH_INVALID;}
+  if(!slash)break;
+  p=slash+1;if(!*p)return PLZ_HB_PATH_INVALID;
+ }
+ if(!plz_homebrew_backend_nro(r)&&!plz_homebrew_directory_allowed(r))return PLZ_HB_PATH_PROTECTED;
+ return len>=512?PLZ_HB_PATH_LONG:PLZ_HB_PATH_ACCEPTED;
+}
+bool plz_homebrew_path_allowed(const char*canonical){PlzHomebrewPathPolicy p=plz_homebrew_path_policy(canonical);return p==PLZ_HB_PATH_ACCEPTED||p==PLZ_HB_PATH_LONG;}
 static bool valid_name(const char *s){size_t n=bounded_len(s,PLZ_NAME_CAP);if(!n||n==PLZ_NAME_CAP)return false;for(size_t i=0;i<n;i++)if((unsigned char)s[i]<32||(unsigned char)s[i]==127||s[i]=='/'||s[i]=='\\')return false;return true;}
 static bool valid_path(const char *p,PlzEntryKind k){
  size_t n=bounded_len(p,PLZ_PATH_CAP);
@@ -228,7 +257,7 @@ PlzResult plz_folder_move_order(PlzLibrary*l,uint32_t id,int direction,bool incl
  f->manual_order=l->folders[best].manual_order;l->folders[best].manual_order=rank;return PLZ_OK;
 }
 static bool folder_visible_entry(const PlzEntry*e){
- return e&&((e->kind!=PLZ_NUP_INVENTORY&&e->kind!=PLZ_ARCHIVE_INVENTORY)||plz_inventory_path_allowed(e->path));
+ return e&&(e->kind!=PLZ_HOME_BREW||plz_homebrew_path_allowed(e->path))&&((e->kind!=PLZ_NUP_INVENTORY&&e->kind!=PLZ_ARCHIVE_INVENTORY)||plz_inventory_path_allowed(e->path));
 }
 static bool eligible_home_game(const PlzEntry*e){return folder_visible_entry(e)&&!e->content_only&&e->kind!=PLZ_HOME_BREW;}
 bool plz_folder_summary(const PlzLibrary*l,uint32_t id,PlzFolderSummary*out){

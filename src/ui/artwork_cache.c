@@ -43,7 +43,7 @@ static bool path_stamp(const PlzArtworkCache*c,const PlzEntry*e,PlzSha256*h){
  if(strncmp(e->path,"sdmc:/",6)||length(e->path,PLZ_PATH_CAP)>=PLZ_PATH_CAP)return false;
  const char*rel=e->path+6;if(!*rel||strchr(rel,'\\')||strchr(rel,':')||strchr(rel,'"')||!directory(c->sd))return false;
  if(e->kind==PLZ_NUP_INVENTORY){if(!plz_nup_candidate_path(e->path)||!plz_inventory_path_allowed(e->path))return false;}
- else if(e->kind==PLZ_HOME_BREW){size_t n=strlen(rel);if(n<4)return false;char ext[5];for(unsigned j=0;j<4;j++){unsigned char x=(unsigned char)rel[n-4+j];ext[j]=(char)(x>='A'&&x<='Z'?x+32:x);}ext[4]=0;if(strcmp(ext,".nro"))return false;if(strncmp(rel,"switch/",7)&&strcmp(rel,"iz2s/modules/nx2-brerun/nx2-brerun.nro"))return false;if(plz_inventory_reserved_relative(rel)||plz_inventory_private_relative(rel))return false;}
+ else if(e->kind==PLZ_HOME_BREW){if(!plz_homebrew_path_allowed(e->path))return false;}
  else return false;
  char cur[DIR_CAP];if(!join(cur,sizeof cur,c->sd,"_"))return false;size_t used=strlen(cur)-1;cur[used]=0;
  const char*p=rel;struct stat st;while(*p){const char*slash=strchr(p,'/');size_t n=slash?(size_t)(slash-p):strlen(p);

@@ -126,4 +126,8 @@ void padPointerExit(PadPointer*);
 void hidInitializeMouse(void);size_t hidGetMouseStates(HidMouseState*,size_t);
 Result hidSetTouchScreenOutputRanges(s32,s32);
 void hidInitializeTouchScreen(void);size_t hidGetTouchScreenStates(HidTouchScreenState*,size_t);
+#define Module_Libnx 345u
+#define LibnxError_NotFound 1u
+#define MAKERESULT(m,d) ((Result)((m)|((d)<<9)))
+#define R_VALUE(x) ((x)&0x3fffffu)
 #endif

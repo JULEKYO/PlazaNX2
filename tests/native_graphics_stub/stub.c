@@ -4,6 +4,7 @@
 #include "kaihen.h"
 #include "session.h"
 #include "file_browser.h"
+#include "plugins_switch2.h"
 #include <time.h>
 #include <assert.h>
 #include <stdio.h>
@@ -13,7 +14,9 @@ static NWindow win;
 static unsigned loops,begins,ends,loads,handoff_attempts,system_launches,storage_reads,sd_opens,sd_closes,sd_reads,fs_inits,fs_exits;
 u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls,rescan_requests;static bool home_held,sleep_held;
 static bool card_mode(void);
-static unsigned browser_accepts,browser_backs;
+static unsigned browser_accepts,browser_backs,plugin_opens;
+PlzPlugins*__real_plz_plugins_new(const char*);
+PlzPlugins*__wrap_plz_plugins_new(const char*p){assert(!strcmp(p,"sdmc:/kaihen/plugins"));plugin_opens++;return __real_plz_plugins_new(p); }
 PlzBrowserAction __real_plz_file_browser_accept(PlzFileBrowser*);
 bool __real_plz_file_browser_back(PlzFileBrowser*);
 PlzBrowserAction __wrap_plz_file_browser_accept(PlzFileBrowser*b){PlzBrowserAction result=__real_plz_file_browser_accept(b);if(result==PLZ_BROWSER_ENTERED||result==PLZ_BROWSER_INFO)browser_accepts++;return result;}
@@ -25,7 +28,7 @@ static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&
 bool __real_plz_session_rescan(PlzSession*);
 bool __wrap_plz_session_rescan(PlzSession*s){rescan_requests++;return __real_plz_session_rescan(s);}
 static bool hot_mode(void){return mode("hotok")||mode("hotpartial")||mode("hotfail")||mode("hotunsupported")||mode("hotcancel")||mode("hotstuck");}
-Result kaihenGetRoSession(Service*s){assert(hot_mode());s->session=1;return 0;}
+Result kaihenGetRoSession(Service*s){if(!hot_mode())return 1;s->session=1;return 0;}
 Result kaihenOpenHomebrewSession(Service*ro,Service*s){assert(ro->session==1);s->session=2;return 0;}
 Result henGetStatus(Service*s,HenStatus*out){assert(s->session==2);*out=(HenStatus){1,mode("hotunsupported")?14:15,0};return 0;}
 Result henReloadFromApplication(Service*s,Service*out){assert(s->session==2&&!mode("hotunsupported")&&!mode("hotcancel"));reload_requests++;out->session=3;return 0;}
@@ -85,6 +88,7 @@ void framebufferEnd(Framebuffer*f){
 }
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
+ if(mode("toolbar_kaihen")||mode("settings_kaihen"))assert(plugin_opens==1);
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
  if(card_mode()){
   assert(card_queries>=2);
@@ -113,9 +117,15 @@ void framebufferClose(Framebuffer*f){
 void padConfigureInput(unsigned n,unsigned styles){assert(n==1&&styles==HidNpadStyleSet_NpadStandard);}
 void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
-u64 padGetButtons(const PadState*p){return mode("recovery")&&p->frame==1?HidNpadButton_L|HidNpadButton_R:0;}
+u64 padGetButtons(const PadState*p){if((mode("direct_hold")||mode("direct_cancel")||mode("direct_undo"))&&p->frame>=7&&p->frame<=10)return HidNpadButton_A;return mode("recovery")&&p->frame==1?HidNpadButton_L|HidNpadButton_R:0;}
 /* One raw key per synthetic frame; '<'/'>' are L/R, l/r are D-pad. */
 static const char*script(void){
+ if(mode("toolbar_assign_kaihen"))return "PDDDDDDDDAAA>DA";
+ if(mode("toolbar_kaihen"))return ".......DA";
+ if(mode("settings_kaihen"))return "PDDDDDDDA";
+ if(mode("settings_diagnostics"))return "PDDDDDDDDDAAX";
+ if(mode("toolbar_assign_app"))return "PDDDDDDDDAADAA";
+ if(mode("toolbar_launch")||mode("toolbar_custom_launch"))return ".......DA";
  if(mode("brerun_cancel"))return ".......YDAABB";
  if(mode("brerun_remove"))return ".......YUAA";
  if(mode("brerun_link"))return ".......YDAAA";
@@ -123,6 +133,7 @@ static const char*script(void){
  if(mode("tutorial"))return "B";
  if(mode("tutorial_reopen"))return "PUAAX";
  if(mode("preview_demo"))return "..........PAD";
+ if(mode("theme_ds_restore"))return "PADDDAB";
  if(mode("themegrid"))return "PADAB";
  if(mode("theme_custom"))return "PAUAB";
  if(mode("cancel"))return "PAXrBBBP UUAUA";
@@ -140,6 +151,9 @@ static const char*script(void){
  if(mode("card_retry"))return "......UAA..A.A";
  if(mode("system"))return "PUUUA XBBPUUAUA";
  if(mode("browser"))return "PUUUAY..A..ABBB";
+ if(mode("direct_hold"))return "......A.r..A";
+ if(mode("direct_cancel"))return "......A.r..B";
+ if(mode("direct_undo"))return "......A.r..AYDDDA";
  if(mode("placement"))return "......YUUUUADDDAA>AABB";
  if(mode("placement_resume"))return ".......A";
  if(mode("diagnostics"))return "PUUAU UAXXBB";
@@ -180,10 +194,11 @@ u64 padGetButtonsDown(PadState*p){
 }
 bool appletMainLoop(void){
  if(mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(hot_mode()?30u:mode("placement")?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ return ++loops<=(mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
-bool envHasNextLoad(void){return mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
+bool envHasNextLoad(void){return mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
+ if(mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")){assert(!strcmp(p,"sdmc:/switch/test.nro")&&!strcmp(a,"\"sdmc:/switch/test.nro\""));handoff_attempts++;loads++;return 0;}
  if(mode("brerun_launch")){assert(!strcmp(p,"sdmc:/switch/brerun-11111111111111111111111111111111.nro")&&!strcmp(a,"\"sdmc:/switch/brerun-11111111111111111111111111111111.nro\""));handoff_attempts++;loads++;return 0;}
  assert(mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume"));assert(!strcmp(p,(mode("ds_pages")||mode("nav_resume"))?"sdmc:/switch/z08.nro":"sdmc:/switch/test.nro"));
  assert(!strcmp(a,(mode("ds_pages")||mode("nav_resume"))?"\"sdmc:/switch/z08.nro\"":"\"sdmc:/switch/test.nro\""));handoff_attempts++;if(mode("launch_rejected"))return 1;loads++;return 0;
@@ -278,6 +293,12 @@ u32 padPointerGetButtonsDown(const PadPointer*p){return p->buttons_cur&~p->butto
 void padPointerExit(PadPointer*p){(void)p;assert(mode("joymouse"));}
 void hidInitializeMouse(void){assert(!mode("recovery"));}
 size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if(!mode("mouse")||loops<3)return 0;memset(m,0,sizeof*m);m->attributes=HidMouseAttribute_IsConnected;m->sampling_number=loops;if(loops==3){m->delta_x=450;m->delta_y=-225;}if(loops==5||loops==7)m->buttons=1;return 1;}
-Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert((w==1920&&h==1080)||(w==1280&&h==720));return mode("touch")?0:1;}
-void hidInitializeTouchScreen(void){assert(mode("touch"));}
-size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&mode("touch"));memset(t,0,sizeof*t);t->sampling_number=loops;if(loops==4||loops==6){t->count=1;t->touches[0].x=1410;t->touches[0].y=315;}return 1;}
+Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert((w==1920&&h==1080)||(w==1280&&h==720));return mode("touch")||mode("toolbar_custom_touch")?0:1;}
+void hidInitializeTouchScreen(void){assert(mode("touch")||mode("toolbar_custom_touch"));}
+size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&(mode("touch")||mode("toolbar_custom_touch")));memset(t,0,sizeof*t);t->sampling_number=loops;if(mode("toolbar_custom_touch")){if(loops==8){t->count=1;t->touches[0].x=225;t->touches[0].y=967;}}else if(loops==4||loops==6){t->count=1;t->touches[0].x=1410;t->touches[0].y=315;}return 1;}
+
+/* Recording-only stubs. Dedicated plugin adapter test exercises supported API. */
+Result henGetRunningPluginName(Service*h,u32 i,HenPluginName*n){(void)h;(void)i;(void)n;return 1;}
+Result henGetPluginProcess(Service*h,const HenPluginName*n,HenPluginProcess*p){(void)h;(void)n;(void)p;return 1;}
+Result henRunPluginAction(Service*h,const HenPluginName*n,HenPluginAction a){(void)h;(void)n;(void)a;return 1;}
+Result henGetPluginActionStatus(Service*h,HenPluginActionStatus*s){(void)h;(void)s;return 1;}
