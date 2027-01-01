@@ -43,7 +43,16 @@ static PlzHeaderStatus header(const char*path,PlzEntryKind kind,uint64_t*bytes){
  struct stat st;unsigned char b[0x104];size_t used=0;size_t need=kind==PLZ_HOME_BREW?32:kind==PLZ_ARCHIVE_INVENTORY?(suffix(path,".xci")?0x104:16):128;
  if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0){close(fd);return PLZ_HEADER_UNREADABLE;}*bytes=(uint64_t)st.st_size;
  if(*bytes<need){close(fd);return PLZ_HEADER_MALFORMED;}
- while(used<need){ssize_t n=read(fd,b+used,need-used);if(n<0&&errno==EINTR)continue;if(n<=0){close(fd);return PLZ_HEADER_UNREADABLE;}used+=(size_t)n;}
+ if(need>sizeof b){close(fd);return PLZ_HEADER_MALFORMED;}
+ while(used<need){
+  if(used>=sizeof b){close(fd);return PLZ_HEADER_MALFORMED;}
+  size_t remaining=need-used;
+  if(remaining>sizeof b-used){close(fd);return PLZ_HEADER_MALFORMED;}
+  ssize_t n=read(fd,b+used,remaining);
+  if(n<0&&errno==EINTR)continue;
+  if(n<=0||(size_t)n>remaining){close(fd);return PLZ_HEADER_UNREADABLE;}
+  used+=(size_t)n;
+ }
  close(fd);
  if(kind==PLZ_HOME_BREW){
   /* NRO0 at 0x10, declared image extent at 0x18. Asset tail may follow.

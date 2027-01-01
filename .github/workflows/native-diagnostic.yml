@@ -1,4 +1,5 @@
 name: Native Switch 2 diagnostic
+# Compile the scanner with explicit fixed-buffer read bounds and fortify.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:
