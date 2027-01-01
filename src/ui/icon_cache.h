@@ -6,6 +6,9 @@
 #include "library.h"
 #define PLZ_ICON_CACHE_SLOTS 40
 typedef struct PlzIconCache PlzIconCache;
+/* Render-thread slot lifecycle: forget before mutation, publish after copy. */
+typedef void(*PlzIconObserver)(void*,const PlzIcon*,bool published);
+void plz_icon_cache_observe(PlzIconCache*,PlzIconObserver,void*);
 typedef struct {PlzEntry entry;uint64_t generation,token;bool preload,force_refresh;} PlzIconJob;
 typedef enum {PLZ_ICON_NOT_REQUESTED,PLZ_ICON_QUEUED,PLZ_ICON_LOADING,PLZ_ICON_READY,PLZ_ICON_FAILED} PlzIconState;
 typedef struct {size_t ready,queued,loading,failed,not_requested;} PlzIconProgress;

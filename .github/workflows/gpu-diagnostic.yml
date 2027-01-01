@@ -1,0 +1,106 @@
+name: Plaza opt-in Switch 2 GPU diagnostics
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/gpu-diagnostic.yml"
+      - "src/**"
+      - "tests/**"
+      - "Makefile*"
+  workflow_dispatch:
+    inputs:
+      retain_device_test:
+        description: Retain separate experimental NROs for physical testing
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  gpu-diagnostics:
+    # No private-repository minute consumption, pushes or release publication.
+    if: github.event.repository.private == false && (github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[gpu-test]'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Real host GLES pixel regression (not native performance)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libgles2-mesa-dev
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui src/ui/gpu_paint.c src/ui/menu_view.c tests/test_gpu_pixels.c -lEGL -lGLESv2 -o /tmp/plz-gpu-pixel
+          EGL_PLATFORM=surfaceless /tmp/plz-gpu-pixel
+          python3 tests/test_gpu_full_host.py
+          cc -O1 -g -std=c11 -pedantic -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc/ui -Isrc/core src/core/library.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_observer.c -o /tmp/plz-icon-observer
+          ASAN_OPTIONS=detect_leaks=0 /tmp/plz-icon-observer
+      - name: Build signed official pinned devkit installer
+        run: |
+          git clone https://github.com/ouncebrew/ounce-devkit.git "$RUNNER_TEMP/ounce-devkit"
+          git -C "$RUNNER_TEMP/ounce-devkit" checkout --detach 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
+          docker build -t plaza-gpu-sdk "$RUNNER_TEMP/ounce-devkit"
+      - name: Validate exact release packages and compile both renderers
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-gpu-sdk sh -ec '
+            test "$(dkp-pacman -Q libounce)" = "libounce 20261127-1"
+            test "$(dkp-pacman -Q ouncevk)" = "ouncevk 20261123.1-1"
+            test "$(dkp-pacman -Q libkaihen)" = "libkaihen 20261201.1-1"
+            mkdir -p /tmp/plz-verified
+            dkp-pacman -Sw --noconfirm --cachedir /tmp/plz-verified libounce ouncevk libkaihen
+            cd /tmp/plz-verified
+            printf "%s\n" "5801b39badad7aa0444af3249dc43f84679c4ac61e9da9dcc9abffaad5b35d81  libounce-20261127-1-any.pkg.tar.zst" "c2ee3f72e5d30e745eff5b82efdaeac1ffdcfd590a1cf63bac9ecc6f9507654a  ouncevk-20261123.1-1-any.pkg.tar.zst" "6daf0e3d1930119f7e5d72a5de664e0fdee90d5267bc9feebcc47f8e41147552  libkaihen-20261201.1-1-any.pkg.tar.zst" | sha256sum -c -
+            dkp-pacman -S --noconfirm switch-opusfile
+            dkp-pacman -Q libounce ouncevk libkaihen devkitA64 switch-tools switch-opusfile
+            test -s "$DEVKITPRO/portlibs/switch2/lib/libEGL.a"
+            test -s "$DEVKITPRO/portlibs/switch2/lib/libouncevk-gl.a"
+            sha256sum "$DEVKITPRO/portlibs/switch2/lib/libEGL.a" "$DEVKITPRO/portlibs/switch2/lib/libouncevk-gl.a"
+            mkdir -p /src/gpu-notices/ouncevk-package
+            for f in mesa-license.rst zlib-license.txt README.md; do
+              test -s "$DEVKITPRO/portlibs/switch2/share/licenses/ouncevk/$f"
+            done
+            cp -R "$DEVKITPRO/portlibs/switch2/share/licenses/ouncevk/." /src/gpu-notices/ouncevk-package/
+            "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" --version
+            cd /src
+            make -f Makefile.gpu-lab
+            make -f Makefile.graphics-switch2
+            make -f Makefile.graphics-switch2 PLZ_GPU_RENDERER=1
+            test -s build/gpu-lab/PlazaNX2-GPU-lab.nro
+            test -s build/switch2-graphics/PlazaNX2-graphics-smoke.nro
+            test -s build/switch2-gpu/PlazaNX2-GPU-experimental.nro
+            sha256sum build/gpu-lab/PlazaNX2-GPU-lab.nro build/switch2-graphics/PlazaNX2-graphics-smoke.nro build/switch2-gpu/PlazaNX2-GPU-experimental.nro
+          '
+      - name: Collect exact pinned OunceVK source license notices
+        run: |
+          git clone --depth=1 --branch 20261123.1 --filter=blob:none --no-checkout https://github.com/ouncebrew/ouncevk.git "$RUNNER_TEMP/ouncevk-notices"
+          git -C "$RUNNER_TEMP/ouncevk-notices" sparse-checkout set licenses
+          git -C "$RUNNER_TEMP/ouncevk-notices" checkout --detach 97d70925dcd8ccab07f308e9dfd0ee5812e4a01c
+          test "$(git -C "$RUNNER_TEMP/ouncevk-notices" rev-parse HEAD)" = 97d70925dcd8ccab07f308e9dfd0ee5812e4a01c
+          test -d "$RUNNER_TEMP/ouncevk-notices/licenses"
+          test -n "$(find "$RUNNER_TEMP/ouncevk-notices/licenses" -type f -print -quit)"
+          mkdir -p gpu-notices/ouncevk-upstream
+          cp -R "$RUNNER_TEMP/ouncevk-notices/licenses/." gpu-notices/ouncevk-upstream/
+          printf '%s\n' 'OunceVK source: https://github.com/ouncebrew/ouncevk/tree/97d70925dcd8ccab07f308e9dfd0ee5812e4a01c' 'Official package: ouncevk-20261123.1-1-any.pkg.tar.zst; SHA256 c2ee3f72e5d30e745eff5b82efdaeac1ffdcfd590a1cf63bac9ecc6f9507654a. Component licenses vary; see included notices. Experimental diagnostic, not release.' > gpu-notices/SOURCE.txt
+      - name: Assemble separate test executables
+        if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
+        run: |
+          mkdir -p gpu-diagnostic/switch/Plaza-NX2-GPU-lab gpu-diagnostic/switch/Plaza-NX2-GPU-experimental
+          cp build/gpu-lab/PlazaNX2-GPU-lab.nro gpu-diagnostic/switch/Plaza-NX2-GPU-lab/
+          cp build/switch2-gpu/PlazaNX2-GPU-experimental.nro gpu-diagnostic/switch/Plaza-NX2-GPU-experimental/
+          cp LICENSE.md licenses/DEJAVU-FONT.txt licenses/PLAZA-JP-OFL.txt gpu-diagnostic/
+          cp third_party/lucide/LICENSE gpu-diagnostic/LUCIDE-LICENSE.txt
+          cp third_party/stb/LICENSE gpu-diagnostic/STB-LICENSE.txt
+          cp third_party/kaihen-1.0.0/LICENSE gpu-diagnostic/KAIHEN-LICENSE.txt
+          cp -R gpu-notices gpu-diagnostic/
+          printf '%s\n' "$GITHUB_SHA" > gpu-diagnostic/BUILD-COMMIT.txt
+          mkdir -p gpu-diagnostic/optional/sfx
+          cp assets/sfx/click.wav gpu-diagnostic/optional/sfx/click.wav
+          cp docs/GPU-TEST.pl.md gpu-diagnostic/TEST-PL.md
+          (cd gpu-diagnostic && find switch -name '*.nro' -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Retain device diagnostics (not release)
+        if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Plaza-NX2-gpu-diagnostic-${{ github.sha }}
+          path: gpu-diagnostic/
+          if-no-files-found: error
+          retention-days: 1

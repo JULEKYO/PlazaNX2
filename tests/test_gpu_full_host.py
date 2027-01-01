@@ -1,0 +1,85 @@
+"""Patched full launcher with SDK recording service stubs + actual Mesa GLES pbuffer.
+Run from an applied checkout with installed EGL/GLES development headers.
+Set PLZ_R39_ROOT for isolated review using sibling R39 original sources.
+"""
+from pathlib import Path
+import os,subprocess,tempfile,struct,ast,hashlib,re,zlib
+lab=Path(__file__).resolve().parents[1]
+root=Path(os.environ.get('PLZ_R39_ROOT',lab)).resolve()
+patched=lab/'integration/patched' if root!=lab else root
+source=ast.parse((root/'tests/test_native_graphics.py').read_text())
+files=next(ast.literal_eval(n.value) for n in source.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='src' for t in n.targets))
+files=[str((patched/f if (patched/f).exists() else root/f)) for f in files]
+files += [str(lab/'src/ui/gpu_paint.c'),str(lab/'tests/gpu_window_host.c')]
+incs=[patched/'src/ui',lab/'src/ui',lab/'src/platform',*[root/p for p in ['tests/native_graphics_stub','src/app','src/core','src/discovery','src/ui','src/platform','src/audio']]]
+incs.extend(Path(x) for x in os.environ.get('PLZ_GL_HEADERS','').split(':') if x)
+with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
+ d=Path(tmp);exe=d/'graphics'
+ stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
+ subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-o',str(exe)],check=True)
+ (d/'sdmc:/switch').mkdir(parents=True)
+ nro=d/'sdmc:/switch/test.nro';data=bytearray(128);data[16:20]=b'NRO0';struct.pack_into('<I',data,24,len(data));nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
+ cfg=d/'sdmc:/switch/Plaza-NX2/config'
+ def run(mode,loads=None):
+  out=subprocess.run([exe],cwd=d,env={**os.environ,'PLZ_GRAPHICS_TEST':mode,'EGL_PLATFORM':'surfaceless'},capture_output=True,text=True,timeout=40)
+  assert out.returncode==0,(mode,out.returncode,out.stdout,out.stderr)
+  trace=re.search(r'HOST_GPU_CLOSE frames=(\d+) changed=(\d+) nonflat=(\d+) hash=([0-9a-f]+) loads=(\d+)',out.stdout)
+  assert trace and int(trace[1])>0 and int(trace[3])==int(trace[1]),(mode,out.stdout)
+  if loads is not None:assert int(trace[5])==loads,(mode,out.stdout)
+  assert hashlib.sha256(nro.read_bytes()).hexdigest()==expected
+  print(mode,out.stdout.strip(),flush=True)
+ def reset(name):
+  for suffix in ('','.bak','.tmp','.corrupt','.bak.tmp'):(cfg/(name+suffix)).unlink(missing_ok=True)
+ run('tutorial',0);assert (cfg/'tutorial.v1').exists()
+ # Full controller path: selected inventory → Options → link picker → confirm.
+ # Synthetic NUP metadata and generated shortcut record, never real game bytes.
+ (d/"sdmc:/roms").mkdir()
+ inv=d/"sdmc:/roms/test.nup"
+ test_name=b"Synthetic game"; raw=bytearray(272+8+len(test_name)); raw[:4]=b"NUP\x01"
+ struct.pack_into("<HHQQ",raw,4,128,1,128,136);struct.pack_into("<QQI",raw,56,272,len(raw),1)
+ raw[128:132]=b"TOC\x01";struct.pack_into("<IQ",raw,132,1,1);struct.pack_into("<Q",raw,152,136)
+ struct.pack_into("<II",raw,188,0xffffffff,0xffffffff);struct.pack_into("<QI",raw,208,272,8+len(test_name));struct.pack_into("<HHI",raw,272,5,0,len(test_name));raw[280:]=test_name
+ raw[24:56]=hashlib.sha256(raw[128:264]).digest();inv.write_bytes(raw)
+ short=d/"sdmc:/switch/brerun-11111111111111111111111111111111.nro"
+ sc=bytearray(128+56+0x4000+280);sc[16:20]=b"NRO0";struct.pack_into("<I",sc,24,128)
+ f=len(sc)-280;sc[f:f+8]=b"BRHBC01\n";r=f+8;sc[r:r+32]=b"1"*32;sc[r+33:r+47]=test_name;sc[r+129:r+132]=b"1.0";sc[r+161:r+177]=b"0100123456789abc";sc[r+178:r+180]=bytes([2,1]);sc[r+197:r+229]=b"a"*32
+ struct.pack_into("<I",sc,len(sc)-4,zlib.crc32(sc[:-4]));short.write_bytes(sc)
+ nv=bytearray(40+1024+96+4);nv[:8]=b"PLZNAV01";struct.pack_into("<8I",nv,8,2,1,1,0,0,0,0,0);ident=b"sdmc:/roms/test.nup";nv[40:40+len(ident)]=ident;struct.pack_into("<I",nv,len(nv)-4,zlib.crc32(nv[:-4]));(cfg/"navigation.v1").write_bytes(nv)
+ run("brerun_cancel",0)
+ assert not (cfg/"plz-brerun-links.v1").exists(),"cancellation wrote link"
+ run("brerun_link",0)
+ links=cfg/"plz-brerun-links.v1";assert links.exists(),"explicit UI confirmation did not save association"
+ assert inv.read_bytes()==raw and short.read_bytes()==sc
+ run("brerun_launch",1)
+ sc[64]=7;struct.pack_into("<I",sc,len(sc)-4,zlib.crc32(sc[:-4]));short.write_bytes(sc)
+ run("brerun_changed",0)
+ assert inv.read_bytes()==raw and short.read_bytes()==sc
+ short.unlink();run("brerun_missing",0)
+ short.write_bytes(sc);run("brerun_remove",0)
+ assert struct.unpack_from("<I",links.read_bytes(),12)[0]==0,"remove did not persist empty association set"
+ run("brerun_unlinked",0)
+ assert inv.read_bytes()==raw and short.read_bytes()==sc
+ inv.unlink();short.unlink();reset("plz-brerun-links.v1");reset("navigation.v1");reset("plz-library.v1")
+ run('tutorial_reopen',0);run('themegrid',0);assert 'columns=6' in (cfg/'layout.v1').read_text()
+ reset('plz-appearance.v1');reset('layout.v1');run('lr_pages',0);assert not (cfg/'plz-appearance.v1').exists()
+ run('normal',0);reset('plz-appearance.v1');reset('layout.v1')
+ run('library',0);lib=cfg/'plz-library.v1';assert lib.exists()
+ run('org',0);assert struct.unpack_from('<I',lib.read_bytes(),12)[0]==1
+ for n in ('z01.nro','z02.nro'):(nro.parent/n).write_bytes(nro.read_bytes())
+ run('warm',0);run('multi_move',0)
+ content=lib.read_bytes();version,nfolders,nentries=struct.unpack_from('<III',content,8);pos=24+(4 if version>=4 else 0)+(4 if version>=5 else 0);ids=[]
+ for _ in range(nfolders):
+  fid,color,n=struct.unpack_from('<III',content,pos);ids.append(fid);pos+=12+n+(4 if version>=4 else 0)+(4 if version>=5 else 0)+(4 if version>=7 else 0)
+ members={}
+ for _ in range(nentries):
+  kind,folder,flags,n=struct.unpack_from('<IIII',content,pos);pos+=16;ident=content[pos:pos+n].decode();pos+=n;n=struct.unpack_from('<I',content,pos)[0];pos+=4+n
+  if version>=3:n=struct.unpack_from('<I',content,pos)[0];pos+=4+n
+  if version>=4:pos+=8
+  members[ident]=folder
+ assert len(ids)==1 and members['sdmc:/switch/test.nro']==ids[0] and sum(v==ids[0] for v in members.values())>=2,members
+ for n in ('z01.nro','z02.nro'):(nro.parent/n).unlink()
+ run('folder_back',1);run('folder_resume',1);reset('plz-library.v1');reset('navigation.v1')
+ run('launch_rejected',0);assert not (cfg/'navigation.v1').exists();run('launch',1)
+ run('search',1)
+ for mode in ('browser','diagnostics','access','layout','audio'):run(mode,0)
+ print('Full launcher GPU host pbuffer lifecycle: 26 scripted flows PASS, real pixels and ordinary NRO loader recording')

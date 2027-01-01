@@ -137,6 +137,7 @@ void plz_session_tick(PlzSession*s,unsigned budget){
  if(s->scan_state!=PLZ_SCAN_ACTIVE){plz_scan_free(s->scan);s->scan=NULL;}
 }
 PlzLibrary *plz_session_library(PlzSession*s){return s?s->library:NULL;}
+const char *plz_session_sd_root(const PlzSession*s){return s?s->root:NULL;}
 PlzScanState plz_session_scan_state(const PlzSession*s){return s?s->scan_state:PLZ_SCAN_PARTIAL;}
 PlzScanScope plz_session_scan_scope(const PlzSession*s){return s?s->scan_scope:PLZ_SCAN_SCOPE_QUICK;}
 PlzScanStats plz_session_scan_stats(const PlzSession*s){return s?s->scan_stats:(PlzScanStats){0};}

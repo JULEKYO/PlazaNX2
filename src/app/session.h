@@ -11,6 +11,8 @@ PlzSession *plz_session_new(const char *sd_root,const char *config_dir,size_t ca
  * Recovery and portable builds retain the synchronous read-only path. */
 void plz_session_tick(PlzSession *session,unsigned budget);
 PlzLibrary *plz_session_library(PlzSession *session);
+/* Borrowed immutable root for the exact same session used by NRO validation. */
+const char *plz_session_sd_root(const PlzSession *session);
 PlzScanState plz_session_scan_state(const PlzSession *session);
 PlzScanScope plz_session_scan_scope(const PlzSession*session);
 PlzScanStats plz_session_scan_stats(const PlzSession *session);

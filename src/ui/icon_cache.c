@@ -6,16 +6,18 @@
 #define FAIL_SLOTS 128u
 typedef struct {char identity[PLZ_PATH_CAP];PlzIcon icon;uint64_t used;bool occupied,source_available;uint32_t catalog_token;} Slot;
 typedef struct {char identity[PLZ_PATH_CAP];bool occupied,source_available,retryable;uint32_t catalog_token;unsigned attempts;uint64_t retry_ms;} Failed;
-struct PlzIconCache {Slot slot[PLZ_ICON_CACHE_SLOTS];Failed failed[FAIL_SLOTS];size_t next_failed;unsigned char input[INPUT_LIMIT];uint64_t tick,generation,clock_ms,next_token,pending_token;bool pending,loading;char pending_identity[PLZ_PATH_CAP],force_identity[PLZ_PATH_CAP];};
+struct PlzIconCache {Slot slot[PLZ_ICON_CACHE_SLOTS];Failed failed[FAIL_SLOTS];size_t next_failed;unsigned char input[INPUT_LIMIT];uint64_t tick,generation,clock_ms,next_token,pending_token;bool pending,loading;PlzIconObserver observe;void*observer_ctx;char pending_identity[PLZ_PATH_CAP],force_identity[PLZ_PATH_CAP];};
 PlzIconCache*plz_icon_cache_new(void){PlzIconCache*c=calloc(1,sizeof*c);if(c)c->generation=1;return c;}
-void plz_icon_cache_clear(PlzIconCache*c){if(c){uint64_t gen=c->generation+1;memset(c,0,sizeof*c);c->generation=gen?gen:1;}}
-void plz_icon_cache_free(PlzIconCache*c){free(c);}
+static void invalidate(PlzIconCache*c,Slot*s){if(s->occupied&&c->observe)c->observe(c->observer_ctx,&s->icon,false);s->occupied=false;}
+void plz_icon_cache_observe(PlzIconCache*c,PlzIconObserver observe,void*ctx){if(!c)return;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++)if(c->slot[i].occupied&&c->observe)c->observe(c->observer_ctx,&c->slot[i].icon,false);c->observe=observe;c->observer_ctx=ctx;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++)if(c->slot[i].occupied&&observe)observe(ctx,&c->slot[i].icon,true);}
+void plz_icon_cache_clear(PlzIconCache*c){if(c){uint64_t gen=c->generation+1;PlzIconObserver observe=c->observe;void*ctx=c->observer_ctx;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++)invalidate(c,&c->slot[i]);memset(c,0,sizeof*c);c->generation=gen?gen:1;c->observe=observe;c->observer_ctx=ctx;}}
+void plz_icon_cache_free(PlzIconCache*c){plz_icon_cache_clear(c);free(c);}
 static bool valid_entry(const PlzEntry*e){return e&&e->path[0]&&memchr(e->path,0,sizeof e->path)!=NULL;}
 /* Catalog eligibility can change on metadata refresh even if the embedded
  * icon availability bit does not. Keep ready/failure entries keyed to that
  * metadata generation; no filesystem check on render thread. */
 static uint32_t catalog_token(const PlzEntry*e){return e->name_catalog?((uint32_t)e->name_catalog<<8)|((unsigned)e->kind<<4)|((unsigned)e->platform<<1)|(e->content_only?1u:0u):0;}
-static Slot*find(PlzIconCache*c,const PlzEntry*e){if(!valid_entry(e))return NULL;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++){Slot*s=&c->slot[i];if(s->occupied&&!strcmp(e->path,s->identity)){if(s->source_available!=e->icon_available||s->catalog_token!=catalog_token(e)){s->occupied=false;return NULL;}return s;}}return NULL;}
+static Slot*find(PlzIconCache*c,const PlzEntry*e){if(!valid_entry(e))return NULL;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++){Slot*s=&c->slot[i];if(s->occupied&&!strcmp(e->path,s->identity)){if(s->source_available!=e->icon_available||s->catalog_token!=catalog_token(e)){invalidate(c,s);return NULL;}return s;}}return NULL;}
 static Failed*failure(PlzIconCache*c,const PlzEntry*e){if(!valid_entry(e))return NULL;for(size_t i=0;i<FAIL_SLOTS;i++){Failed*f=&c->failed[i];if(f->occupied&&!strcmp(e->path,f->identity)){if(f->source_available!=e->icon_available||f->catalog_token!=catalog_token(e)){f->occupied=false;return NULL;}return f;}}return NULL;}
 static bool failed(PlzIconCache*c,const PlzEntry*e){Failed*f=failure(c,e);return f&&(!f->retryable||f->attempts>=3||c->clock_ms<f->retry_ms);}
 void plz_icon_cache_clock(PlzIconCache*c,uint64_t milliseconds){if(c)c->clock_ms=milliseconds;}
@@ -23,7 +25,7 @@ PlzIconState plz_icon_cache_state(PlzIconCache*c,const PlzEntry*e){if(!c||!valid
 void plz_icon_cache_mark_loading(PlzIconCache*c,const PlzIconJob*j){if(c&&j&&c->pending&&j->generation==c->generation&&j->token==c->pending_token&&!strcmp(c->pending_identity,j->entry.path))c->loading=true;}
 bool plz_icon_cache_reload_entry(PlzIconCache*c,const PlzEntry*e){
  if(!c||!valid_entry(e))return false;
- Slot*s=find(c,e);if(s)s->occupied=false;Failed*f=failure(c,e);if(f)f->occupied=false;
+ Slot*s=find(c,e);if(s)invalidate(c,s);Failed*f=failure(c,e);if(f)f->occupied=false;
  if(c->pending&&!strcmp(c->pending_identity,e->path)){c->pending=false;c->loading=false;c->pending_identity[0]=0;}
  strcpy(c->force_identity,e->path);return true;
 }
@@ -82,7 +84,7 @@ void plz_icon_cache_publish_result(PlzIconCache*c,const PlzIconJob*job,const Plz
   f->retryable=retryable&&e->icon_available;f->retry_ms=c->clock_ms+(uint64_t)f->attempts*1000u;return;
  }
  if(f)f->occupied=false;
- Slot*s=find(c,e);if(!s)s=victim(c);s->occupied=true;s->source_available=e->icon_available;s->catalog_token=catalog_token(e);strcpy(s->identity,e->path);s->used=c->tick;s->icon=*icon;
+ Slot*s=find(c,e);if(!s)s=victim(c);invalidate(c,s);s->occupied=true;s->source_available=e->icon_available;s->catalog_token=catalog_token(e);strcpy(s->identity,e->path);s->used=c->tick;s->icon=*icon;if(c->observe)c->observe(c->observer_ctx,&s->icon,true);
 }
 void plz_icon_cache_publish(PlzIconCache*c,const PlzIconJob*job,const PlzIcon*icon){plz_icon_cache_publish_result(c,job,icon,false);}
 void plz_icon_cache_progress(PlzIconCache*c,const PlzMenuLayout*l,const PlzEntry*const*e,size_t n,PlzIconProgress*out){

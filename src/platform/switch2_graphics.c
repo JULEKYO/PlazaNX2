@@ -14,6 +14,7 @@
 #include "navigation_state.h"
 #include "home_placement.h"
 #include "home_placement_view.h"
+#include "brerun_link_view.h"
 #include "cartridge.h"
 #include "cartridge_ns.h"
 #include "file_browser.h"
@@ -24,6 +25,9 @@
 #include "launch.h"
 #include "appearance.h"
 #include "raster.h"
+#ifdef PLZ_GPU_RENDERER
+#include "gpu_window_switch2.h"
+#endif
 #include "update_view.h"
 #include "release_transport.h"
 #include "organization_view.h"
@@ -95,7 +99,7 @@ static void icon_worker_close(IconWorker*w){if(!w)return;mutexLock(&w->lock);w->
 typedef struct {
  PlzVisualEntry *visual;PlzFolderSummary *folder_summary;
  const PlzEntry **entry;
- size_t count,selected;size_t display_rows[PLZ_HOME_SLOT_MAX];PlzHomePlacement*placement;PlzHomePlacementView placement_view;bool placement_dirty,placement_edit,show_placement,config_writable;uint64_t placement_save_tick,discovery_save_tick;
+ size_t count,selected;size_t display_rows[PLZ_HOME_SLOT_MAX];PlzHomePlacement*placement;PlzHomePlacementView placement_view;PlzBreRunAssociations*brerun_links;PlzBreRunLinkView brerun_link_view;bool brerun_links_writable;bool placement_dirty,placement_edit,show_placement,config_writable;uint64_t placement_save_tick,discovery_save_tick;
  uint64_t last_candidates,last_entries_tick;
  size_t last_installed_revision;
  PlzInstalledCatalog installed;
@@ -105,6 +109,9 @@ typedef struct {
  PlzSystemDevice system_device;
  PlzSystemStatus system_status;
  PlzIconCache*icons;IconWorker*icon_worker;PlzRasterWorker*raster_worker;
+#ifdef PLZ_GPU_RENDERER
+ PlzGpuWindow*gpu;PlzGpuStats gpu_stats;
+#endif
  PlzBackground background;PlzBackgroundWorker*background_worker;
  PlzPointerDevice pointer;PlzPointerClick pointer_click;PlzPointerEvent pointer_event;
  PlzAudioDevice*audio;PlzAudioPreferences audio_pref,audio_saved;
@@ -127,9 +134,17 @@ typedef struct {
  bool update_network;
  char notice[128];
 } View;
+#ifdef PLZ_GPU_RENDERER
+static void gpu_icon_observe(void*ctx,const PlzIcon*i,bool published){PlzGpuPaint*p=ctx;if(published)(void)plz_gpu_image_register(p,i->rgba,i->w,i->h,1);else plz_gpu_image_forget(p,i->rgba);}
+static void gpu_background_forget(View*v){if(v&&v->gpu&&v->background.rgba)plz_gpu_image_forget(plz_gpu_window_paint(v->gpu),v->background.rgba);}
+#endif
 static void background_request(View*v,bool force){
  if(!v||v->recovery)return;
  if(!v->background_worker)v->background_worker=plz_background_worker_open(CONFIG_ROOT,"sdmc:/config/plazanx2/wallpaper.jpg");
+
+#ifdef PLZ_GPU_RENDERER
+ gpu_background_forget(v);
+#endif
  v->background=(PlzBackground){0};if(!v->background_worker)return;
  unsigned w=frame_width,h=frame_height;
  if((uint64_t)w*PLZ_VIEW_H>(uint64_t)h*PLZ_VIEW_W)w=h*PLZ_VIEW_W/PLZ_VIEW_H;else h=w*PLZ_VIEW_H/PLZ_VIEW_W;
@@ -137,7 +152,11 @@ static void background_request(View*v,bool force){
  (void)plz_background_worker_request(v->background_worker,v->appearance.style,custom,NULL,w,h,force);
 }
 static void background_reload(View*v){background_request(v,false);}
-static void background_stop(View*v){if(v){plz_background_worker_close(v->background_worker);v->background_worker=NULL;v->background=(PlzBackground){0};}}
+static void background_stop(View*v){if(v){
+#ifdef PLZ_GPU_RENDERER
+ gpu_background_forget(v);
+#endif
+ plz_background_worker_close(v->background_worker);v->background_worker=NULL;v->background=(PlzBackground){0};}}
 static bool ensure_directory(const char *path){
  struct stat s;
  if(mkdir(path,0777)!=0&&errno!=EEXIST)return false;
@@ -176,6 +195,7 @@ static void entries_impl(View*v,PlzSession*s,bool rebuild){
   if(!e){v->visual[i]=(PlzVisualEntry){0};continue;}
   bool hb=e->kind==PLZ_HOME_BREW;
   const char*kind=hb?"Homebrew NRO":e->kind==PLZ_INSTALLED_TITLE?(plz_installed_fresh(&v->installed,e->path)?(e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 system title":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 system title":"System title"):"Cached system record"):e->content_only?"NUP content only":e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 inventory":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory":plz_entry_suggested_platform(e)==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory - name match":"Game inventory - unknown";
+  if(!hb&&e->kind!=PLZ_INSTALLED_TITLE&&!e->content_only&&plz_brerun_association_lookup(v->brerun_links,e->path))kind="BreRun linked - recheck on Open";
   v->visual[i]=(PlzVisualEntry){plz_entry_display_name(e),kind,hb?0x4879bb:0x556b78,hb?"HB":"G",e->favourite,NULL,0,0,0};
  }
 }
@@ -259,7 +279,10 @@ static void favourite_feedback(View*v,const char*identity,bool play_sound){
  v->feedback_tick=armTicksToNs(armGetSystemTick());
  if(play_sound&&v->accessibility.navigation_sfx)plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_CONFIRM);
 }
+static void open_org(View*v,PlzLibrary*l){plz_org_open(&v->organization,&v->library_view,l);plz_org_brerun_remove_option(&v->organization,plz_brerun_association_lookup(v->brerun_links,v->organization.identity)!=NULL);}
+static void brerun_link_action(View*v,PlzSession*s,PlzBreRunLinkOutcome r){if(r!=PLZ_BR_VIEW_CHANGED)return;bool linked=plz_brerun_association_lookup(v->brerun_links,v->brerun_link_view.inventory)!=NULL;bool saved=v->brerun_links_writable&&plz_brerun_associations_save(v->brerun_links,CONFIG_DIR)==PLZ_CONFIG_OK;snprintf(v->notice,sizeof v->notice,"%s%s",linked?"BreRun link created; A opens":"BreRun link removed",saved?"":" - not saved");entries(v,s);}
 static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok){
+ if(r==PLZ_ORG_BRERUN_LINK_REQUESTED||r==PLZ_ORG_BRERUN_UNLINK_REQUESTED){if(v->recovery||!v->brerun_links_writable)snprintf(v->notice,sizeof v->notice,"BreRun link configuration unavailable");else if(!plz_brerun_link_view_open(&v->brerun_link_view,s,v->brerun_links,v->organization.identity,r==PLZ_ORG_BRERUN_UNLINK_REQUESTED))snprintf(v->notice,sizeof v->notice,"Inventory entry unavailable");return;}
  if(r==PLZ_ORG_PLACEMENT_REQUESTED){v->show_placement=true;plz_home_placement_view_open(&v->placement_view,plz_home_placement_mode(v->placement,v->appearance.style),plz_home_placement_can_undo(v->placement,v->appearance.style),v->selected);return;}
  if(r==PLZ_ORG_RELOAD_ARTWORK_REQUESTED){const PlzEntry*e=plz_entry_find(plz_session_library(s),v->organization.identity);if(e&&plz_icon_cache_reload_entry(v->icons,e))snprintf(v->notice,sizeof v->notice,"Reloading selected artwork");return;}
  if(r==PLZ_ORG_MULTI_REQUESTED){v->multi_active=true;v->multi_count=0;v->dock_focus=false;snprintf(v->notice,sizeof v->notice,"Select multiple: A toggle, Y move, B cancel");return;}
@@ -393,7 +416,7 @@ static void multi_toggle(View*v,const PlzEntry*e){
  if(v->multi_count<128)strcpy(v->multi_ids[v->multi_count++],e->path);
 }
 static const uint64_t native_buttons[PLZ_BUTTON_COUNT]={HidNpadButton_A,HidNpadButton_B,HidNpadButton_X,HidNpadButton_Y,HidNpadButton_L,HidNpadButton_R,HidNpadButton_ZL,HidNpadButton_ZR,HidNpadButton_Plus,HidNpadButton_Minus};
-static bool main_screen(const View*v){return !v->show_placement&&!v->show_diagnostics&&!v->browser&&!v->show_card_dialog&&!v->multi_pick&&!v->show_access&&!v->show_advanced&&!v->show_about&&!v->show_theme_assets&&!v->show_controls&&!v->restore_confirm&&!v->category_reset_confirm&&!v->show_themes&&!v->show_library_picker&&!v->show_settings&&!v->show_audio&&!v->show_layout&&!v->show_updates&&!v->show_system&&!v->show_editor&&!v->tutorial.active&&!v->search.active&&!v->reload_confirm&&!v->hot_reload&&v->organization.stage==PLZ_ORG_CLOSED;}
+static bool main_screen(const View*v){return v->brerun_link_view.stage==PLZ_BR_VIEW_CLOSED&&!v->show_placement&&!v->show_diagnostics&&!v->browser&&!v->show_card_dialog&&!v->multi_pick&&!v->show_access&&!v->show_advanced&&!v->show_about&&!v->show_theme_assets&&!v->show_controls&&!v->restore_confirm&&!v->category_reset_confirm&&!v->show_themes&&!v->show_library_picker&&!v->show_settings&&!v->show_audio&&!v->show_layout&&!v->show_updates&&!v->show_system&&!v->show_editor&&!v->tutorial.active&&!v->search.active&&!v->reload_confirm&&!v->hot_reload&&v->organization.stage==PLZ_ORG_CLOSED;}
 static u64 canonical_main(View*v,u64 raw){
  PlzControlAction a=plz_controls_action(&v->controls,plz_controls_normalize(raw,native_buttons));
  if(a!=PLZ_CONTROL_NONE){uint32_t mask=plz_controls_canonical_mask(a);for(unsigned i=0;i<PLZ_BUTTON_COUNT;i++)if(mask&(1u<<i))return native_buttons[i];}
@@ -457,6 +480,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  if(keys&HidNpadButton_AnyDown)keys|=HidNpadButton_Down;
  if(keys&HidNpadButton_AnyLeft)keys|=HidNpadButton_Left;
  if(keys&HidNpadButton_AnyRight)keys|=HidNpadButton_Right;
+ if(v->brerun_link_view.stage!=PLZ_BR_VIEW_CLOSED){if(keys&HidNpadButton_B)brerun_link_action(v,s,plz_brerun_link_view_cancel(&v->brerun_link_view));else if(keys&HidNpadButton_A)brerun_link_action(v,s,plz_brerun_link_view_accept(&v->brerun_link_view,s,v->brerun_links));else if(keys&HidNpadButton_L)plz_brerun_link_view_move(&v->brerun_link_view,s,-1,true);else if(keys&HidNpadButton_R)plz_brerun_link_view_move(&v->brerun_link_view,s,1,true);else if(keys&HidNpadButton_Up)plz_brerun_link_view_move(&v->brerun_link_view,s,-1,false);else if(keys&HidNpadButton_Down)plz_brerun_link_view_move(&v->brerun_link_view,s,1,false);return false;}
  if(v->hot_reload){
   PlzHotReloadStatus h=plz_hot_reload_poll(v->hot_reload);
   if(h.state==PLZ_HOT_RUNNING)return false;
@@ -763,7 +787,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  }
  if(keys&HidNpadButton_Plus){v->show_settings=true;v->settings_selected=0;v->notice[0]=0;return false;}
  if(keys&HidNpadButton_Minus){(void)plz_search_panel_open(&v->search,&v->library_view,l);v->dock_focus=false;return false;}
- if(keys&HidNpadButton_Y){if(v->library_view.kind==PLZ_VIEW_HOME&&display_row(v,v->selected)==PLZ_HOME_EMPTY){v->show_placement=true;plz_home_placement_view_open(&v->placement_view,plz_home_placement_mode(v->placement,v->appearance.style),plz_home_placement_can_undo(v->placement,v->appearance.style),v->selected);}else plz_org_open(&v->organization,&v->library_view,l);return false;}
+ if(keys&HidNpadButton_Y){if(v->library_view.kind==PLZ_VIEW_HOME&&display_row(v,v->selected)==PLZ_HOME_EMPTY){v->show_placement=true;plz_home_placement_view_open(&v->placement_view,plz_home_placement_mode(v->placement,v->appearance.style),plz_home_placement_can_undo(v->placement,v->appearance.style),v->selected);}else open_org(v,l);return false;}
   int dx=!!(keys&HidNpadButton_AnyRight)-!!(keys&HidNpadButton_AnyLeft);
  int dy=!!(keys&HidNpadButton_AnyDown)-!!(keys&HidNpadButton_AnyUp);
  int p=!!(keys&HidNpadButton_R)-!!(keys&HidNpadButton_L);
@@ -795,7 +819,15 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
    snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_SYSTEM_LAUNCH_NOT_FRESH?"System record no longer verified":r==PLZ_SYSTEM_LAUNCH_UNAVAILABLE?"System launch unavailable":"System rejected launch");
    return false;
   }
-  if(!v->entry[v->selected]||v->entry[v->selected]->kind!=PLZ_HOME_BREW){snprintf(v->notice,sizeof v->notice,"NUP: open a BreRun-generated NRO shortcut (BreRun 1.3)");return false;}
+  if(!v->entry[v->selected]||v->entry[v->selected]->kind!=PLZ_HOME_BREW){
+   const PlzEntry*e=v->entry[v->selected];const PlzBreRunShortcut*bound=e?plz_brerun_association_lookup(v->brerun_links,e->path):NULL;
+   if(v->recovery||!e||e->content_only){snprintf(v->notice,sizeof v->notice,"Inventory only - launch unavailable");return false;}
+   if(!bound){snprintf(v->notice,sizeof v->notice,"Y Options: Link existing BreRun shortcut");return false;}
+   const PlzLoader loader={loader_available,loader_set_next,NULL};bool scanning=plz_session_scan_state(s)==PLZ_SCAN_ACTIVE;plz_session_stop_scan(s);audio_suspend(v);PlzLaunchResult out=PLZ_LAUNCH_UNAVAILABLE;
+   PlzBreRunResult br=plz_brerun_association_launch(v->brerun_links,s,e->path,&loader,&out);
+   if(br==PLZ_BR_OK&&out==PLZ_LAUNCH_READY){(void)plz_entry_record_launch(l,bound->path);if(dir_ok)(void)plz_session_save(s);navigation_save(v,s,dir_ok);return true;}
+   audio_resume(v);if(scanning)(void)plz_session_quick_refresh(s);snprintf(v->notice,sizeof v->notice,"%s",br!=PLZ_BR_OK?plz_brerun_result_text(br):out==PLZ_LAUNCH_UNAVAILABLE?"Loader ABI unavailable":"Shortcut launch rejected");return false;
+  }
   const PlzLoader loader={loader_available,loader_set_next,NULL};
   bool scanning=plz_session_scan_state(s)==PLZ_SCAN_ACTIVE;plz_session_stop_scan(s);audio_suspend(v);
   PlzLaunchResult r=plz_launch_homebrew(s,v->entry[v->selected]->path,&loader);
@@ -822,7 +854,7 @@ static bool activate_dock(View*v,PlzSession*s,unsigned index){
  case PLZ_DOCK_SETTINGS:v->show_settings=true;v->settings_selected=0;v->notice[0]=0;break;
  case PLZ_DOCK_THEMES:settings_enter_category(v,1);break;
  case PLZ_DOCK_AUDIO:settings_enter_category(v,4);break;
- case PLZ_DOCK_TOOLS:plz_org_open(&v->organization,&v->library_view,l);break;
+ case PLZ_DOCK_TOOLS:open_org(v,l);break;
  }
  return true;
 }
@@ -836,6 +868,7 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
  if(!e||(!e->active&&!e->left&&!e->right&&!e->wheel))return 0;
  int x=0,y=0,band=0;
  bool mapped=plz_pointer_map(e->x,e->y-band,frame_width,frame_height-2*band,&x,&y);
+ if(v->brerun_link_view.stage!=PLZ_BR_VIEW_CLOSED){if(e->right)brerun_link_action(v,s,plz_brerun_link_view_cancel(&v->brerun_link_view));else if(e->wheel)plz_brerun_link_view_move(&v->brerun_link_view,s,e->wheel>0?-1:1,false);else if(mapped&&e->left)brerun_link_action(v,s,plz_brerun_link_view_touch(&v->brerun_link_view,s,v->brerun_links,x,y));return 0;}
  if(v->search.active){if(e->right)return HidNpadButton_B;if(mapped&&e->left)(void)plz_search_panel_touch(&v->search,&v->library_view,plz_session_library(s),x,y);return 0;}
  if(v->show_diagnostics){if(e->right)return HidNpadButton_B;if(mapped&&e->left)diagnostics_action(v,s,plz_diagnostics_view_touch(&v->diagnostics_view,x,y),v->config_writable);return 0;}
  if(v->show_card_dialog){if(e->right)return HidNpadButton_B;if(mapped&&e->left&&y>=470)return x<640?HidNpadButton_A:HidNpadButton_B;return 0;}
@@ -910,7 +943,11 @@ static void icon_page(View*v,PlzSession*s,const PlzMenuLayout*l){
  plz_icon_cache_clock(v->icons,armTicksToNs(armGetSystemTick())/1000000);
  if(!w){(void)plz_icon_cache_request(v->icons,l,v->entry,v->visual,v->count,true,NULL);return;}
  mutexLock(&w->lock);
- if(w->ready){plz_icon_cache_publish_result(v->icons,&w->finished,&w->decoded,w->retryable);w->ready=false;w->busy=false;}
+ if(w->ready){
+  /* busy remains set: worker cannot receive a replacement job until the
+     render-only decoded result and texture invalidation are published. */
+  mutexUnlock(&w->lock);plz_icon_cache_publish_result(v->icons,&w->finished,&w->decoded,w->retryable);mutexLock(&w->lock);w->ready=false;w->busy=false;
+ }
  if(w->busy&&!w->pending&&!w->ready)plz_icon_cache_mark_loading(v->icons,&w->job);
  bool idle=!w->busy;mutexUnlock(&w->lock);
  bool request=plz_icon_cache_request(v->icons,l,v->entry,v->visual,v->count,true,idle?&job:NULL);
@@ -1034,6 +1071,7 @@ static uint64_t current_scene(const View*v){
  unsigned modal=0;
  if(v->reload_confirm||v->hot_reload)modal=1;
  else if(v->show_placement)modal=2+(unsigned)v->placement_view.stage;
+ else if(v->brerun_link_view.stage!=PLZ_BR_VIEW_CLOSED)modal=50+(unsigned)v->brerun_link_view.stage;
  else if(v->show_diagnostics)modal=8;
  else if(v->show_card_dialog)modal=9;
  else if(v->browser)modal=10;
@@ -1074,16 +1112,25 @@ static void modal_rect(void*ctx,PlzRect r,int radius,uint32_t color){
 static void modal_text(void*ctx,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*label){ModalPainter*m=ctx;int px=size*(int)m->text_scale/100;if(px>r.h)px=r.h;if(px<1)px=1;m->base.text(m->base.ctx,r,px,color,align,label);}
 static void modal_image(void*ctx,PlzRect r,int radius,const uint8_t*rgba,unsigned w,unsigned h){ModalPainter*m=ctx;if(m->base.image)m->base.image(m->base.ctx,r,radius,rgba,w,h);}
 static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
+ PlzMenuLayout layout;
+#ifdef PLZ_GPU_RENDERER
+ (void)pixels;(void)stride;PlzGpuPaint*gpu=plz_gpu_window_paint(v->gpu);PlzBackground next=plz_background_worker_get(v->background_worker);if(next.rgba!=v->background.rgba){gpu_background_forget(v);if(next.rgba)(void)plz_gpu_image_register(gpu,next.rgba,next.w,next.h,1);}v->background=next;
+ if(!plz_gpu_begin(gpu,frame_width,frame_height,0x141d2a))return false;
+ PlzPaint p=plz_gpu_paint_callbacks(gpu);
+#else
  v->background=plz_background_worker_get(v->background_worker);
- PlzRaster full;PlzMenuLayout layout;
+ PlzRaster full;
  if(!plz_raster_init(&full,pixels,stride,frame_width,frame_height))return false;
  plz_raster_set_worker(&full,v->raster_worker);
  plz_raster_clear(&full,0x141d2a);
+ PlzPaint p=plz_raster_paint(&full);
+#endif
  uint64_t scene_now=armTicksToNs(armGetSystemTick()),scene_ms=scene_elapsed(v,scene_now);unsigned scene_duration=plz_accessibility_animation_ms(&v->accessibility,160);bool scene_reduced=v->accessibility.reduced_motion||v->recovery;
- PlzPaint p=plz_raster_paint(&full),overlay=p;ModalPainter mp={p,v->accessibility.text_scale,plz_motion_progress(scene_ms,scene_duration,scene_reduced||v->show_placement),v->appearance.style,0};if(!main_screen(v)){v->last_visual_valid=false;}if(!main_screen(v))p=(PlzPaint){modal_rect,modal_text,&mp,modal_image};PlzCustomColors effective;plz_accessibility_effective_palette(v->appearance.style,&v->appearance.palettes[v->appearance.style],&v->accessibility,&effective);mp.focus_color=plz_theme_color(v->appearance.style,&effective,PLZ_ACCENT);
+ PlzPaint overlay=p;ModalPainter mp={p,v->accessibility.text_scale,plz_motion_progress(scene_ms,scene_duration,scene_reduced||v->show_placement),v->appearance.style,0};if(!main_screen(v)){v->last_visual_valid=false;}if(!main_screen(v))p=(PlzPaint){modal_rect,modal_text,&mp,modal_image};PlzCustomColors effective;plz_accessibility_effective_palette(v->appearance.style,&v->appearance.palettes[v->appearance.style],&v->accessibility,&effective);mp.focus_color=plz_theme_color(v->appearance.style,&effective,PLZ_ACCENT);
  char time[32],date[32],battery[64];plz_status_time(&v->system_status,time,sizeof time);plz_status_date(&v->system_status,date,sizeof date);plz_status_battery_text(&v->system_status,battery,sizeof battery);
  if(v->reload_confirm||v->hot_reload)hot_reload_paint(v,&p);
  else if(v->show_placement&&(v->placement_view.stage==PLZ_PLACE_MENU||v->placement_view.stage==PLZ_PLACE_RESET_CONFIRM)){char pages[32];snprintf(pages,sizeof pages,"%s / %s",plz_controls_action_button_name(&v->controls,PLZ_CONTROL_PREVIOUS),plz_controls_action_button_name(&v->controls,PLZ_CONTROL_NEXT));plz_home_placement_view_hints(&v->placement_view,plz_controls_action_button_name(&v->controls,PLZ_CONTROL_OPEN),plz_controls_action_button_name(&v->controls,PLZ_CONTROL_BACK),pages);plz_home_placement_view_paint(&v->placement_view,NULL,v->visual,v->count,&p,v->appearance.style,&effective);}
+ else if(v->brerun_link_view.stage!=PLZ_BR_VIEW_CLOSED)plz_brerun_link_view_paint(&v->brerun_link_view,s,&p,v->appearance.style,&effective);
  else if(v->show_diagnostics)plz_diagnostics_view_paint(&v->diagnostics_view,&v->diagnostics,&p,v->appearance.style,&effective);
  else if(v->show_card_dialog)card_dialog_paint(v,&p,&effective);
  else if(v->browser)plz_file_browser_paint(v->browser,&p,v->appearance.style,&effective);
@@ -1103,7 +1150,7 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  else if(v->category_reset_confirm)plz_settings_reset_paint(v->settings_selected,&p,v->appearance.style,&effective);
  else if(v->show_editor)plz_color_editor_paint(&v->editing,&v->editor,&p);
  else if(plz_menu_layout_config(v->appearance.style,v->count,v->selected,&v->layout,&layout)){
-  char category[192],location[104];PlzScanState scan=plz_session_scan_state(s);
+  char category[192],location[128];PlzScanState scan=plz_session_scan_state(s);
   const char*scan_note=scan==PLZ_SCAN_ACTIVE?"  |  Scanning":scan==PLZ_SCAN_CAPPED||scan==PLZ_SCAN_PARTIAL?"  |  Partial scan":"";
   const char*here=view_name(v->library_view.kind);
   if(v->library_view.kind==PLZ_VIEW_FOLDER){for(size_t i=0;i<plz_folder_count(plz_session_library(s));i++){const PlzFolder*f=plz_folder_at(plz_session_library(s),i);if(f&&f->id==v->library_view.folder){here=f->name;break;}}}
@@ -1145,26 +1192,48 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  }
  if(v->show_profile&&!v->recovery){
   char stats[160];double fps=v->frame_ns?1e9/(double)v->frame_ns:0.0;
+
+#ifdef PLZ_GPU_RENDERER
+  plz_gpu_overlay_rect(gpu,(PlzRect){12,80,430,168},0x152333,128);
+#else
   plz_raster_overlay_rect(&full,(PlzRect){12,80,430,168},0x152333,128);
+#endif
   snprintf(stats,sizeof stats,"Frame %.1f ms | %.1f FPS",(double)v->frame_ns/1e6,fps);label(&p,22,82,380,29,17,0xffffff,stats);
   snprintf(stats,sizeof stats,"CPU paint %.2f ms | scan/NS %.2f ms",(double)v->paint_ns/1e6,(double)v->scan_ns/1e6);label(&p,22,110,380,29,16,0xffffff,stats);
-  snprintf(stats,sizeof stats,"Present %.2f ms | GPU timer N/A",(double)v->present_ns/1e6);label(&p,22,138,380,29,16,0xffffff,stats);
+
+#ifdef PLZ_GPU_RENDERER
+  snprintf(stats,sizeof stats,"Present %.2f ms | %.25s",(double)v->present_ns/1e6,plz_gpu_window_renderer(v->gpu));
+#else
+  snprintf(stats,sizeof stats,"Present %.2f ms | GPU timer N/A",(double)v->present_ns/1e6);
+#endif
+ label(&p,22,138,380,29,16,0xffffff,stats);
   PlzScanStats scan_stats=plz_session_scan_stats(s);snprintf(stats,sizeof stats,"SD visited %" PRIu64 " | metadata hits %" PRIu64,scan_stats.visited,scan_stats.metadata_cache_hits);label(&p,22,166,410,26,15,0xffffff,stats);
   char soc[20],pcb[20],skin[20],battery_temp[20];plz_status_temperature_text(&v->system_status.temperature[PLZ_TEMP_SOC],soc,sizeof soc);plz_status_temperature_text(&v->system_status.temperature[PLZ_TEMP_PCB],pcb,sizeof pcb);plz_status_temperature_text(&v->system_status.temperature[PLZ_TEMP_SKIN],skin,sizeof skin);plz_status_temperature_text(&v->system_status.temperature[PLZ_TEMP_BATTERY],battery_temp,sizeof battery_temp);
   snprintf(stats,sizeof stats,"SoC sensor %s | PCB sensor %s",soc,pcb);label(&p,22,192,410,25,15,0xffffff,stats);
   snprintf(stats,sizeof stats,"Skin %s | Battery %s",skin,battery_temp);label(&p,22,218,410,25,15,0xffffff,stats);
  }
+#ifdef PLZ_GPU_RENDERER
+ if(v->gpu_stats.glyph_deferred||v->gpu_stats.dropped){char msg[96];snprintf(msg,sizeof msg,"GPU artwork/glyphs pending: %u/%u",v->gpu_stats.dropped,v->gpu_stats.glyph_deferred);overlay.rect(overlay.ctx,(PlzRect){840,660,430,45},5,0x293345);label(&overlay,850,662,410,40,17,0xffffff,msg);}
+#endif
  if(v->recovery)label(&overlay,12,2,680,30,16,0x337ce5,"RECOVERY: B / + Exit");
  if(v->pointer_event.active&&(v->pointer_event.source==PLZ_POINTER_USB||v->pointer_event.source==PLZ_POINTER_JOYCON)){
   int x=0,y=0;if(plz_pointer_map(v->pointer_event.x,v->pointer_event.y,frame_width,frame_height,&x,&y)){
    overlay.rect(overlay.ctx,(PlzRect){x-6,y-6,13,13},6,0x101622);overlay.rect(overlay.ctx,(PlzRect){x-3,y-3,7,7},3,0xffffff);
   }
  }
+
+#ifdef PLZ_GPU_RENDERER
+ v->gpu_stats=plz_gpu_end(gpu);return !v->gpu_stats.error;
+#else
  return true;
+#endif
 }
 int main(void){
  /* The reviewed SDK requires the default window and a linear shadow
   * framebuffer for Switch 2. Never create an unverified second display. */
+#ifdef PLZ_GPU_RENDERER
+ PlzGpuWindow*gpu=plz_gpu_window_open(&frame_width,&frame_height);if(!gpu)return 2;
+#else
  Framebuffer framebuffer={0};NWindow*window=nwindowGetDefault();
  if(!window)return 1;
  Result rc=framebufferCreate(&framebuffer,window,frame_width,frame_height,PIXEL_FORMAT_RGBA_8888,2);
@@ -1173,15 +1242,21 @@ int main(void){
  rc=framebufferMakeLinear(&framebuffer);
  if(R_FAILED(rc)&&frame_width>1280){framebufferClose(&framebuffer);frame_width=1280;frame_height=720;rc=framebufferCreate(&framebuffer,window,frame_width,frame_height,PIXEL_FORMAT_RGBA_8888,2);if(R_FAILED(rc))return 2;rc=framebufferMakeLinear(&framebuffer);}
  if(R_FAILED(rc)){framebufferClose(&framebuffer);return 3;}
+#endif
  PadState pad;padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);padUpdate(&pad);
  const u64 recovery_buttons=HidNpadButton_L|HidNpadButton_R;
  bool recovery=(padGetButtons(&pad)&recovery_buttons)==recovery_buttons;
  bool dir_ok=!recovery&&ensure_directory(CONFIG_ROOT)&&ensure_directory(CONFIG_DIR);
  PlzSession*s=plz_session_new_mode("sdmc:/",CONFIG_DIR,PLZ_LIBRARY_MAX,recovery);
  View*v=calloc(1,sizeof *v);int result=0;
- if(v){v->recovery=recovery;v->config_writable=dir_ok;v->placement=plz_home_placement_new();v->icons=plz_icon_cache_new();v->visual=calloc(PLZ_HOME_SLOT_MAX,sizeof *v->visual);v->entry=calloc(PLZ_HOME_SLOT_MAX,sizeof *v->entry);v->folder_summary=calloc(PLZ_HOME_SLOT_MAX,sizeof *v->folder_summary);}
+ if(v){v->recovery=recovery;v->config_writable=dir_ok;v->placement=plz_home_placement_new();v->brerun_links=plz_brerun_associations_new();v->icons=plz_icon_cache_new();v->visual=calloc(PLZ_HOME_SLOT_MAX,sizeof *v->visual);v->entry=calloc(PLZ_HOME_SLOT_MAX,sizeof *v->entry);v->folder_summary=calloc(PLZ_HOME_SLOT_MAX,sizeof *v->folder_summary);}
+
+#ifdef PLZ_GPU_RENDERER
+ if(v){v->gpu=gpu;plz_icon_cache_observe(v->icons,gpu_icon_observe,plz_gpu_window_paint(gpu));}
+#endif
  if(!v||!v->visual||!v->entry||!v->folder_summary||!s){result=4;goto cleanup;}
  plz_diagnostics_init(&v->diagnostics);(void)plz_diagnostics_resolution(&v->diagnostics,true,frame_width,frame_height);plz_card_init(&v->cartridge);if(dir_ok)(void)plz_card_load(CONFIG_DIR,&v->cartridge);if(dir_ok&&v->placement)(void)plz_home_placement_load(v->placement,CONFIG_DIR);
+ if(dir_ok&&!recovery&&v->brerun_links){PlzConfigResult br=plz_brerun_associations_load(v->brerun_links,CONFIG_DIR);v->brerun_links_writable=br==PLZ_CONFIG_OK||br==PLZ_CONFIG_BACKUP||br==PLZ_CONFIG_MISSING;}
  plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);v->library_view.sort=plz_library_sort_mode(plz_session_library(s));if(v->library_view.sort==PLZ_SORT_NAME_ASC)v->library_view.sort=PLZ_SORT_CATEGORY;plz_library_view_select(&v->library_view,plz_session_library(s),PLZ_VIEW_HOME,0);plz_library_view_init(&v->search.prior);v->search.prior.kind=PLZ_VIEW_HOME;if(dir_ok&&plz_navigation_load(CONFIG_DIR,&v->nav_saved)==PLZ_NAV_OK)v->nav_pending=true;plz_update_init(&v->updates);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);if(a!=PLZ_APPEAR_MISSING&&a!=PLZ_APPEAR_OK)snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
  plz_layout_defaults(&v->layout);if(dir_ok)(void)plz_layout_load(CONFIG_DIR,&v->layout);if(!recovery)background_reload(v);
@@ -1189,7 +1264,11 @@ int main(void){
  v->audio_pref=v->audio_saved=plz_audio_pref_defaults();if(dir_ok&&plz_audio_pref_load(CONFIG_DIR,&v->audio_pref)==PLZ_AUDIO_PREF_OK)v->audio_saved=v->audio_pref;
  audio_resume(v);plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_STARTUP);
  if(!recovery){plz_system_open(&v->system_device);plz_system_storage(&v->system_device,&v->system_status);}
- if(!recovery){v->icon_worker=icon_worker_open();v->raster_worker=plz_raster_worker_open();}
+ if(!recovery){v->icon_worker=icon_worker_open();
+#ifndef PLZ_GPU_RENDERER
+ v->raster_worker=plz_raster_worker_open();
+#endif
+ }
  PlzInstalledProvider provider={0};if(!recovery)v->ns=plz_installed_ns_open(&provider);plz_installed_init(&v->installed,v->ns?&provider:NULL);
  entries(v,s);
  if(!recovery)plz_pointer_device_open(&v->pointer,frame_width,frame_height);
@@ -1221,12 +1300,22 @@ int main(void){
   }
   if(handle(v,s,keys,dir_ok))break;
   if(v->release_check&&plz_release_transport_tick(v->release_check,&v->updates)){release_stop(v);snprintf(v->notice,sizeof v->notice,"Release check complete; inspect each result");}
+
+#ifdef PLZ_GPU_RENDERER
+  uint32_t stride=0;void*pix=NULL;
+#else
   uint32_t stride=0;void*pix=framebufferBegin(&framebuffer,&stride);
   if(!pix){result=5;break;}
+#endif
   uint64_t paint_start=armTicksToNs(armGetSystemTick());
   bool ok=frame(pix,stride,v,s);
   uint64_t before_present=armTicksToNs(armGetSystemTick());v->paint_ns=before_present-paint_start;
+
+#ifdef PLZ_GPU_RENDERER
+  if(ok&&!plz_gpu_window_present(gpu))ok=false;
+#else
   framebufferEnd(&framebuffer); /* every successful Begin has one End */
+#endif
   uint64_t end_tick=armTicksToNs(armGetSystemTick());v->present_ns=end_tick-before_present;
   if(v->previous_frame_tick&&end_tick>=v->previous_frame_tick)v->frame_ns=end_tick-v->previous_frame_tick;
   v->previous_frame_tick=end_tick;
@@ -1234,8 +1323,13 @@ int main(void){
   if(!ok){result=6;break;}
  }
  cleanup:
- if(v){plz_raster_worker_close(v->raster_worker);if(v->hot_reload){if(plz_hot_reload_must_exit(plz_hot_reload_poll(v->hot_reload)))__nx_applet_exit_mode=1;plz_hot_reload_close(v->hot_reload);v->hot_reload=NULL;}plz_pointer_device_close(&v->pointer);plz_file_browser_close(v->browser);audio_suspend(v);release_stop(v);icon_worker_close(v->icon_worker);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);background_stop(v);free(v->visual);free(v->entry);free(v->folder_summary);if(v->placement_dirty)(void)placement_save(v);plz_home_placement_free(v->placement);free(v);}
+ if(v){plz_raster_worker_close(v->raster_worker);if(v->hot_reload){if(plz_hot_reload_must_exit(plz_hot_reload_poll(v->hot_reload)))__nx_applet_exit_mode=1;plz_hot_reload_close(v->hot_reload);v->hot_reload=NULL;}plz_pointer_device_close(&v->pointer);plz_file_browser_close(v->browser);audio_suspend(v);release_stop(v);icon_worker_close(v->icon_worker);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);background_stop(v);free(v->visual);free(v->entry);free(v->folder_summary);if(v->placement_dirty)(void)placement_save(v);plz_home_placement_free(v->placement);plz_brerun_associations_free(v->brerun_links);free(v);}
  plz_session_free(s);
+
+#ifdef PLZ_GPU_RENDERER
+ plz_gpu_window_close(gpu);
+#else
  framebufferClose(&framebuffer);
+#endif
  return result;
 }

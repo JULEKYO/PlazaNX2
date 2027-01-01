@@ -116,6 +116,10 @@ void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtons(const PadState*p){return mode("recovery")&&p->frame==1?HidNpadButton_L|HidNpadButton_R:0;}
 /* One raw key per synthetic frame; '<'/'>' are L/R, l/r are D-pad. */
 static const char*script(void){
+ if(mode("brerun_cancel"))return ".......YDAABB";
+ if(mode("brerun_remove"))return ".......YUAA";
+ if(mode("brerun_link"))return ".......YDAAA";
+ if(mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked"))return ".......A";
  if(mode("tutorial"))return "B";
  if(mode("tutorial_reopen"))return "PUAAX";
  if(mode("preview_demo"))return "..........PAD";
@@ -178,8 +182,9 @@ bool appletMainLoop(void){
  if(mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
  return ++loops<=(hot_mode()?30u:mode("placement")?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
-bool envHasNextLoad(void){return mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
+bool envHasNextLoad(void){return mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
+ if(mode("brerun_launch")){assert(!strcmp(p,"sdmc:/switch/brerun-11111111111111111111111111111111.nro")&&!strcmp(a,"\"sdmc:/switch/brerun-11111111111111111111111111111111.nro\""));handoff_attempts++;loads++;return 0;}
  assert(mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume"));assert(!strcmp(p,(mode("ds_pages")||mode("nav_resume"))?"sdmc:/switch/z08.nro":"sdmc:/switch/test.nro"));
  assert(!strcmp(a,(mode("ds_pages")||mode("nav_resume"))?"\"sdmc:/switch/z08.nro\"":"\"sdmc:/switch/test.nro\""));handoff_attempts++;if(mode("launch_rejected"))return 1;loads++;return 0;
 }

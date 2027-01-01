@@ -58,6 +58,10 @@ Search across the entire indexed library using the configured Search button (def
 
 The earlier implementation is preserved on the [legacy branch](https://github.com/JULEKYO/PlazaNX2/tree/legacy). Older release artifacts are not builds of the current rewrite.
 
+**Experimental GPU backend:** see [GPU renderer and safety](docs/GPU-RENDERER.md). The existing software renderer is retained as a separate fallback.
+
+**BreRun 1.3 shortcuts:** see [explicit shortcut association](docs/BRERUN-ASSOCIATION.md). Plaza never guesses a game identity or changes BreRun save paths.
+
 ## Build and test
 
 ### Host tests (Linux / WSL)

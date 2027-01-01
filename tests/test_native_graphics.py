@@ -3,7 +3,7 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
@@ -48,6 +48,35 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial",0,"begins=14 ends=14 loads=0")
     tutorial=config.parent/"tutorial.v1"
     assert tutorial.read_bytes().startswith(b"PLZTUT01") and tutorial.read_bytes()[8]==1
+    # Full controller path: selected inventory → Options → link picker → confirm.
+    # Synthetic NUP metadata and generated shortcut record, never real game bytes.
+    (d/"sdmc:/roms").mkdir()
+    inv=d/"sdmc:/roms/test.nup"
+    test_name=b"Synthetic game"; raw=bytearray(272+8+len(test_name)); raw[:4]=b"NUP\x01"
+    struct.pack_into("<HHQQ",raw,4,128,1,128,136);struct.pack_into("<QQI",raw,56,272,len(raw),1)
+    raw[128:132]=b"TOC\x01";struct.pack_into("<IQ",raw,132,1,1);struct.pack_into("<Q",raw,152,136)
+    struct.pack_into("<II",raw,188,0xffffffff,0xffffffff);struct.pack_into("<QI",raw,208,272,8+len(test_name));struct.pack_into("<HHI",raw,272,5,0,len(test_name));raw[280:]=test_name
+    raw[24:56]=hashlib.sha256(raw[128:264]).digest();inv.write_bytes(raw)
+    short=d/"sdmc:/switch/brerun-11111111111111111111111111111111.nro"
+    sc=bytearray(128+56+0x4000+280);sc[16:20]=b"NRO0";struct.pack_into("<I",sc,24,128)
+    f=len(sc)-280;sc[f:f+8]=b"BRHBC01\n";r=f+8;sc[r:r+32]=b"1"*32;sc[r+33:r+47]=test_name;sc[r+129:r+132]=b"1.0";sc[r+161:r+177]=b"0100123456789abc";sc[r+178:r+180]=bytes([2,1]);sc[r+197:r+229]=b"a"*32
+    struct.pack_into("<I",sc,len(sc)-4,zlib.crc32(sc[:-4]));short.write_bytes(sc)
+    nv=bytearray(40+1024+96+4);nv[:8]=b"PLZNAV01";struct.pack_into("<8I",nv,8,2,1,1,0,0,0,0,0);ident=b"sdmc:/roms/test.nup";nv[40:40+len(ident)]=ident;struct.pack_into("<I",nv,len(nv)-4,zlib.crc32(nv[:-4]));nav.write_bytes(nv)
+    run("brerun_cancel",0,"loads=0 system=0")
+    assert not (config.parent/"plz-brerun-links.v1").exists(),"cancellation wrote link"
+    run("brerun_link",0,"loads=0 system=0")
+    links=config.parent/"plz-brerun-links.v1";assert links.exists(),"explicit UI confirmation did not save association"
+    assert inv.read_bytes()==raw and short.read_bytes()==sc
+    run("brerun_launch",0,"loads=1 system=0")
+    sc[64]=7;struct.pack_into("<I",sc,len(sc)-4,zlib.crc32(sc[:-4]));short.write_bytes(sc)
+    run("brerun_changed",0,"loads=0 system=0")
+    assert inv.read_bytes()==raw and short.read_bytes()==sc
+    short.unlink();run("brerun_missing",0,"loads=0 system=0")
+    short.write_bytes(sc);run("brerun_remove",0,"loads=0 system=0")
+    assert struct.unpack_from("<I",links.read_bytes(),12)[0]==0,"remove did not persist empty association set"
+    run("brerun_unlinked",0,"loads=0 system=0")
+    assert inv.read_bytes()==raw and short.read_bytes()==sc
+    inv.unlink();short.unlink();reset("plz-brerun-links.v1");reset("navigation.v1");reset("plz-library.v1")
     run("tutorial_reopen",0,"begins=14 ends=14 loads=0")
     assert tutorial.read_bytes()[8]==1
     run("fullscreen",0,"begins=14 ends=14 loads=0")
