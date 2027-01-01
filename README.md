@@ -37,7 +37,7 @@ The launcher does not include commercial games, firmware, keys or proprietary mu
 
 For a custom cover, open Library tools → Information / custom icon. Copy your PNG/JPEG to `switch/Plaza-NX2/icons/<displayed key>.png` (maximum 256 KiB and 1024 × 1024); refresh the library. Invalid or removed files restore the embedded cover or default monogram. No source game or NRO is changed.
 
-Use the library context menu to rename an entry’s display label (without renaming its file), restore the original label, or change a virtual folder color. Select manual order and use Move earlier/later in Library tools to reorder entries or folders. Recently requested order tracks accepted launch requests, not confirmed game execution.
+Use the library context menu to rename an entry’s display label (without renaming its file), restore the original label, or change a virtual folder color and icon from eight original symbols. Folder presentation selects classic handheld folders or rounded plaza panels independently of the six menu styles. Select manual order and use Move earlier/later in Library tools to reorder entries or folders. Recently requested order tracks accepted launch requests, not confirmed game execution.
 
 Hold L+R while opening Plaza to enter a read-only recovery session: default visuals, no custom assets/audio, game scanning, system title service or optional pointer devices. B or PLUS exits recovery. See [device test instructions](docs/DEVICE-TEST.pl.md).
 

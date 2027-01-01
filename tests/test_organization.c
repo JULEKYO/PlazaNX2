@@ -21,6 +21,10 @@ int main(void){
  type(&o,&v,l,"GAMES");assert(plz_org_finish_name(&o,&v,l)==PLZ_ORG_CHANGED&&!strcmp(plz_folder_at(l,0)->name,"GAMES"));
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_FOLDER_COLOR);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);paint(&o,l);
  o.selected=4;assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&plz_folder_at(l,0)->color==plz_org_color(4));
+ plz_org_open(&o,&v,l);select(&o,PLZ_ORG_FOLDER_ICON);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);paint(&o,l);
+ o.selected=6;assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&plz_folder_at(l,0)->icon==6);
+ plz_org_open(&o,&v,l);select(&o,PLZ_ORG_FOLDER_STYLE);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);paint(&o,l);
+ o.selected=1;assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&plz_library_folder_style(l)==1);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0));plz_org_open(&o,&v,l);select(&o,PLZ_ORG_MOVE);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);paint(&o,l);
  plz_org_move(&o,l,0,1);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&plz_entry_find(l,a)->folder==f);
  assert(plz_library_view_choose(&v,1));plz_org_open(&o,&v,l);select(&o,PLZ_ORG_MOVE);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);plz_org_move(&o,l,0,1);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&plz_entry_find(l,g)->folder==f);

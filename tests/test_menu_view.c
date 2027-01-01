@@ -26,7 +26,7 @@ int main(void){
    }
    if(n){assert(plz_menu_move((PlzStyle)s,n,sel,1,1,1)<n);assert(plz_menu_move((PlzStyle)s,n,sel,-1,-1,-1)<n);}
   }
-  PlzVisualEntry e[24];for(unsigned i=0;i<24;i++)e[i]=(PlzVisualEntry){"Test app","Homebrew",0x2288bb,"T",i==1,NULL,0,0};
+  PlzVisualEntry e[24];for(unsigned i=0;i<24;i++)e[i]=(PlzVisualEntry){"Test app","Homebrew",0x2288bb,"T",i==1,NULL,0,0,i%3};
   PlzMenuLayout l;assert(plz_menu_layout((PlzStyle)s,24,1,&l));unsigned cmds=0;
   PlzPaint p={rect,text,&cmds,NULL};plz_menu_paint(&l,&color,e,24,&p);assert(cmds>20);
  }

@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile read-only HBMenu favourite import and keep optional device-test bundling.
+# Compile independent folder presentation, icon presets and v5 config migration.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:

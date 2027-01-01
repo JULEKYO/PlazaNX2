@@ -111,6 +111,16 @@ int main(void){
  size_t first_rank=28+12+u32(v4+28+8);put32(v4+first_rank,0);fixcrc(v4,v4n);bytes(p,v4,v4n);assert(!unlink(bak));
  assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
  free(v4);assert(!unlink(p));bytes(p,good,n);assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);assert(!unlink(p));
+ /* V5 keeps folder presentation independent of menu theme and prior order. */
+ assert(plz_library_set_folder_style(l,1)==PLZ_OK&&plz_library_set_folder_style(l,2)==PLZ_INVALID);
+ assert(plz_folder_icon(l,g,6)==PLZ_OK&&plz_folder_icon(l,g,PLZ_FOLDER_ICON_COUNT)==PLZ_INVALID);
+ assert(plz_library_save(l,dir)==PLZ_CONFIG_OK&&plz_library_load(loaded,dir)==PLZ_CONFIG_OK);
+ assert(plz_library_folder_style(loaded)==1&&plz_folder_at(loaded,1)->icon==6&&plz_folder_at(loaded,1)->manual_order==1);
+ assert(plz_entry_find(loaded,a)->last_used==1&&plz_entry_find(loaded,a)->manual_order==2);
+ size_t v5n;unsigned char*v5=readall(p,&v5n);assert(!memcmp(v5,"PLZLIB05",8));
+ put32(v5+28,2);fixcrc(v5,v5n);bytes(p,v5,v5n);assert(!unlink(bak));
+ assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
+ free(v5);assert(!unlink(p));bytes(p,good,n);assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);assert(!unlink(p));
  free(good);free(bad);plz_library_free(l);plz_library_free(loaded);plz_library_free(sentinel);
  assert(!unlink(bak)&&!unlink(outside)&&!rmdir(dir));
  puts("PASS versioned config roundtrip, stable IDs, CRC, validated duplicate/unknown fields, rollback, backup/recovery, exclusive temps, symlink/other-save guard");

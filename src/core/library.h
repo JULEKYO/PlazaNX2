@@ -8,12 +8,13 @@
 #define PLZ_NAME_CAP 96
 #define PLZ_LIBRARY_MAX 4096
 #define PLZ_FOLDER_MAX 128
+#define PLZ_FOLDER_ICON_COUNT 8u
 typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PLZ_INSTALLED_TITLE=4 } PlzEntryKind;
 typedef enum { PLZ_PLATFORM_UNKNOWN, PLZ_PLATFORM_SWITCH1, PLZ_PLATFORM_SWITCH2 } PlzGamePlatform;
 typedef enum { PLZ_SORT_DISCOVERY,PLZ_SORT_NAME_ASC,PLZ_SORT_NAME_DESC,PLZ_SORT_FAVOURITES,PLZ_SORT_CATEGORY,PLZ_SORT_RECENT,PLZ_SORT_COUNT } PlzSortMode;
 typedef enum { PLZ_OK, PLZ_INVALID, PLZ_EXISTS, PLZ_NOT_FOUND, PLZ_LIMIT, PLZ_NO_MEMORY } PlzResult;
 typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available,content_only;char alias[PLZ_NAME_CAP];uint32_t manual_order,last_used; } PlzEntry;
-typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color,manual_order; } PlzFolder;
+typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color,manual_order;unsigned icon; } PlzFolder;
 typedef struct PlzLibrary PlzLibrary;
 void plz_display_text(char*out,size_t cap,const char*in,size_t input_cap);
 PlzLibrary *plz_library_new(size_t capacity);
@@ -32,6 +33,9 @@ PlzResult plz_entry_metadata(PlzLibrary *library,const char *identity,const char
 PlzResult plz_entry_discover_installed(PlzLibrary *library,uint64_t title_id,const char *name,PlzGamePlatform platform);
 PlzResult plz_folder_create(PlzLibrary *library,const char *name,uint32_t color,uint32_t *id);
 PlzResult plz_folder_rename(PlzLibrary *library,uint32_t id,const char *name);
+unsigned plz_library_folder_style(const PlzLibrary*library);
+PlzResult plz_library_set_folder_style(PlzLibrary*library,unsigned style);
+PlzResult plz_folder_icon(PlzLibrary*library,uint32_t id,unsigned icon);
 PlzResult plz_folder_color(PlzLibrary*library,uint32_t id,uint32_t color);
 PlzSortMode plz_library_sort_mode(const PlzLibrary*library);
 PlzResult plz_library_set_sort(PlzLibrary*library,PlzSortMode mode);

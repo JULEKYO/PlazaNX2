@@ -90,6 +90,21 @@ static void chip(const PlzPaint*p,int x,int y,int w,const char*s,uint32_t surf,u
 static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius,uint32_t muted){
  uint32_t base=e?e->icon_color:muted;R(p,r.x,r.y,r.w,r.h,radius,base);
  if(e&&e->icon_rgba&&e->icon_w&&e->icon_h&&p->image){p->image(p->ctx,r,radius,e->icon_rgba,e->icon_w,e->icon_h);return;}
+ if(e&&e->folder_shape){
+  uint32_t bright=blend(base,0xffffff,75),dark=blend(base,0x101622,70);
+  if(e->folder_shape==1){
+   R(p,r.x+r.w/9,r.y+r.h/5,r.w*4/9,r.h/4,radius/2,bright);
+   R(p,r.x+r.w/9,r.y+r.h/3,r.w*7/9,r.h*5/9,radius/2,dark);
+   R(p,r.x+r.w/8,r.y+r.h*2/5,r.w*3/4,r.h*9/20,radius/2,bright);
+   T(p,r.x+r.w/8,r.y+r.h*2/5,r.w*3/4,r.h*9/20,r.h>=4?r.h*26/100:1,dark,PLZ_TEXT_CENTER,e->symbol);
+  }else{
+   R(p,r.x+r.w/9,r.y+r.h/9,r.w*7/9,r.h*7/9,radius,bright);
+   for(unsigned k=0;k<4;k++)R(p,r.x+r.w/5+(int)(k%2)*r.w*3/10,r.y+r.h/5+(int)(k/2)*r.h*3/10,r.w/4,r.h/4,radius/2,dark);
+   R(p,r.x+r.w/4,r.y+r.h/3,r.w/2,r.h/3,radius/2,base);
+   T(p,r.x+r.w/4,r.y+r.h/3,r.w/2,r.h/3,r.h>=5?r.h*22/100:1,0xffffff,PLZ_TEXT_CENTER,e->symbol);
+  }
+  return;
+ }
  /* Original abstract application monogram, no console or protected artwork. */
  R(p,r.x+r.w/9,r.y+r.h/9,r.w*7/9,r.h*7/9,radius/2,blend(base,0xffffff,26));
  T(p,r.x,r.y,r.w,r.h,r.h*48/100,0xffffff,PLZ_TEXT_CENTER,e?e->symbol:"");

@@ -10,13 +10,14 @@ int main(int argc,char**argv){
  if(argc<2||argc>3)return 1;
  int style=atoi(argv[1]);if(style<0||style>=PLZ_STYLE_COUNT)return 1;
  PlzVisualEntry examples[]={
-  {"Homebrew Store","Homebrew",0x507be2,"H",false,NULL,0,0},{"Vanilla-NX2","Homebrew",0x168fbc,"V",true,NULL,0,0},{"File Manager","Homebrew",0xd89534,"F",false,NULL,0,0},
-  {"BreRun","Homebrew shortcut",0x744bac,"B",false,NULL,0,0},{"Media Player","Homebrew",0xda626c,"M",false,NULL,0,0},{"Settings","Homebrew",0x6a7c91,"S",false,NULL,0,0},
-  {"Retro Library","Folder",0x35a28b,"R",true,NULL,0,0},{"Diagnostics","Homebrew",0x345f89,"D",false,NULL,0,0},{"Theme Studio","Homebrew",0xce6fa5,"T",false,NULL,0,0},
-  {"Gallery","Homebrew",0x5aab61,"G",false,NULL,0,0},{"Audio Tools","Folder",0xc2774b,"A",false,NULL,0,0},{"Game Library","Folder",0x6a5abd,"L",false,NULL,0,0},
-  {"Network Tools","Homebrew",0x6889b5,"N",false,NULL,0,0},{"Utilities","Folder",0x88919c,"U",false,NULL,0,0},{"Demo Scene","Homebrew",0x6f94a4,"D",false,NULL,0,0},
-  {"Example One","Homebrew",0x6a807d,"E",false,NULL,0,0}
+  {"Homebrew Store","Homebrew",0x507be2,"H",false,NULL,0,0,0},{"Vanilla-NX2","Homebrew",0x168fbc,"V",true,NULL,0,0,0},{"File Manager","Homebrew",0xd89534,"F",false,NULL,0,0,0},
+  {"BreRun","Homebrew shortcut",0x744bac,"B",false,NULL,0,0,0},{"Media Player","Homebrew",0xda626c,"M",false,NULL,0,0,0},{"Settings","Homebrew",0x6a7c91,"S",false,NULL,0,0,0},
+  {"Retro Library","Folder",0x35a28b,"R",true,NULL,0,0,1},{"Diagnostics","Homebrew",0x345f89,"D",false,NULL,0,0,0},{"Theme Studio","Homebrew",0xce6fa5,"T",false,NULL,0,0,0},
+  {"Gallery","Homebrew",0x5aab61,"G",false,NULL,0,0,0},{"Audio Tools","Folder",0xc2774b,"A",false,NULL,0,0,1},{"Game Library","Folder",0x6a5abd,"L",false,NULL,0,0,1},
+  {"Network Tools","Homebrew",0x6889b5,"N",false,NULL,0,0,0},{"Utilities","Folder",0x88919c,"U",false,NULL,0,0,1},{"Demo Scene","Homebrew",0x6f94a4,"D",false,NULL,0,0,0},
+  {"Example One","Homebrew",0x6a807d,"E",false,NULL,0,0,0}
  };
+ if(argc==3&&!strcmp(argv[2],"folder-panel"))for(size_t i=0;i<sizeof examples/sizeof examples[0];i++)if(examples[i].folder_shape)examples[i].folder_shape=2;
  if(argc==3&&(!strcmp(argv[2],"long")||!strcmp(argv[2],"layout-long")))examples[1].name="An extremely long homebrew application title that must never overlap adjacent menu items or escape the assigned title area";
  PlzCustomColors color={0};
  if(argc==3&&!strcmp(argv[2],"custom")){plz_custom_color_set(&color,PLZ_BG,"#21152F");plz_custom_color_set(&color,PLZ_SURFACE,"#322643");plz_custom_color_set(&color,PLZ_ACCENT,"#FFB84C");plz_custom_color_set(&color,PLZ_TEXT,"#FFF4E8");plz_custom_color_set(&color,PLZ_MUTED,"#D0A9DC");}

@@ -96,11 +96,11 @@ static void entries(View*v,PlzSession*s){
   const PlzEntry*e=plz_library_view_entry(&v->library_view,l,i);
   const PlzFolder*f=plz_library_view_folder(&v->library_view,l,i);
   v->entry[i]=e;
-  if(f){v->visual[i]=(PlzVisualEntry){f->name,"Virtual folder",f->color?f->color:0xb38b42,"F",false,NULL,0,0};continue;}
-  if(!e){v->visual[i]=(PlzVisualEntry){"Unavailable","Unknown",0x555555,"?",false,NULL,0,0};continue;}
+  if(f){v->visual[i]=(PlzVisualEntry){f->name,"Virtual folder",f->color?f->color:0xb38b42,plz_org_folder_symbol(f->icon),false,NULL,0,0,plz_library_folder_style(l)+1};continue;}
+  if(!e){v->visual[i]=(PlzVisualEntry){"Unavailable","Unknown",0x555555,"?",false,NULL,0,0,0};continue;}
   bool hb=e->kind==PLZ_HOME_BREW;
   const char*kind=hb?"Homebrew NRO":e->kind==PLZ_INSTALLED_TITLE?(plz_installed_fresh(&v->installed,e->path)?(e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 system title":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 system title":"System title"):"Cached system record"):e->content_only?"NUP content only":e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 inventory":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory":"Game inventory - unknown";
-  v->visual[i]=(PlzVisualEntry){plz_entry_display_name(e),kind,hb?0x4879bb:0x556b78,hb?"HB":"G",e->favourite,NULL,0,0};
+  v->visual[i]=(PlzVisualEntry){plz_entry_display_name(e),kind,hb?0x4879bb:0x556b78,hb?"HB":"G",e->favourite,NULL,0,0,0};
  }
 }
 static void cycle_view(View*v,PlzLibrary*l){
@@ -339,7 +339,7 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
    if(o->stage==PLZ_ORG_NAME){for(size_t i=0;i<plz_org_key_count();i++)if(in_rect(x,y,65+145*(int)(i%8),211+67*(int)(i/8),135,58)){o->selected=i;return HidNpadButton_A;}}
    else if(o->stage==PLZ_ORG_CONFIRM){if(in_rect(x,y,65,240,1150,55)){o->selected=0;return HidNpadButton_A;}if(in_rect(x,y,65,309,1150,55)){o->selected=1;return HidNpadButton_A;}}
    else if(o->stage==PLZ_ORG_INFO)return HidNpadButton_A;
-   else {size_t n=o->stage==PLZ_ORG_ACTIONS?o->count:o->stage==PLZ_ORG_COLOR?plz_org_color_count():plz_folder_count(plz_session_library(s))+1,first=o->selected/8*8;for(size_t i=first;i<n&&i<first+8;i++)if(in_rect(x,y,65,98+61*(int)(i-first),1150,55)){o->selected=i;return HidNpadButton_A;}}
+   else {size_t n=o->stage==PLZ_ORG_ACTIONS?o->count:o->stage==PLZ_ORG_COLOR?plz_org_color_count():o->stage==PLZ_ORG_ICONS?PLZ_FOLDER_ICON_COUNT:o->stage==PLZ_ORG_FOLDER_STYLE_PICK?2:plz_folder_count(plz_session_library(s))+1,first=o->selected/8*8;for(size_t i=first;i<n&&i<first+8;i++)if(in_rect(x,y,65,98+61*(int)(i-first),1150,55)){o->selected=i;return HidNpadButton_A;}}
   }
   return 0;
  }

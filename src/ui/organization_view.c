@@ -12,12 +12,12 @@ void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,P
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  rect(p,0,0,1280,720,0,bg);txt(p,65,20,1150,57,32,text,"Plaza-NX2 / Library tools");
  const char*help="D-pad  Select     A  Confirm     B  Cancel";
- if(o->stage==PLZ_ORG_ACTIONS||o->stage==PLZ_ORG_FOLDER_PICK||o->stage==PLZ_ORG_COLOR){
-  size_t n=o->stage==PLZ_ORG_ACTIONS?o->count:o->stage==PLZ_ORG_COLOR?plz_org_color_count():plz_folder_count(l)+1;
+ if(o->stage==PLZ_ORG_ACTIONS||o->stage==PLZ_ORG_FOLDER_PICK||o->stage==PLZ_ORG_COLOR||o->stage==PLZ_ORG_ICONS||o->stage==PLZ_ORG_FOLDER_STYLE_PICK){
+  size_t n=o->stage==PLZ_ORG_ACTIONS?o->count:o->stage==PLZ_ORG_COLOR?plz_org_color_count():o->stage==PLZ_ORG_ICONS?PLZ_FOLDER_ICON_COUNT:o->stage==PLZ_ORG_FOLDER_STYLE_PICK?2:plz_folder_count(l)+1;
   size_t start=(o->selected/8)*8;
   for(size_t j=start;j<n&&j<start+8;j++){
    const PlzFolder*f=o->stage==PLZ_ORG_FOLDER_PICK&&j?plz_folder_at(l,j-1):NULL;
-   const char*s=o->stage==PLZ_ORG_ACTIONS?plz_org_action_name(o->actions[j]):o->stage==PLZ_ORG_COLOR?plz_org_color_name(j):f?f->name:"No folder";
+   const char*s=o->stage==PLZ_ORG_ACTIONS?plz_org_action_name(o->actions[j]):o->stage==PLZ_ORG_COLOR?plz_org_color_name(j):o->stage==PLZ_ORG_ICONS?plz_org_folder_icon_name((unsigned)j):o->stage==PLZ_ORG_FOLDER_STYLE_PICK?(j?"Rounded plaza panel":"Classic handheld folder"):f?f->name:"No folder";
    int y=98+(int)(j-start)*61;
    if(o->stage==PLZ_ORG_COLOR){rect(p,65,y,1150,55,12,j==o->selected?accent:surface);rect(p,69,y+4,1142,47,9,surface);txt(p,88,y+6,998,43,22,text,s);rect(p,1110,y+10,78,35,7,plz_org_color(j));}
    else row(p,y,s,j==o->selected,accent,surface,text);

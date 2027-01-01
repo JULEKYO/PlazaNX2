@@ -58,6 +58,7 @@ with tempfile.TemporaryDirectory() as td:
     im=draw(subprocess.check_output([str(exe),str(i)],text=True),i);im.save(OUT/(name+'.png'));imgs.append(im)
     # Stress actual selected title and tile text without storing additional pictures.
     draw(subprocess.check_output([str(exe),str(i),'long'],text=True),i)
+    draw(subprocess.check_output([str(exe),str(i),'folder-panel'],text=True),i)
   custom=draw(subprocess.check_output([str(exe),'5','custom'],text=True),5);custom.save(OUT/'Custom-Colors.png')
   editor=draw(subprocess.check_output([str(exe),'5','editor'],text=True),5);editor.save(OUT/'Color-Editor.png')
   layout=draw(subprocess.check_output([str(exe),'5','layout'],text=True),5);layout.save(OUT/'Custom-Layout.png')
