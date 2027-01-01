@@ -57,10 +57,33 @@ static bool wait_for(PlzAudioDevice*d,int condition){
  return false;
 }
 static void command(PlzAudioDevice*d,PlzLocalCommandKind c){assert(plz_audio_device_local_command(d,(PlzLocalCommand){.kind=c}));}
-int main(void){
+static PlzLocalDeviceSnapshot edit(PlzAudioDevice*d,PlzLocalCommandKind kind,size_t index){
+ PlzLocalDeviceSnapshot before=snap(d);assert(!before.busy);
+ assert(plz_audio_device_local_command(d,(PlzLocalCommand){kind,index,before.generation}));
+ uint64_t deadline=ns()+UINT64_C(3000000000);
+ do{PlzLocalDeviceSnapshot after=snap(d);if(!after.busy&&after.generation!=before.generation)return after;sleepns(10000000);}while(ns()<deadline);
+ assert(0&&"playlist worker did not publish");return before;
+}
+static void play_row(PlzAudioDevice*d,size_t i){PlzLocalDeviceSnapshot s=snap(d);assert(plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAY,i,s.generation}));}
+static bool wait_title(PlzAudioDevice*d,size_t index,const char*title){uint64_t deadline=ns()+UINT64_C(3000000000);do{PlzLocalDeviceSnapshot s=snap(d);if(s.active&&s.current==index&&!strcmp(s.title,title))return true;sleepns(10000000);}while(ns()<deadline);return false;}
+int main(int argc,char**argv){
  PlzAudioDevice*d=plz_audio_device_open((PlzStyle)0,(PlzAudioPreferences){100,100,true,false});assert(d);
  assert(wait_for(d,0));sleepns(350000000);assert(plz_audio_device_local_refresh(d));assert(wait_for(d,1));
- PlzLocalDeviceSnapshot s=snap(d);assert(s.catalog.count==2&&s.count==2&&s.catalog.rejected>=2);
+ PlzLocalDeviceSnapshot s=snap(d);
+ if(argc==2){
+  assert(s.playlist_ready&&s.playlist_writable&&s.playlist_selected);
+  if(!strcmp(argv[1],"reload")){
+   assert(s.catalog_total==1&&s.catalog.count==2&&s.playlist_missing==1&&s.row_missing[0]&&!s.row_missing[1]&&!strcmp(s.row[1].title,"A track"));
+   assert(!plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAY,0,s.generation}));
+   play_row(d,1);assert(wait_title(d,1,"A track"));command(d,PLZ_LOCAL_CMD_REPEAT);assert(wait_for(d,6));command(d,PLZ_LOCAL_CMD_NEXT);assert(wait_title(d,1,"A track"));
+   command(d,PLZ_LOCAL_CMD_STOP);assert(wait_for(d,8));s=edit(d,PLZ_LOCAL_CMD_PLAYLIST_ADD_REMOVE,0);assert(s.playlist_result==PLZ_PLAYLIST_OK&&s.catalog.count==1&&s.playlist_missing==0);
+  }else{
+   assert(!strcmp(argv[1],"reload_after")&&s.catalog_total==2&&s.catalog.count==1&&s.playlist_missing==0&&!strcmp(s.row[0].title,"A track"));
+   assert(plz_audio_device_local_refresh(d)&&wait_for(d,1)&&snap(d).catalog.count==1);
+  }
+  plz_audio_device_close(d);puts("PASS persisted selected source, missing track guard, repeat/next available subset, remove and reindex");return 0;
+ }
+ assert(s.catalog.count==2&&s.count==2&&s.catalog.rejected>=2&&s.playlist_writable);
  assert(!strcmp(s.row[0].title,"A track")&&!strcmp(s.row[1].title,"B track"));
  assert(!plz_audio_device_local_command(d,(PlzLocalCommand){.kind=PLZ_LOCAL_CMD_PLAY,.index=0,.catalog_generation=s.generation+1}));
  assert(plz_audio_device_local_command(d,(PlzLocalCommand){.kind=PLZ_LOCAL_CMD_PLAY,.index=0,.catalog_generation=s.generation}));
@@ -74,6 +97,17 @@ int main(void){
  command(d,PLZ_LOCAL_CMD_STOP);assert(wait_for(d,8));sleepns(400000000);assert(plz_audio_device_status(d).music_active);
  assert(plz_audio_device_local_refresh(d));assert(wait_for(d,1));assert(snap(d).generation!=s.generation);
  assert(!plz_audio_device_local_command(d,(PlzLocalCommand){.kind=PLZ_LOCAL_CMD_PLAY,.index=0,.catalog_generation=s.generation}));
+ s=edit(d,PLZ_LOCAL_CMD_PLAYLIST_ADD_REMOVE,0);assert(s.playlist_count==1&&s.row_member[0]);
+ s=edit(d,PLZ_LOCAL_CMD_PLAYLIST_ADD_REMOVE,0);assert(s.playlist_result==PLZ_PLAYLIST_DUPLICATE&&s.playlist_count==1);
+ s=edit(d,PLZ_LOCAL_CMD_PLAYLIST_ADD_REMOVE,1);assert(s.playlist_count==2&&s.row_member[1]);
+ s=edit(d,PLZ_LOCAL_CMD_PLAYLIST_SOURCE,0);assert(s.playlist_selected&&s.catalog.count==2);
+ s=edit(d,PLZ_LOCAL_CMD_PLAYLIST_UP,1);assert(!strcmp(s.row[0].title,"B track")&&!strcmp(s.row[1].title,"A track"));
+ command(d,PLZ_LOCAL_CMD_SHUFFLE);sleepns(150000000);assert(!snap(d).shuffle);
+ play_row(d,0);assert(wait_title(d,0,"B track"));
+ assert(!plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAYLIST_SOURCE,0,s.generation}));
+ command(d,PLZ_LOCAL_CMD_NEXT);assert(wait_title(d,1,"A track"));
+ command(d,PLZ_LOCAL_CMD_PREVIOUS);assert(wait_title(d,0,"B track"));
+ command(d,PLZ_LOCAL_CMD_STOP);assert(wait_for(d,8));
  plz_audio_device_close(d);
  printf("samples theme=%d local=%d half=%d silence=%d\n",atomic_load(&saw_theme),atomic_load(&saw_track),atomic_load(&saw_half),atomic_load(&saw_silence));fflush(stdout);assert(atomic_load(&saw_theme)&&atomic_load(&saw_track)&&atomic_load(&saw_half)&&atomic_load(&saw_silence)&&atomic_load(&saw_restored));
  assert(peak==N&&submits==flushes&&!underruns&&stopped);

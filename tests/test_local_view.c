@@ -18,11 +18,25 @@ int main(void){
  assert(plz_local_view_command(&v,&s,0,0,0,true,false).command.kind==PLZ_LOCAL_CMD_PAUSE);
  a=plz_local_view_touch(&v,&s,855,380);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_SEEK_FORWARD);
  a=plz_local_view_touch(&v,&s,665,515);assert(a.kind==PLZ_PLAYER_VOLUME&&a.volume_delta==5);
- a=plz_local_view_touch(&v,&s,50,195);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.index==7);
+ a=plz_local_view_touch(&v,&s,50,195);assert(a.kind==PLZ_PLAYER_NONE&&v.selected==7);a=plz_local_view_touch(&v,&s,50,195);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.index==7);
  a=plz_local_view_touch(&v,&s,545,620);assert(v.selected==12&&a.kind==PLZ_PLAYER_NONE);
  a=plz_local_view_touch(&v,&s,60,620);assert(v.selected==6&&a.kind==PLZ_PLAYER_NONE);
  s.repeat=PLZ_LOCAL_REPEAT_ALL;strcpy(s.title,"Track");
  Draw d={0};PlzPaint p={rect,text,&d,NULL};plz_local_view_paint(&v,&s,75,&p,PLZ_SWITCH_2,NULL);assert(d.rects>25&&d.texts>20&&d.title&&d.page&&d.repeat);
  s.generation++;plz_local_view_sync(&v,&s);assert(v.selected==0);
+ s.active=false;s.playlist_ready=s.playlist_writable=true;s.first=0;
+ a=plz_local_view_touch(&v,&s,660,600);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAYLIST_ADD_REMOVE&&a.command.index==0);
+ s.generation++;plz_local_view_sync(&v,&s);assert(v.selected==0);
+ a=plz_local_view_touch(&v,&s,950,90);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAYLIST_SOURCE);
+ s.generation++;s.playlist_selected=true;s.catalog.count=4;s.count=4;plz_local_view_sync(&v,&s);
+ s.row_missing[0]=true;a=plz_local_view_touch(&v,&s,60,130);assert(a.kind==PLZ_PLAYER_NONE);
+ a=plz_local_view_touch(&v,&s,1045,600);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAYLIST_DOWN);
+ s.generation++;plz_local_view_sync(&v,&s);assert(v.selected==1);
+ a=plz_local_view_touch(&v,&s,855,600);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAYLIST_UP&&a.command.index==1);
+ s.active=true;assert(plz_local_view_touch(&v,&s,660,600).kind==PLZ_PLAYER_NONE);
+ s.active=false;v.controls=true;v.control=0;
+ assert(plz_local_view_command(&v,&s,0,-1,0,false,false).kind==PLZ_PLAYER_NONE&&v.control==15);
+ a=plz_local_view_command(&v,&s,0,0,0,true,false);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAYLIST_SOURCE);
+
  printf("PASS player modal controller/touch, page boundaries, busy stale protection and bounded paint geometry\n");
 }

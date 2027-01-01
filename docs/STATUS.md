@@ -260,3 +260,18 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
   source confirms optional SoC/PCB labels and battery. CPU/GPU active load,
   clocks and FPS are not exposed as package placeholders; no duplicate
   fake numeric addon shipped. See ULTRAHAND-PERFORMANCE.md.
+
+### R48 local audio coverage
+
+- Real MP3 and native FLAC stream decoding using exact pinned dr_libs
+  (permissive MIT-0 option, required attribution retained). Host synthetic
+  48 kHz stereo FLAC matched independently decoded PCM exactly; MP3 44.1 kHz
+  stereo and 32 kHz mono, seek, loop, pause, crossfade, corrupt refusal and
+  actual catalog/player/menu selection tested. Bounded compressed size
+  64 MiB/2h, decoder allocations 4 MiB, 1024-frame PCM. No whole-song decode.
+  Ogg Opus preserved; Ogg Vorbis not yet supported.
+- Persistent My Playlist: add/remove/reorder/choose source, exact local
+  catalog identity, missing tracks retained and marked, active transport only
+  accesses playable subset of chosen source. Edits require Stop; never alters
+  media. Host real PCM playback, restart persistence, controller/touch, full
+  native recording and real GLES tests pass. No physical output claim.

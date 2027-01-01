@@ -16,7 +16,12 @@ with tempfile.TemporaryDirectory(prefix="plz-player-device-") as tmp:
     (d/"sdmc:/Music/invalid.mp3").write_bytes(b"not audio")
     (d/"sdmc:/Music/invalid.wav").write_bytes(b"not WAV")
     (d/"sdmc:/Music/link.wav").symlink_to("nested/A track.wav")
+    (d/"sdmc:/switch/Plaza-NX2/config").mkdir()
     exe=d/"player"
     flags=["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []
-    subprocess.run(["cc","-pthread","-std=c11","-Wall","-Wextra","-Werror","-pedantic","-O2",*flags,*["-I"+str(root/p) for p in ("tests/native_graphics_stub","src/audio","src/ui","src/core")],*[str(root/p) for p in ("src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","tests/test_local_device.c")],"-o",str(exe)],check=True)
+    subprocess.run(["cc","-pthread","-std=c11","-Wall","-Wextra","-Werror","-pedantic","-O2",*flags,*["-I"+str(root/p) for p in ("tests/native_graphics_stub","src/audio","src/ui","src/core")],*[str(root/p) for p in ("src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/local_playlist.c","tests/test_local_device.c")],"-o",str(exe)],check=True)
     subprocess.run([exe],cwd=d,check=True,timeout=20)
+    audio=d/"sdmc:/switch/Plaza-NX2/music/B track.wav";moved=audio.with_suffix(".missing");audio.rename(moved)
+    subprocess.run([exe,"reload"],cwd=d,check=True,timeout=20)
+    moved.rename(audio)
+    subprocess.run([exe,"reload_after"],cwd=d,check=True,timeout=20)

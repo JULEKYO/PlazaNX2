@@ -50,9 +50,17 @@ PlzLocalPlayer *plz_local_create(PlazaAudioMixer *m,const char *root){
 }
 void plz_local_destroy(PlzLocalPlayer *p){if(p){if(p->current!=SIZE_MAX)(void)plazaAudioStopMusic(p->m,0);free(p);}}
 static bool same_ext(const char *path,const char *ext){const char *dot=strrchr(path,'.');if(!dot)return false;while(*dot&&*ext){if(tolower((unsigned char)*dot++)!=tolower((unsigned char)*ext++))return false;}return !*dot&&!*ext;}
+static bool supported_ext(const char *p){
+ if(same_ext(p,".wav")||same_ext(p,".opus")||same_ext(p,".ogg"))return true;
+#ifdef PLZ_HAVE_COMPRESSED
+ return same_ext(p,".mp3")||same_ext(p,".flac");
+#else
+ return false;
+#endif
+}
 static PlzLocalResult add(PlzLocalPlayer *p,const char *relative){
  if(!p||!valid_relative(relative))return PLZ_LOCAL_INVALID;
- if(!same_ext(relative,".wav")&&!same_ext(relative,".opus")&&!same_ext(relative,".ogg"))return PLZ_LOCAL_UNSUPPORTED;
+ if(!supported_ext(relative))return PLZ_LOCAL_UNSUPPORTED;
  for(size_t i=0;i<p->count;i++)if(!strcmp(p->tracks[i].relative,relative))return PLZ_LOCAL_OK;
  if(p->count>=PLZ_LOCAL_TRACK_LIMIT)return PLZ_LOCAL_FULL;
  char full[PLZ_LOCAL_PATH_LIMIT];PlazaAudioMusicInfo info={0};
@@ -75,7 +83,7 @@ PlzLocalResult plz_local_adopt(PlzLocalPlayer*p,const PlzLocalTrack*t,size_t n){
  for(size_t i=0;i<n;i++){
   if(!memchr(t[i].relative,0,sizeof t[i].relative)||!valid_relative(t[i].relative)||!t[i].duration||
      !memchr(t[i].title,0,sizeof t[i].title)||!memchr(t[i].artist,0,sizeof t[i].artist)||!memchr(t[i].album,0,sizeof t[i].album))return PLZ_LOCAL_INVALID;
-  if(!same_ext(t[i].relative,".wav")&&!same_ext(t[i].relative,".opus")&&!same_ext(t[i].relative,".ogg"))return PLZ_LOCAL_UNSUPPORTED;
+  if(!supported_ext(t[i].relative))return PLZ_LOCAL_UNSUPPORTED;
   for(size_t j=0;j<i;j++)if(!strcmp(t[j].relative,t[i].relative))return PLZ_LOCAL_INVALID;
  }
  if(n)memcpy(p->tracks,t,n*sizeof *t);

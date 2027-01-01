@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as temp:
     (source / APP / "sfx/click.wav").write_bytes(b"fixture")
     (source / "BUILD-COMMIT.txt").write_text("a" * 40 + "\n")
     (source / "SHA256SUMS.txt").write_text(hashlib.sha256(nro).hexdigest() + "  switch/Plaza-NX2/Plaza-NX2.nro\n")
-    for f in ("LICENSE.md", "DEJAVU-FONT.txt", "PLAZA-JP-OFL.txt", "STB-LICENSE.txt", "KAIHEN-LICENSE.txt", "LUCIDE-LICENSE.txt", "TEST-PL.md", "HARDWARE-ACCEPTANCE.md"):
+    for f in ("LICENSE.md", "DEJAVU-FONT.txt", "PLAZA-JP-OFL.txt", "STB-LICENSE.txt", "DR-LIBS-LICENSE.txt", "KAIHEN-LICENSE.txt", "LUCIDE-LICENSE.txt", "TEST-PL.md", "HARDWARE-ACCEPTANCE.md"):
         (source / f).write_text("fixture")
     out = root / "output"
     def run(out):

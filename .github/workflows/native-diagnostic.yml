@@ -58,6 +58,7 @@ jobs:
           cp licenses/DEJAVU-FONT.txt device-test/
           cp licenses/PLAZA-JP-OFL.txt device-test/
           cp third_party/stb/LICENSE device-test/STB-LICENSE.txt
+          cp third_party/dr_libs/LICENSE device-test/DR-LIBS-LICENSE.txt
           cp third_party/kaihen-1.0.0/LICENSE device-test/KAIHEN-LICENSE.txt
           cp third_party/lucide/LICENSE device-test/LUCIDE-LICENSE.txt
           mkdir -p device-test/switch/Plaza-NX2/sfx

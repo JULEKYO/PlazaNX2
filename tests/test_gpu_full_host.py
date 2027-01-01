@@ -3,7 +3,7 @@ Run from an applied checkout with installed EGL/GLES development headers.
 Set PLZ_R39_ROOT for isolated review using sibling R39 original sources.
 """
 from pathlib import Path
-import os,subprocess,tempfile,struct,ast,hashlib,re,zlib
+import os,subprocess,tempfile,struct,ast,hashlib,re,zlib,wave
 lab=Path(__file__).resolve().parents[1]
 root=Path(os.environ.get('PLZ_R39_ROOT',lab)).resolve()
 patched=lab/'integration/patched' if root!=lab else root
@@ -16,7 +16,7 @@ incs.extend(Path(x) for x in os.environ.get('PLZ_GL_HEADERS','').split(':') if x
 with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  d=Path(tmp);exe=d/'graphics'
  stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
- subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-o',str(exe)],check=True)
+ subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-o',str(exe)],check=True)
  (d/'sdmc:/switch').mkdir(parents=True)
  nro=d/'sdmc:/switch/test.nro';data=bytearray(128);data[16:20]=b'NRO0';struct.pack_into('<I',data,24,len(data));nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
  cfg=d/'sdmc:/switch/Plaza-NX2/config'
@@ -113,4 +113,12 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run('launch_rejected',0);assert not (cfg/'navigation.v1').exists();run('launch',1)
  run('search',1)
  for mode in ('browser','diagnostics','access','layout','audio'):run(mode,0)
+ # Actual native local player UI and playlist save via GLES, synthetic PCM only.
+ track=d/"sdmc:/Music/Local test.wav";track.parent.mkdir()
+ with wave.open(str(track),"wb") as w:
+  w.setparams((1,2,48000,0,"NONE","not compressed"));w.writeframes(struct.pack("<h",2222)*48000*45)
+ run("local_playlist",0)
+ playlist=(cfg/"local-playlist.v1").read_bytes()
+ assert playlist[:8]==b"PLZLST01" and struct.unpack_from("<III",playlist,8)==(1,1,1) and b"Music/Local test.wav" in playlist
+ assert zlib.crc32(playlist[:-4])==struct.unpack_from("<I",playlist,len(playlist)-4)[0]
  print('Full launcher GPU host pbuffer lifecycle: scripted flows PASS, real pixels and ordinary NRO loader recording')

@@ -1,5 +1,8 @@
 /* Original Plaza-NX2 portable PCM WAV streaming mixer. No audio assets included. */
 #include "mixer.h"
+#ifdef PLZ_HAVE_COMPRESSED
+#include "compressed_source.h"
+#endif
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,6 +23,10 @@ typedef struct {char path[SFX_CACHE_PATH];int16_t *pcm;size_t frames;} CachedSfx
 
 typedef struct {
     FILE *file;
+#ifdef PLZ_HAVE_COMPRESSED
+    PlzCompressed *compressed;
+    int16_t compressed_pcm[BLOCK_FRAMES * 2u];
+#endif
     const CachedSfx *cached;size_t cache_cursor;
 #ifdef PLZ_HAVE_OPUSFILE
     OggOpusFile *opus;
@@ -60,6 +67,9 @@ static int16_t sample16(const unsigned char *p) {
     return (int16_t)x;
 }
 static bool voiceActive(const Voice *v) {
+#ifdef PLZ_HAVE_COMPRESSED
+    if(v->compressed)return true;
+#endif
 #ifdef PLZ_HAVE_OPUSFILE
     if(v->opus) return true;
 #endif
@@ -73,6 +83,9 @@ bool plazaAudioOpusAvailable(void) {
 #endif
 }
 static void closeVoice(Voice *v) {
+#ifdef PLZ_HAVE_COMPRESSED
+    plz_compressed_close(v->compressed);
+#endif
 #ifdef PLZ_HAVE_OPUSFILE
     if(v->opus) op_free(v->opus);
     free(v->opus_bytes);
@@ -93,6 +106,23 @@ static int sourceFrame(Voice *v,int16_t out[2]) {
         if(v->cache_cursor>=v->cached->frames)return 0;
         out[0]=v->cached->pcm[v->cache_cursor*2u];out[1]=v->cached->pcm[v->cache_cursor*2u+1u];++v->cache_cursor;return 1;
     }
+#ifdef PLZ_HAVE_COMPRESSED
+    if(v->compressed) {
+        if(v->cursor==v->loaded) {
+            if(!v->unread_frames) {
+                if(!v->loop)return 0;
+                if(!plz_compressed_seek(v->compressed,0))return -1;
+                v->unread_frames=v->total_frames;
+            }
+            size_t n=v->unread_frames>BLOCK_FRAMES?BLOCK_FRAMES:(size_t)v->unread_frames;
+            if(plz_compressed_read(v->compressed,v->compressed_pcm,n)!=n)return -1;
+            v->unread_frames-=n;v->loaded=(unsigned)n;v->cursor=0;
+        }
+        out[0]=v->compressed_pcm[v->cursor*v->channels];
+        out[1]=v->channels==1?out[0]:v->compressed_pcm[v->cursor*v->channels+1];
+        ++v->cursor;return 1;
+    }
+#endif
 #ifdef PLZ_HAVE_OPUSFILE
     if(v->opus) {
         if(v->cursor==v->loaded) {
@@ -178,6 +208,18 @@ static PlazaAudioResult openOpus(Voice *v,const char *path,bool loop,size_t size
 }
 #endif
 
+#ifdef PLZ_HAVE_COMPRESSED
+static PlazaAudioResult openCompressed(Voice*v,long bytes,PlzCompressedKind kind,bool loop){
+    v->compressed=plz_compressed_open(v->file,bytes,kind,&v->rate,&v->channels,&v->total_frames);
+    if(!v->compressed){closeVoice(v);return PLAZA_AUDIO_UNSUPPORTED_WAV;}
+    v->file=NULL;v->unread_frames=v->total_frames;v->loop=loop;v->gain=Q16;
+    if(sourceFrame(v,v->cur)!=1){closeVoice(v);return PLAZA_AUDIO_IO_ERROR;}
+    int next=sourceFrame(v,v->next);
+    if(next<0){closeVoice(v);return PLAZA_AUDIO_IO_ERROR;}
+    v->next_valid=next==1;if(!v->next_valid)memcpy(v->next,v->cur,sizeof v->cur);
+    return PLAZA_AUDIO_OK;
+}
+#endif
 /* Parse RIFF chunks in bounded space and cap count. Never extract or rewrite. */
 static PlazaAudioResult openVoice(Voice *v,const char *path,bool loop) {
     memset(v,0,sizeof *v);
@@ -196,6 +238,10 @@ static PlazaAudioResult openVoice(Voice *v,const char *path,bool loop) {
     long actual=ftell(f);
     if(actual<0 || fseek(f,0,SEEK_SET)) {err=PLAZA_AUDIO_IO_ERROR;goto fail;}
     if(actual<12 || fread(h,1,12,f)!=12) goto fail;
+#ifdef PLZ_HAVE_COMPRESSED
+    if(!memcmp(h,"fLaC",4))return openCompressed(v,actual,PLZ_COMPRESSED_FLAC,loop);
+    if(!memcmp(h,"ID3",3)||(h[0]==0xff&&(h[1]&0xe0)==0xe0))return openCompressed(v,actual,PLZ_COMPRESSED_MP3,loop);
+#endif
     #ifdef PLZ_HAVE_OPUSFILE
     /* The library indexes seekable streams. Keep malformed/untrusted file
        scanning bounded by a conservative maximum input file size. */
@@ -512,6 +558,10 @@ PlazaAudioResult plazaAudioSeekMusic(PlazaAudioMixer *m,uint64_t output_frame){
     bool ok=false;
 #ifdef PLZ_HAVE_OPUSFILE
     if(v->opus)ok=op_pcm_seek(v->opus,(opus_int64)source)==0;
+    else
+#endif
+#ifdef PLZ_HAVE_COMPRESSED
+    if(v->compressed)ok=plz_compressed_seek(v->compressed,source);
     else
 #endif
     if(v->file && v->data_offset>=0 && source<=(UINT64_MAX-(uint64_t)v->data_offset)/(v->channels*2u))

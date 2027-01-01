@@ -3,7 +3,7 @@
 #define PLZ_LOCAL_PLAYER_VIEW_H
 #include "local_device.h"
 #include "menu_view.h"
-typedef struct {size_t selected;unsigned control;bool controls;uint64_t generation;} PlzLocalView;
+typedef struct {size_t selected;unsigned control;bool controls,pending_selection;size_t next_selection;uint64_t generation;} PlzLocalView;
 typedef enum {PLZ_PLAYER_NONE,PLZ_PLAYER_COMMAND,PLZ_PLAYER_REFRESH,PLZ_PLAYER_VOLUME,PLZ_PLAYER_BACK} PlzPlayerActionKind;
 typedef struct {PlzPlayerActionKind kind;PlzLocalCommand command;int volume_delta;} PlzPlayerAction;
 void plz_local_view_open(PlzLocalView*);

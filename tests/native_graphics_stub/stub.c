@@ -118,7 +118,7 @@ void framebufferClose(Framebuffer*f){
  if(mode("browser"))assert(browser_accepts>=1&&browser_backs>=2&&loads==0&&system_launches==0);
  if(mode("launch_rejected"))assert(handoff_attempts==1&&loads==0);
  if(mode("system"))assert(storage_reads==6&&sd_opens==3&&sd_closes==3&&sd_reads==6&&fs_inits==3&&fs_exits==3);
- if(mode("local_player")){assert(audio_started&&audio_stopped&&audio_local);printf("LOCAL_PLAYER actual PCM observed\n");}
+ if(mode("local_player")||mode("local_playlist")){assert(audio_started&&audio_stopped&&audio_local);printf("LOCAL_PLAYER actual PCM observed\n");}
  if(mode("audio"))assert(audio_started&&audio_stopped&&audio_nonzero&&audio_submitted>=3);
  if(hot_mode()){
   assert(!home_held&&!sleep_held&&!loads);
@@ -208,6 +208,7 @@ static const char*script(void){
  if(mode("placement_resume"))return ".......A";
  if(mode("diagnostics"))return "PUUAUU UUUAXXBB";
  if(mode("audio"))return "PDDDDA DrAB BPUUAUA";
+ if(mode("local_playlist"))return "PDDDDA DDDDA...............rDDDDA..........UUUUUA..........lA..........BBB";
  if(mode("local_player"))return "PDDDDA DDDDA...............A......rA......A...DDDA...BBB";
  if(mode("layout"))return "PDDA rDrABPUUAUA";
  if(mode("access")||mode("access_restart"))return "PDDDDDA rAB";
@@ -251,8 +252,8 @@ u64 padGetButtonsDown(PadState*p){
 bool appletMainLoop(void){
  if(mode("idle_artwork"))svcSleepThread(8000000);
  if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
- if(local_update_mode()||rom_mode()||mode("store_ui")||stream_mode()||mode("local_player")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(mode("idle_artwork")?70u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ if(local_update_mode()||rom_mode()||mode("store_ui")||stream_mode()||mode("local_player")||mode("local_playlist")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
+ return ++loops<=(mode("idle_artwork")?70u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
 bool envHasNextLoad(void){return mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
@@ -339,7 +340,7 @@ void mutexLock(Mutex*m){assert(!pthread_mutex_lock(m));}
 void mutexUnlock(Mutex*m){assert(!pthread_mutex_unlock(m));}
 void svcSleepThread(int64_t ns){if(benchmark_worker==1&&ns==2000000)atomic_fetch_add(&icon_periodic_wakes,1);if(ns>0){struct timespec t={ns/1000000000,ns%1000000000};nanosleep(&t,NULL);}}
 void armDCacheFlush(void*p,size_t n){assert(p&&n==4096);}
-Result audoutInitialize(void){assert(!mode("recovery"));return mode("audio")||mode("local_player")?0:1;}
+Result audoutInitialize(void){assert(!mode("recovery"));return mode("audio")||mode("local_player")||mode("local_playlist")?0:1;}
 void audoutExit(void){assert(audio_stopped);}
 u32 audoutGetSampleRate(void){return 48000;}
 u32 audoutGetChannelCount(void){return 2;}

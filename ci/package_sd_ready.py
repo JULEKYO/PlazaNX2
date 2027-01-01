@@ -15,7 +15,7 @@ import stat
 APP = pathlib.Path("switch/Plaza-NX2")
 NRO = APP / "Plaza-NX2.nro"
 NOTICES = ("LICENSE.md", "DEJAVU-FONT.txt", "PLAZA-JP-OFL.txt",
-           "STB-LICENSE.txt", "KAIHEN-LICENSE.txt", "LUCIDE-LICENSE.txt")
+           "STB-LICENSE.txt", "DR-LIBS-LICENSE.txt", "KAIHEN-LICENSE.txt", "LUCIDE-LICENSE.txt")
 META = ("BUILD-COMMIT.txt", "SHA256SUMS.txt", "TEST-PL.md", "HARDWARE-ACCEPTANCE.md")
 OPTIONAL_CLICK = APP / "sfx/click.wav"
 ORIGINAL_MUSIC = pathlib.Path("optional/builtin/quiet-orbit.opus")

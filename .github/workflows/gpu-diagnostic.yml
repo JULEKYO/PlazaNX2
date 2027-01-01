@@ -28,13 +28,14 @@ jobs:
       - name: Real host GLES pixel regression (not native performance)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libgles2-mesa-dev libopusfile-dev
+          sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libgles2-mesa-dev libopusfile-dev ffmpeg
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui src/ui/gpu_paint.c src/ui/gpu_timer.c src/ui/menu_view.c tests/test_gpu_pixels.c -lEGL -lGLESv2 -o /tmp/plz-gpu-pixel
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-pixel
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/bench_gpu_batches.c -lEGL -lGLESv2 -o /tmp/plz-gpu-batches
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-batches
           python3 tests/test_gpu_full_host.py
           make test-original-music
+          make test-compressed-audio
           python3 tests/test_spatial_scale_gpu.py
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_gpu_scale.c -lEGL -lGLESv2 -o /tmp/plz-scale-test
           EGL_PLATFORM=surfaceless /tmp/plz-scale-test
@@ -136,6 +137,7 @@ jobs:
           cp LICENSE.md licenses/DEJAVU-FONT.txt licenses/PLAZA-JP-OFL.txt gpu-diagnostic/
           cp third_party/lucide/LICENSE gpu-diagnostic/LUCIDE-LICENSE.txt
           cp third_party/stb/LICENSE gpu-diagnostic/STB-LICENSE.txt
+          cp third_party/dr_libs/LICENSE gpu-diagnostic/DR-LIBS-LICENSE.txt
           cp third_party/kaihen-1.0.0/LICENSE gpu-diagnostic/KAIHEN-LICENSE.txt
           cp -R gpu-notices gpu-diagnostic/
           printf '%s\n' "$GITHUB_SHA" > gpu-diagnostic/BUILD-COMMIT.txt
@@ -153,5 +155,28 @@ jobs:
         with:
           name: Plaza-NX2-gpu-diagnostic-${{ github.sha }}
           path: gpu-diagnostic/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Stage clean SD-ready bundle from the same verified CPU build
+        if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
+        run: |
+          python3 ci/package_device_test.py --nro build/switch2-graphics/PlazaNX2-graphics-smoke.nro --out gpu-cpu-device --commit "$GITHUB_SHA"
+          cp LICENSE.md docs/HARDWARE-ACCEPTANCE.md gpu-cpu-device/
+          cp licenses/DEJAVU-FONT.txt licenses/PLAZA-JP-OFL.txt gpu-cpu-device/
+          cp third_party/stb/LICENSE gpu-cpu-device/STB-LICENSE.txt
+          cp third_party/dr_libs/LICENSE gpu-cpu-device/DR-LIBS-LICENSE.txt
+          cp third_party/kaihen-1.0.0/LICENSE gpu-cpu-device/KAIHEN-LICENSE.txt
+          cp third_party/lucide/LICENSE gpu-cpu-device/LUCIDE-LICENSE.txt
+          mkdir -p gpu-cpu-device/switch/Plaza-NX2/sfx gpu-cpu-device/optional/builtin
+          cp assets/sfx/click.wav gpu-cpu-device/switch/Plaza-NX2/sfx/
+          cp assets/music/quiet-orbit.opus gpu-cpu-device/optional/builtin/
+          cp assets/music/README.md gpu-cpu-device/optional/QUIET-ORBIT.txt
+          python3 ci/package_sd_ready.py --in gpu-cpu-device --out gpu-sd-ready
+      - name: Retain clean SD-ready CPU bundle
+        if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Plaza-NX2-SD-ready-from-GPU-${{ github.sha }}
+          path: gpu-sd-ready/
           if-no-files-found: error
           retention-days: 1

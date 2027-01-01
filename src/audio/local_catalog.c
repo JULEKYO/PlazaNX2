@@ -89,7 +89,7 @@ PlzCatalogStatus plz_local_catalog_step(PlzLocalCatalog*p,unsigned budget){
   struct stat st;if(lstat(full,&st)){p->status.errors++;continue;}
   if(S_ISDIR(st.st_mode)){(void)push(p,rel);continue;}
   if(!S_ISREG(st.st_mode)){p->status.rejected++;continue;}
-  if(!ext(rel,".wav")&&!ext(rel,".opus")&&!ext(rel,".ogg")){p->status.rejected++;continue;}
+  if(!ext(rel,".wav")&&!ext(rel,".opus")&&!ext(rel,".ogg")&&!ext(rel,".mp3")&&!ext(rel,".flac")){p->status.rejected++;continue;}
   /* Path still under trusted roots (single-user SD traversal); actual player
      revalidates all path components again immediately before opening. */
   PlazaAudioMusicInfo info={0};

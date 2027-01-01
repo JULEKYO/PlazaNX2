@@ -28,10 +28,10 @@ PlzMusicResult plz_music_load(PlazaAudioMixer*m,const char*root,const char*legac
  PlzMusicResult r={.state=PLZ_MUSIC_MISSING};
  if(!m||!root||!*root){r.state=PLZ_MUSIC_IO_ERROR;return r;}
  if(!enabled){r.state=PLZ_MUSIC_OFF;(void)plazaAudioStopMusic(m,180);return r;}
- static const char *names[]={"music.wav","menu.wav","music.opus","menu.opus"};
- if(theme&&*theme)for(unsigned i=0;i<4;i++)if(try_file(m,&r,root,theme,names[i],i>=2))return r;
- for(unsigned i=0;i<4;i++)if(try_file(m,&r,root,NULL,names[i],i>=2))return r;
- if(legacy&&*legacy)for(unsigned i=0;i<4;i++)if(try_file(m,&r,legacy,NULL,names[i],i>=2))return r;
+ static const char *names[]={"music.wav","menu.wav","music.opus","menu.opus","music.mp3","menu.mp3","music.flac","menu.flac"};
+ if(theme&&*theme)for(unsigned i=0;i<sizeof names/sizeof*names;i++)if(try_file(m,&r,root,theme,names[i],i==2||i==3))return r;
+ for(unsigned i=0;i<sizeof names/sizeof*names;i++)if(try_file(m,&r,root,NULL,names[i],i==2||i==3))return r;
+ if(legacy&&*legacy)for(unsigned i=0;i<sizeof names/sizeof*names;i++)if(try_file(m,&r,legacy,NULL,names[i],i==2||i==3))return r;
  /* Original asset is a last-resort source only when no user candidate exists.
     Invalid user files remain visible as errors; never mask them with fallback. */
  if(r.state==PLZ_MUSIC_MISSING&&try_file(m,&r,root,NULL,"builtin/quiet-orbit.opus",true))r.state=PLZ_MUSIC_ORIGINAL;
@@ -42,9 +42,9 @@ PlzMusicResult plz_music_load_hbc(PlazaAudioMixer*m,const char*root,const char*l
  PlzMusicResult r={.state=PLZ_MUSIC_MISSING};
  if(!m||!root||!*root){r.state=PLZ_MUSIC_IO_ERROR;return r;}
  if(!enabled){r.state=PLZ_MUSIC_OFF;(void)plazaAudioStopMusic(m,180);return r;}
- static const char *names[]={"homebrew-channel.wav","homebrew-channel.opus"};
- for(unsigned i=0;i<2;i++)if(try_file(m,&r,root,NULL,names[i],i==1))return r;
- if(legacy&&*legacy)for(unsigned i=0;i<2;i++)if(try_file(m,&r,legacy,NULL,names[i],i==1))return r;
+ static const char *names[]={"homebrew-channel.wav","homebrew-channel.opus","homebrew-channel.mp3","homebrew-channel.flac"};
+ for(unsigned i=0;i<sizeof names/sizeof*names;i++)if(try_file(m,&r,root,NULL,names[i],i==1))return r;
+ if(legacy&&*legacy)for(unsigned i=0;i<sizeof names/sizeof*names;i++)if(try_file(m,&r,legacy,NULL,names[i],i==1))return r;
  (void)plazaAudioStopMusic(m,180);
  return r;
 }

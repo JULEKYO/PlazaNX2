@@ -557,10 +557,24 @@ test: test-discord-companion
 .PHONY: test-original-music
 test-original-music:
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_OPUSFILE $$(pkg-config --cflags opusfile) -Isrc/audio src/audio/mixer.c src/audio/music_source.c tests/test_original_music.c $$(pkg-config --libs opusfile) -lm -o $(BUILD)/test_original_music
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_OPUSFILE -DPLZ_HAVE_COMPRESSED $$(pkg-config --cflags opusfile) -Isrc/audio src/audio/mixer.c src/audio/music_source.c src/audio/compressed_source.c tests/test_original_music.c $$(pkg-config --libs opusfile) -lm -o $(BUILD)/test_original_music
 	./$(BUILD)/test_original_music assets/music/quiet-orbit.opus
 
 .PHONY: test-verify-plaza-zip
 test-verify-plaza-zip:
 	python3 tests/test_verify_plaza_zip.py
 test: test-verify-plaza-zip
+
+.PHONY: test-compressed-audio test-compressed-audio-sanitize
+test-compressed-audio:
+	python3 tests/test_compressed_audio.py
+test-compressed-audio-sanitize:
+	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_compressed_audio.py
+
+test: test-local-playlist
+.PHONY: test-local-playlist
+test-local-playlist: $(BUILD)/test_local_playlist
+	$(BUILD)/test_local_playlist
+$(BUILD)/test_local_playlist: src/audio/local_playlist.c tests/test_local_playlist.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/audio $^ -o $@
