@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: ISC
+# Separate clean graphics diagnostic NRO, not root hbmenu.
+.DEFAULT_GOAL := all
+ifeq ($(strip $(DEVKITPRO)),)
+$(error Set DEVKITPRO to an official ounce-devkit installation)
+endif
+ifeq ($(wildcard $(DEVKITPRO)/libounce/switch2_rules),)
+$(error Missing Switch 2 libounce SDK; do not substitute Switch 1 libnx)
+endif
+include $(DEVKITPRO)/libounce/switch2_rules
+CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
+BUILD := build/switch2-graphics
+TARGET := $(BUILD)/PlazaNX2-graphics-smoke
+ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
+SMOKE_SOURCES := src/platform/switch2_graphics.c src/app/session.c src/app/launch.c src/core/library.c src/discovery/scan.c src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c
+OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(SMOKE_SOURCES))
+CPPFLAGS += -I$(LIBNX)/include -Isrc/app -Isrc/core -Isrc/discovery -Isrc/ui
+CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -O2 -ffunction-sections -fdata-sections -MMD -MP
+LDFLAGS += $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections
+LIBS := -L$(LIBNX)/lib -lnx
+.PHONY: all clean
+all: $(TARGET).nro
+$(BUILD)/%.o: src/%.c
+	mkdir -p $(@D)
+	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(TARGET).elf: $(OBJECTS)
+	$(CROSS)gcc $(LDFLAGS) $^ $(LIBS) -o $@
+$(TARGET).nacp:
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/nacptool --create "Plaza-NX2 Graphics Smoke" "Plaza-NX2" "0.1.0" $@
+$(TARGET).nro: $(TARGET).elf $(TARGET).nacp
+	$(DEVKITPRO)/tools/bin/elf2nro $(TARGET).elf $@ --nacp=$(TARGET).nacp
+clean:
+	rm -rf $(BUILD)
+-include $(OBJECTS:.o=.d)

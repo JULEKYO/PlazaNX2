@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -11,7 +11,11 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_menu_view
 	./$(BUILD)/test_appearance
 	./$(BUILD)/test_launch
+	./$(BUILD)/test_library_view
+	./$(BUILD)/test_raster
+	./$(BUILD)/test_mixer
 	python3 tests/test_native_smoke.py
+	python3 tests/test_native_graphics.py
 $(BUILD)/test_library: src/core/library.c src/core/library.h tests/test_library.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core src/core/library.c tests/test_library.c -o $@
@@ -33,6 +37,15 @@ $(BUILD)/test_appearance: src/ui/menu_view.c src/ui/menu_view.h src/ui/appearanc
 $(BUILD)/test_launch: src/core/library.c src/core/library.h src/discovery/scan.c src/discovery/scan.h src/app/session.c src/app/session.h src/app/launch.c src/app/launch.h tests/test_launch.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/app/session.c src/app/launch.c tests/test_launch.c -o $@
+$(BUILD)/test_library_view: src/core/library.c src/app/library_view.c tests/test_library_view.c src/core/library.h src/app/library_view.h
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c tests/test_library_view.c -o $@
+$(BUILD)/test_raster: src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c tests/test_raster.c src/ui/raster.h src/ui/plaza_font.inc src/ui/menu_view.h src/ui/appearance.h
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c tests/test_raster.c -o $@
+$(BUILD)/test_mixer: src/audio/mixer.c tests/test_mixer.c src/audio/mixer.h
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/audio src/audio/mixer.c tests/test_mixer.c -o $@
 test-sanitize:
 	mkdir -p $(BUILD)
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library.c -o $(BUILD)/test_library_sanitize
@@ -49,5 +62,11 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_appearance_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/app/session.c src/app/launch.c tests/test_launch.c -o $(BUILD)/test_launch_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_launch_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c tests/test_library_view.c -o $(BUILD)/test_library_view_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_library_view_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c tests/test_raster.c -o $(BUILD)/test_raster_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/audio src/audio/mixer.c tests/test_mixer.c -o $(BUILD)/test_mixer_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_mixer_sanitize
 clean:
 	rm -rf $(BUILD)

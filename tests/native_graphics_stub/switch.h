@@ -1,0 +1,46 @@
+/* Host-only method signatures for lifecycle testing, not native hardware. */
+#ifndef PLZ_GRAPHICS_STUB_H
+#define PLZ_GRAPHICS_STUB_H
+#include <stdbool.h>
+#include <stdint.h>
+typedef uint32_t Result;
+typedef uint32_t u32;
+typedef uint64_t u64;
+#define R_FAILED(x) ((x)!=0)
+#define R_SUCCEEDED(x) ((x)==0)
+typedef struct {int unused;} NWindow;
+typedef struct {bool ready,linear,in_frame;u32 stride,width,height;void*pixels;} Framebuffer;
+typedef struct {unsigned frame;} PadState;
+enum { PIXEL_FORMAT_RGBA_8888=1, HidNpadStyleSet_NpadStandard=1 };
+#define HidNpadButton_A (UINT64_C(1)<<0)
+#define HidNpadButton_B (UINT64_C(1)<<1)
+#define HidNpadButton_X (UINT64_C(1)<<2)
+#define HidNpadButton_Y (UINT64_C(1)<<3)
+#define HidNpadButton_L (UINT64_C(1)<<6)
+#define HidNpadButton_R (UINT64_C(1)<<7)
+#define HidNpadButton_ZL (UINT64_C(1)<<8)
+#define HidNpadButton_ZR (UINT64_C(1)<<9)
+#define HidNpadButton_Plus (UINT64_C(1)<<10)
+#define HidNpadButton_Minus (UINT64_C(1)<<11)
+#define HidNpadButton_Left (UINT64_C(1)<<12)
+#define HidNpadButton_Up (UINT64_C(1)<<13)
+#define HidNpadButton_Right (UINT64_C(1)<<14)
+#define HidNpadButton_Down (UINT64_C(1)<<15)
+#define HidNpadButton_AnyLeft HidNpadButton_Left
+#define HidNpadButton_AnyRight HidNpadButton_Right
+#define HidNpadButton_AnyUp HidNpadButton_Up
+#define HidNpadButton_AnyDown HidNpadButton_Down
+NWindow*nwindowGetDefault(void);
+Result framebufferCreate(Framebuffer*,NWindow*,u32,u32,u32,u32);
+Result framebufferMakeLinear(Framebuffer*);
+void*framebufferBegin(Framebuffer*,u32*);
+void framebufferEnd(Framebuffer*);
+void framebufferClose(Framebuffer*);
+void padConfigureInput(unsigned,unsigned);
+void padInitializeDefault(PadState*);
+void padUpdate(PadState*);
+u64 padGetButtonsDown(PadState*);
+bool appletMainLoop(void);
+bool envHasNextLoad(void);
+Result envSetNextLoad(const char*,const char*);
+#endif

@@ -1,0 +1,33 @@
+#!/usr/bin/env python3
+"""Host recording-stub lifecycle tests; no native GPU or loader verification."""
+from pathlib import Path
+import tempfile,subprocess,os,struct,hashlib
+root=Path(__file__).resolve().parents[1]
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c",
+     "src/core/library.c","src/discovery/scan.c","src/ui/menu_view.c",
+     "src/ui/appearance.c","src/ui/raster.c","tests/native_graphics_stub/stub.c"]
+with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
+    d=Path(tmp);exe=d/"graphics"
+    subprocess.run(["cc","-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
+      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui"]],
+      *[str(root/p) for p in src],"-o",str(exe)],check=True)
+    (d/"sdmc:/switch").mkdir(parents=True)
+    nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
+    nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
+    config=d/"sdmc:/switch/Plaza-NX2/config/plz-appearance.v1"
+    def run(mode,expected_code,expected_close=None):
+        out=subprocess.run([exe],cwd=d,env={**os.environ,"PLZ_GRAPHICS_TEST":mode},capture_output=True,text=True,timeout=20)
+        assert out.returncode==expected_code,(out.returncode,out.stderr)
+        if expected_close is not None:assert expected_close in out.stdout,out.stdout
+    run("windowfail",1)
+    run("createfail",2)
+    run("linearfail",3,"begins=0 ends=0 loads=0")
+    run("beginfail",5,"begins=0 ends=0 loads=0")
+    run("cancel",0,"begins=9 ends=9 loads=0")
+    assert not config.exists()
+    run("normal",0,"begins=9 ends=9 loads=0")
+    assert config.exists()
+    saved=config.read_bytes();assert saved.startswith(b"PLZPA001")
+    run("launch",0,"begins=7 ends=7 loads=1")
+    assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, fresh NRO request then cleanup")
