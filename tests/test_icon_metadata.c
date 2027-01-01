@@ -14,7 +14,26 @@ static void le(unsigned char*p,uint64_t x,unsigned n){for(unsigned i=0;i<n;i++)p
 static bool reader(void*c,const PlzEntry*e,unsigned char*out,size_t cap,size_t*n){(void)e;unsigned*k=c;(*k)++;assert(cap>=sizeof jpeg);memcpy(out,jpeg,sizeof jpeg);*n=sizeof jpeg;return true;}
 static const char*override_root;
 static bool read_override(void*c,const PlzEntry*e,unsigned char*out,size_t cap,size_t*n){(void)c;return plz_icon_override_read(override_root,e,out,cap,n);}
+static void progressive_cache(void){
+ PlzIconCache*c=plz_icon_cache_new();assert(c);PlzIcon*ico=malloc(sizeof*ico);assert(ico&&plz_icon_decode(png,sizeof png,ico));
+ PlzEntry*items=calloc(80,sizeof*items);const PlzEntry**entries=calloc(80,sizeof*entries);PlzVisualEntry*v=calloc(80,sizeof*v);assert(items&&entries&&v);
+ for(size_t i=0;i<80;i++){snprintf(items[i].path,sizeof items[i].path,"sdmc:/switch/app%zu.nro",i);items[i].icon_available=true;entries[i]=&items[i];}
+ PlzMenuLayout l={.start=0,.selected=31,.visible=32};PlzIconJob j;
+ assert(plz_icon_cache_request(c,&l,entries,v,80,true,&j)&&!strcmp(j.entry.path,items[31].path));
+ plz_icon_cache_publish(c,&j,ico);
+ for(size_t i=1;i<32;i++){assert(plz_icon_cache_request(c,&l,entries,v,80,true,&j));plz_icon_cache_publish(c,&j,ico);}
+ assert(!plz_icon_cache_request(c,&l,entries,v,80,true,&j));for(size_t i=0;i<32;i++)assert(v[i].icon_w==7&&v[i].icon_h==21);
+ /* Failed result is remembered even after its image slot would be evicted. */
+ l.start=32;l.selected=32;l.visible=1;assert(plz_icon_cache_request(c,&l,entries,v,80,true,&j));plz_icon_cache_publish(c,&j,NULL);assert(!plz_icon_cache_request(c,&l,entries,v,80,true,&j));
+ for(size_t i=33;i<80;i++){l.start=l.selected=i;assert(plz_icon_cache_request(c,&l,entries,v,80,true,&j));plz_icon_cache_publish(c,&j,ico);}
+ l.start=l.selected=32;assert(!plz_icon_cache_request(c,&l,entries,v,80,true,&j));
+ items[32].icon_available=false;assert(plz_icon_cache_request(c,&l,entries,v,80,true,&j));
+ plz_icon_cache_clear(c);plz_icon_cache_publish(c,&j,ico);assert(plz_icon_cache_request(c,&l,entries,v,80,true,&j)&&!v[32].icon_rgba);
+ plz_icon_cache_publish(c,&j,ico);plz_icon_cache_bind(c,&l,entries,v,80);assert(v[32].icon_w==7);
+ free(items);free(entries);free(v);free(ico);plz_icon_cache_free(c);
+}
 int main(void){
+ progressive_cache();
  char file[]="/tmp/plaza-nro-icon-XXXXXX";int fd=mkstemp(file);assert(fd>=0);
  size_t n=128+56+sizeof jpeg+0x4000;unsigned char*raw=calloc(1,n);assert(raw);
  memcpy(raw+16,"NRO0",4);le(raw+24,128,4);unsigned char*a=raw+128;memcpy(a,"ASET",4);

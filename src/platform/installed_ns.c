@@ -89,14 +89,19 @@ static bool launch(void*context,uint64_t id){
  if(t!=AppletType_Application&&t!=AppletType_SystemApplication&&t!=AppletType_LibraryApplet)return false;
  return R_SUCCEEDED(appletRequestLaunchApplication(id,NULL));
 }
+static PlzInstalledNs*open_ns(bool metadata_needed){
+ if(R_FAILED(nsInitialize()))return NULL;
+ PlzInstalledNs*ns=calloc(1,sizeof*ns);if(ns){ns->data=calloc(1,sizeof*ns->data);if(metadata_needed){ns->plain=calloc(1,sizeof*ns->plain);ns->titles=malloc(0x6000);}}
+ if(!ns||!ns->data||(metadata_needed&&(!ns->plain||!ns->titles))){if(ns){free(ns->data);free(ns->plain);free(ns->titles);free(ns);}nsExit();return NULL;}
+ if(metadata_needed)ns->pdm=R_SUCCEEDED(pdmqryInitialize());
+ return ns;
+}
 PlzInstalledNs*plz_installed_ns_open(PlzInstalledProvider*out){
  if(!out)return NULL;
- memset(out,0,sizeof*out);if(R_FAILED(nsInitialize()))return NULL;
- PlzInstalledNs*ns=calloc(1,sizeof*ns);if(ns){ns->data=calloc(1,sizeof*ns->data);ns->plain=calloc(1,sizeof*ns->plain);ns->titles=malloc(0x6000);}
- if(!ns||!ns->data||!ns->plain||!ns->titles){if(ns){free(ns->data);free(ns->plain);free(ns->titles);free(ns);}nsExit();return NULL;}
- ns->pdm=R_SUCCEEDED(pdmqryInitialize());
+ memset(out,0,sizeof*out);PlzInstalledNs*ns=open_ns(true);if(!ns)return NULL;
  *out=(PlzInstalledProvider){list,metadata,launch,ns};return ns;
 }
+PlzInstalledNs*plz_installed_ns_open_icons(void){return open_ns(false);}
 void plz_installed_ns_close(PlzInstalledNs*ns){if(ns){if(ns->pdm)pdmqryExit();free(ns->data);free(ns->plain);free(ns->titles);free(ns);nsExit();}}
 
 bool plz_installed_ns_icon(PlzInstalledNs*ns,uint64_t id,unsigned char*out,size_t cap,size_t*n){
@@ -113,5 +118,15 @@ bool plz_installed_ns_icon(PlzInstalledNs*ns,uint64_t id,unsigned char*out,size_
   size_t count=available_icon(ns,actual,true);if(!count||count>cap)continue;
   memcpy(out,ns->data->icon,count);*n=count;return true;
  }
+ return false;
+}
+
+bool plz_installed_ns_decode_icon(PlzInstalledNs*ns,uint64_t id,PlzIcon*out){
+ if(!out)return false;
+ out->w=out->h=0;if(!ns||!id)return false;
+ /* Alternate first only for a verified native/edition result; otherwise
+    prefer normal full-size control data, then documented fallbacks. */
+ for(unsigned attempt=2;attempt<=7;attempt+=5){u64 actual;if(!control(ns,id,attempt,&actual)||ns->data->nacp.apparent_platform!=1)continue;size_t count=(size_t)actual-sizeof(NacpStruct);if(plz_icon_decode(ns->data->icon,count,out))return true;}
+ for(unsigned attempt=0;attempt<10;attempt++){u64 actual;if(!control(ns,id,attempt,&actual))continue;size_t count=(size_t)actual-sizeof(NacpStruct);if(plz_icon_decode(ns->data->icon,count,out))return true;}
  return false;
 }

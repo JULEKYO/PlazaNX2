@@ -9,14 +9,21 @@
 #include <opus/opusfile.h>
 #endif
 
-#define BLOCK_FRAMES 256u
+#define BLOCK_FRAMES 1024u
+#define SFX_CACHE_SLOTS 8u
+#define SFX_CACHE_FRAMES 24000u
+#define SFX_CACHE_PATH 192u
+#define OPUS_MEMORY_LIMIT (8u*1024u*1024u)
+typedef struct {char path[SFX_CACHE_PATH];int16_t *pcm;size_t frames;} CachedSfx;
 #define RIFF_CHUNK_LIMIT 512u
 #define Q16 65536u
 
 typedef struct {
     FILE *file;
+    const CachedSfx *cached;size_t cache_cursor;
 #ifdef PLZ_HAVE_OPUSFILE
     OggOpusFile *opus;
+    unsigned char *opus_bytes;
     opus_int16 opus_pcm[BLOCK_FRAMES * 2u];
 #endif
     long data_offset;
@@ -33,6 +40,7 @@ typedef struct {
 
 struct PlazaAudioMixer {
     Voice music, retiring, sfx[PLAZA_AUDIO_SFX_VOICES];
+    CachedSfx cache[SFX_CACHE_SLOTS];unsigned cache_next;
     unsigned music_gain, sfx_gain;
     uint64_t rendered, clipped, errors;
 };
@@ -53,7 +61,7 @@ static bool voiceActive(const Voice *v) {
 #ifdef PLZ_HAVE_OPUSFILE
     if(v->opus) return true;
 #endif
-    return v->file!=NULL;
+    return v->file!=NULL || v->cached!=NULL;
 }
 bool plazaAudioOpusAvailable(void) {
 #ifdef PLZ_HAVE_OPUSFILE
@@ -65,6 +73,7 @@ bool plazaAudioOpusAvailable(void) {
 static void closeVoice(Voice *v) {
 #ifdef PLZ_HAVE_OPUSFILE
     if(v->opus) op_free(v->opus);
+    free(v->opus_bytes);
 #endif
     if(v->file) fclose(v->file);
     memset(v,0,sizeof *v);
@@ -78,6 +87,10 @@ static void countAdd(uint64_t *value,uint64_t n) {
 
 /* Return 1 frame, 0 end of one-shot, -1 I/O failure. */
 static int sourceFrame(Voice *v,int16_t out[2]) {
+    if(v->cached){
+        if(v->cache_cursor>=v->cached->frames)return 0;
+        out[0]=v->cached->pcm[v->cache_cursor*2u];out[1]=v->cached->pcm[v->cache_cursor*2u+1u];++v->cache_cursor;return 1;
+    }
 #ifdef PLZ_HAVE_OPUSFILE
     if(v->opus) {
         if(v->cursor==v->loaded) {
@@ -121,11 +134,21 @@ static int sourceFrame(Voice *v,int16_t out[2]) {
 }
 
 #ifdef PLZ_HAVE_OPUSFILE
-static PlazaAudioResult openOpus(Voice *v,const char *path,bool loop) {
-    closeVoice(v);
+static PlazaAudioResult openOpus(Voice *v,const char *path,bool loop,size_t size) {
+    /* Keep small compressed user files in RAM, not decoded PCM: streaming
+       decoding and loop seeking avoid ongoing contention with SD scanning.
+       Eight MiB per voice is a hard cap; larger files still use file I/O. */
+    if(size<=(loop?OPUS_MEMORY_LIMIT:256u*1024u)){
+        v->opus_bytes=malloc(size);
+        if(v->opus_bytes&&(fseek(v->file,0,SEEK_SET)||fread(v->opus_bytes,1,size,v->file)!=size)){
+            free(v->opus_bytes);v->opus_bytes=NULL;
+        }
+    }
+    fclose(v->file);v->file=NULL;
     int err=0;
-    v->opus=op_open_file(path,&err);
+    v->opus=v->opus_bytes?op_open_memory(v->opus_bytes,size,&err):op_open_file(path,&err);
     if(!v->opus) {
+        closeVoice(v);
         if(err==OP_EREAD) return PLAZA_AUDIO_IO_ERROR;
         if(err==OP_ENOTFORMAT || err==OP_EVERSION || err==OP_EIMPL) return PLAZA_AUDIO_UNSUPPORTED_WAV;
         return PLAZA_AUDIO_MALFORMED_WAV;
@@ -137,9 +160,11 @@ static PlazaAudioResult openOpus(Voice *v,const char *path,bool loop) {
     if(channels<1 || channels>2) {
         closeVoice(v);return PLAZA_AUDIO_UNSUPPORTED_WAV;
     }
-    if(op_pcm_total(v->opus,0)<=0) {
+    opus_int64 total=op_pcm_total(v->opus,0);
+    if(total<=0) {
         closeVoice(v);return PLAZA_AUDIO_MALFORMED_WAV;
     }
+    v->total_frames=(uint64_t)total;
     op_set_dither_enabled(v->opus,0); /* deterministic int16 loop/seek */
     v->channels=2;v->rate=PLAZA_AUDIO_RATE;v->loop=loop;v->gain=Q16;
     if(sourceFrame(v,v->cur)!=1) {closeVoice(v);return PLAZA_AUDIO_IO_ERROR;}
@@ -173,7 +198,7 @@ static PlazaAudioResult openVoice(Voice *v,const char *path,bool loop) {
     /* The library indexes seekable streams. Keep malformed/untrusted file
        scanning bounded by a conservative maximum input file size. */
     if(!memcmp(h,"OggS",4) && (uint64_t)actual<=256u*1024u*1024u)
-        return openOpus(v,path,loop);
+        return openOpus(v,path,loop,(size_t)actual);
 #endif
     if(memcmp(h,"RIFF",4)||memcmp(h+8,"WAVE",4)) {err=PLAZA_AUDIO_UNSUPPORTED_WAV;goto fail;}
     uint64_t end=(uint64_t)le32(h+4)+8u;
@@ -271,6 +296,7 @@ void plazaAudioDestroy(PlazaAudioMixer *m) {
     if(!m) return;
     closeVoice(&m->music);closeVoice(&m->retiring);
     for(unsigned i=0;i<PLAZA_AUDIO_SFX_VOICES;++i) closeVoice(&m->sfx[i]);
+    for(unsigned i=0;i<SFX_CACHE_SLOTS;i++)free(m->cache[i].pcm);
     free(m);
 }
 PlazaAudioResult plazaAudioPlayMusic(PlazaAudioMixer *m,const char *path,unsigned ms) {
@@ -303,10 +329,45 @@ PlazaAudioResult plazaAudioStopMusic(PlazaAudioMixer *m,unsigned ms) {
     }
     return PLAZA_AUDIO_OK;
 }
+static void playCached(Voice *v,const CachedSfx *c) {
+    memset(v,0,sizeof *v);v->cached=c;v->channels=2;v->rate=PLAZA_AUDIO_RATE;v->gain=Q16;
+    (void)sourceFrame(v,v->cur);v->next_valid=sourceFrame(v,v->next)==1;
+    if(!v->next_valid)memcpy(v->next,v->cur,sizeof v->cur);
+}
+static bool cacheInUse(PlazaAudioMixer *m,const CachedSfx *c){
+    for(unsigned i=0;i<PLAZA_AUDIO_SFX_VOICES;i++)if(m->sfx[i].cached==c)return true;
+    return false;
+}
+/* Decode short effects once, then replay entirely from bounded RAM. Long user
+ * effects remain streamed; never evict a clip while an active voice uses it. */
+static PlazaAudioResult openSfx(PlazaAudioMixer *m,Voice *v,const char *path){
+    for(unsigned i=0;i<SFX_CACHE_SLOTS;i++)if(m->cache[i].pcm&&!strcmp(m->cache[i].path,path)){
+        playCached(v,&m->cache[i]);return PLAZA_AUDIO_OK;
+    }
+    PlazaAudioResult r=openVoice(v,path,false);if(r!=PLAZA_AUDIO_OK)return r;
+    if(strlen(path)>=SFX_CACHE_PATH||v->total_frames>(uint64_t)SFX_CACHE_FRAMES*v->rate/PLAZA_AUDIO_RATE)return r;
+    CachedSfx *c=NULL;
+    for(unsigned j=0;j<SFX_CACHE_SLOTS;j++){unsigned i=(m->cache_next+j)%SFX_CACHE_SLOTS;if(!cacheInUse(m,&m->cache[i])){c=&m->cache[i];m->cache_next=(i+1)%SFX_CACHE_SLOTS;break;}}
+    if(!c)return r;
+    size_t frames=(size_t)((v->total_frames*PLAZA_AUDIO_RATE+v->rate-1)/v->rate);
+    if(!frames||frames>SFX_CACHE_FRAMES)return r;
+    int16_t *pcm=malloc(frames*2u*sizeof *pcm);if(!pcm)return r;
+    uint64_t errors=m->errors;size_t n=0;
+    while(n<frames&&voiceActive(v)){int32_t mix[2]={0,0};renderVoice(m,v,100,mix);pcm[n*2u]=(int16_t)mix[0];pcm[n*2u+1u]=(int16_t)mix[1];++n;}
+    closeVoice(v);
+    if(m->errors!=errors||!n){free(pcm);return PLAZA_AUDIO_IO_ERROR;}
+    free(c->pcm);c->pcm=pcm;c->frames=n;strcpy(c->path,path);playCached(v,c);return PLAZA_AUDIO_OK;
+}
+void plazaAudioClearSfxCache(PlazaAudioMixer *m){
+    if(!m)return;
+    plazaAudioStopSfx(m);
+    for(unsigned i=0;i<SFX_CACHE_SLOTS;i++){free(m->cache[i].pcm);memset(&m->cache[i],0,sizeof m->cache[i]);}
+    m->cache_next=0;
+}
 PlazaAudioResult plazaAudioPlaySfx(PlazaAudioMixer *m,const char *path) {
     if(!m || !path || !*path) return PLAZA_AUDIO_INVALID_ARGUMENT;
     for(unsigned i=0;i<PLAZA_AUDIO_SFX_VOICES;++i)
-        if(!voiceActive(&m->sfx[i])) return openVoice(&m->sfx[i],path,false);
+        if(!voiceActive(&m->sfx[i])) return openSfx(m,&m->sfx[i],path);
     return PLAZA_AUDIO_BUSY;
 }
 void plazaAudioStopSfx(PlazaAudioMixer *m) {

@@ -32,5 +32,5 @@ void plz_audio_paint(PlzAudioPreferences pref,PlzAudioDeviceStatus status,unsign
  }
  txt(p,65,508,1150,42,18,text,state);
  txt(p,65,562,1150,35,18,text,detail);
- txt(p,65,644,1150,42,18,text,"Up / Down  Select   Left / Right  Adjust   X  Reload music   A  Save   B  Back");
+ txt(p,65,644,1150,42,18,text,"Up / Down Select   Left / Right Adjust   A Toggle   X Reload   B Back (auto-save)");
 }

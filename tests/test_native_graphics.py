@@ -44,7 +44,8 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     config.unlink();layout_file.unlink();(theme_custom/"layout.cfg").unlink()
 
     run("cancel",0,"begins=11 ends=11 loads=0")
-    assert not config.exists()
+    assert config.exists() and struct.unpack_from("<I",config.read_bytes(),8)[0]==0, "L/R theme cycle persists independently of cancelled picker"
+    config.unlink()
     theme=config.parent.parent/"themes/Switch2"
     theme.mkdir(parents=True)
     bg=theme/"background.png"
@@ -54,7 +55,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert bg.read_bytes()==original_bg
     bg.unlink()
     run("normal",0,"begins=11 ends=11 loads=0")
-    run("icon",0,"begins=11 ends=11 loads=0")
+    run("icon",0,"begins=14 ends=14 loads=0")
     icons=config.parent.parent/"icons"
     icons.mkdir()
     def chunk(kind,data):
@@ -77,12 +78,14 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("org",0,"begins=12 ends=12 loads=0")
     data=lib.read_bytes()
     assert struct.unpack_from("<I",data,12)[0]==1, "virtual folder saved through controller"
+    # Subsequent NRO handoff tests use an isolated fixture without a user folder.
+    lib.unlink(); (lib.parent/(lib.name+".bak")).unlink(missing_ok=True)
     run("launch",0,"begins=7 ends=7 loads=1")
     assert lib.read_bytes().startswith(b"PLZLIB04"), "accepted ordinary NRO request stores recent history"
     run("mouse",0,"begins=6 ends=6 loads=1")
     run("joymouse",0,"begins=6 ends=6 loads=1")
     run("touch",0,"begins=6 ends=6 loads=1")
-    run("installed",0,"begins=7 ends=7 loads=0 system=1")
+    run("installed",0,"begins=9 ends=9 loads=0 system=1")
     run("system",0,"begins=11 ends=11 loads=0 system=0")
     music=config.parent.parent/"music.wav"
     with wave.open(str(music),"wb") as w:
@@ -91,7 +94,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("audio",0,"begins=11 ends=11 loads=0 system=0")
     prefs=(config.parent/"audio.v1").read_bytes()
     assert prefs.startswith(b"PLZAUD01") and prefs[8]==75
-    run("layout",0,"begins=13 ends=13 loads=0")
+    run("layout",0,"begins=14 ends=14 loads=0")
     layout_saved=(config.parent/"layout.v1").read_text()
     assert "enabled=1" in layout_saved and "columns=6" in layout_saved
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected

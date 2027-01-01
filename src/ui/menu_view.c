@@ -65,7 +65,7 @@ bool plz_layout_valid(const PlzLayoutSpec*s){
  return cw>=55&&ch>=(int)s->title_px+2*(int)s->border+28;
 }
 bool plz_menu_layout_config(PlzStyle s,size_t count,size_t selected,const PlzLayoutSpec*spec,PlzMenuLayout*l){
- if((unsigned)s>=PLZ_STYLE_COUNT||!l||count>4096||(spec&&!plz_layout_valid(spec)))return false;
+ if((unsigned)s>=PLZ_STYLE_COUNT||!l||count>4352||(spec&&!plz_layout_valid(spec)))return false;
  const Geometry*g=&geometry[s];memset(l,0,sizeof*l);l->style=s;l->cols=g->cols;l->rows=g->rows;l->grid=g->grid;l->info=g->info;l->actions=g->actions;
  if(spec&&spec->enabled){l->original_grid=s==PLZ_SWITCH_2&&plz_layout_is_original_grid(spec);l->custom=!l->original_grid;l->cols=spec->cols;l->rows=spec->rows;l->grid=spec->grid;l->info=spec->info;l->actions=spec->actions;l->status=spec->status;l->icon_scale=spec->icon_scale;l->title_px=spec->title_px;l->corner=spec->corner;l->border=spec->border;}
  else if(spec&&s==PLZ_3DS){l->cols=spec->ds3_cols;l->rows=spec->ds3_rows;}
@@ -103,6 +103,46 @@ static uint32_t blend(uint32_t a,uint32_t b,unsigned mix){unsigned v=0;for(unsig
 static void R(const PlzPaint*p,int x,int y,int w,int h,int radius,uint32_t c){if(w>0&&h>0)p->rect(p->ctx,(PlzRect){x,y,w,h},radius,c);}
 static void T(const PlzPaint*p,int x,int y,int w,int h,int size,uint32_t c,PlzTextAlign a,const char*label){if(w>0&&h>0)p->text(p->ctx,(PlzRect){x,y,w,h},size,c,a,label?label:"");}
 static void chip(const PlzPaint*p,int x,int y,int w,const char*s,uint32_t surf,uint32_t text,int r){R(p,x,y,w,42,r,surf);T(p,x,y,w,42,18,text,PLZ_TEXT_CENTER,s);}
+/* A high-contrast, five-point favourite mark drawn as geometry rather
+ * than an asterisk glyph. It remains legible on dark/light artwork. */
+static void favourite_badge(const PlzPaint*p,PlzRect r,int inset){
+ if(r.w<44||r.h<40)return;
+ int d=24;if(r.w<72||r.h<72)d=20;
+ int x=r.x+r.w-d-inset,y=r.y+inset;
+ R(p,x,y,d,d,d/2,0xffffff);R(p,x+1,y+1,d-2,d-2,(d-2)/2,0x293345);
+ static const uint16_t star[15]={0x0080,0x0080,0x01c0,0x01c0,0x03e0,0x7fff,0x3ffe,0x1ffc,0x0ff8,0x07f0,0x07f0,0x0ef8,0x0c18,0x180c,0x1004};
+ int size=d-8,ox=x+(d-size)/2,oy=y+(d-size)/2;
+ if(p->image){
+  /* Antialiased regular star polygon, run-length encoded alpha. */
+  static const uint8_t mask[]={
+  47,0,2,48,30,0,2,159,29,0,1,16,2,239,1,16,28,0,1,112,2,255,1,112,
+  28,0,1,223,2,255,1,223,27,0,1,64,4,255,1,64,26,0,1,159,4,255,1,159,
+  25,0,1,32,6,255,1,32,24,0,1,128,6,255,1,128,20,0,1,48,2,64,1,96,
+  1,223,6,255,1,223,1,96,2,64,1,48,9,0,1,16,1,175,2,191,22,255,2,191,
+  1,175,1,16,3,0,1,16,1,207,24,255,1,207,1,16,5,0,1,16,1,175,22,255,
+  1,175,1,16,8,0,1,159,20,255,1,159,11,0,1,96,18,255,1,96,13,0,1,64,
+  1,239,14,255,1,239,1,64,15,0,1,48,1,223,12,255,1,223,1,48,17,0,1,128,
+  12,255,1,128,18,0,1,191,12,255,1,191,18,0,1,239,12,255,1,239,17,0,1,48,
+  14,255,1,48,16,0,1,112,6,255,2,239,6,255,1,112,16,0,1,175,5,255,1,159,
+  2,16,1,159,5,255,1,175,16,0,1,239,3,255,1,223,1,64,4,0,1,64,1,223,
+  3,255,1,239,15,0,1,48,2,255,1,239,1,128,8,0,1,128,1,239,2,255,1,48,
+  14,0,1,112,1,255,1,191,1,32,10,0,1,32,1,191,1,255,1,112,14,0,1,143,
+  1,80,14,0,1,80,1,143,135,0,
+  };
+  uint8_t rgba[32*32*4];size_t pos=0;
+  for(size_t i=0;i<sizeof mask;i+=2)for(unsigned j=0;j<mask[i];j++,pos++){
+   rgba[4*pos]=255;rgba[4*pos+1]=211;rgba[4*pos+2]=107;rgba[4*pos+3]=mask[i+1];
+  }
+  if(pos==1024){p->image(p->ctx,(PlzRect){ox,oy,size,size},0,rgba,32,32);return;}
+ }
+ for(int row=0;row<15;row++){
+  int yy=oy+row*size/15,h=oy+(row+1)*size/15-yy;if(!h)continue;
+  for(int col=0;col<15;){if(!(star[row]&(1u<<(14-col)))){col++;continue;}
+   int first=col;while(col<15&&(star[row]&(1u<<(14-col))))col++;
+   int xx=ox+first*size/15,w=ox+col*size/15-xx;if(w)R(p,xx,yy,w,h,0,0xffd36b);
+  }
+ }
+}
 static void dock_glyph(const PlzPaint*p,PlzDockAction a,PlzRect r,uint32_t color,uint32_t card){
  if(p->image&&(unsigned)a<8){
   uint8_t rgba[64*64*4];size_t at=0;
@@ -170,7 +210,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
    int label=(int)l->title_px+8;int d=r.h-label-2*b-8;if(d>r.w-2*b-8)d=r.w-2*b-8;d=d*(int)l->icon_scale/100;
    if(d>0)draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+b+4,d,d},en,(int)l->corner,muted);
    T(p,r.x+b+4,r.y+r.h-b-label,r.w-2*b-8,label,(int)l->title_px,txt,PLZ_TEXT_CENTER,en->name);
-   if(en->favourite&&r.w>60&&r.h>60){R(p,r.x+b+2,r.y+b+2,18,18,9,accent);T(p,r.x+b+2,r.y+b+2,18,18,12,card,PLZ_TEXT_CENTER,"*");}
+   if(en->favourite)favourite_badge(p,r,b+5);
   }
   return;
  }
@@ -249,7 +289,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   else if(s==PLZ_DS){int d=r.h-26;draw_icon(p,(PlzRect){r.x+12,r.y+13,d,d},en,0,muted);T(p,r.x+d+24,r.y+10,r.w-d-36,r.h-20,20,txt,PLZ_TEXT_LEFT,en->name);}
   else if(s==PLZ_SWITCH||s==PLZ_SWITCH_2){int d=r.w-2*b-10;if(d>r.h-2*b-10)d=r.h-2*b-10;draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},en,s==PLZ_SWITCH_2?15:0,muted);}
   else {int label=s==PLZ_SWITCH_2?35:25;int d=r.h-label-17;if(d>r.w-18)d=r.w-18;draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},en,s==PLZ_DS?0:s==PLZ_SWITCH_2?14:12,muted);T(p,r.x+6,r.y+r.h-label-2,r.w-12,label, s==PLZ_SWITCH_2?18:16,txt,PLZ_TEXT_CENTER,en->name);}
-  if(en->favourite){R(p,r.x+6,r.y+6,20,20,10,accent);T(p,r.x+6,r.y+6,20,20,13,card,PLZ_TEXT_CENTER,"*");}
+  if(en->favourite)favourite_badge(p,r,b+5);
  }
 }
 

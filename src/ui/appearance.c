@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "appearance.h"
+#include "../core/config_replace.h"
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,6 +13,7 @@
 #define BACKUP FILE_NAME ".bak"
 #define TEMP FILE_NAME ".tmp"
 #define BACK_TEMP FILE_NAME ".bak.tmp"
+#define QUARANTINE FILE_NAME ".corrupt"
 void plz_appearance_defaults(PlzAppearance*a){if(a){memset(a,0,sizeof*a);a->style=PLZ_SWITCH_2;}}
 bool plz_appearance_style(PlzAppearance*a,PlzStyle s){if(!a||(unsigned)s>=PLZ_STYLE_COUNT)return false;a->style=s;return true;}
 void plz_color_editor_start(PlzColorEditor*e){if(e)*e=(PlzColorEditor){PLZ_BG,0};}
@@ -71,21 +73,14 @@ static bool decode(const unsigned char*b,PlzAppearance*a){
  if(!valid(&x))return false;
  *a=x;return true;
 }
-static int stat_safe(const char*p,struct stat*st){
-#ifdef __SWITCH__
- return stat(p,st);
-#else
- return lstat(p,st);
-#endif
-}
 static bool directory(const char*d){struct stat st;
 #ifdef __SWITCH__
  if(!d||strcmp(d,"sdmc:/switch/Plaza-NX2/config"))return false;
 #endif
- return d&&*d&&strlen(d)<PATH_CAP-40&&!stat_safe(d,&st)&&S_ISDIR(st.st_mode);
+ return d&&*d&&strlen(d)<PATH_CAP-40&&!plz_config_stat(d,&st)&&S_ISDIR(st.st_mode);
 }
 static bool name(char*out,const char*d,const char*n){int v=snprintf(out,PATH_CAP,"%s%s%s",d,d[strlen(d)-1]=='/'?"":"/",n);return v>0&&v<PATH_CAP;}
-static PlzAppearanceResult state(const char*p){struct stat s;if(stat_safe(p,&s))return errno==ENOENT?PLZ_APPEAR_MISSING:PLZ_APPEAR_IO;return S_ISREG(s.st_mode)?PLZ_APPEAR_OK:PLZ_APPEAR_INVALID;}
+static PlzAppearanceResult state(const char*p){struct stat s;if(plz_config_stat(p,&s))return errno==ENOENT?PLZ_APPEAR_MISSING:PLZ_APPEAR_IO;return S_ISREG(s.st_mode)?PLZ_APPEAR_OK:PLZ_APPEAR_INVALID;}
 static PlzAppearanceResult read_config(const char*p,PlzAppearance*a){
  PlzAppearanceResult st=state(p);if(st!=PLZ_APPEAR_OK)return st;
  FILE*f=fopen(p,"rb");if(!f)return PLZ_APPEAR_IO;
@@ -98,28 +93,30 @@ static bool write_exclusive(const char*p,const PlzAppearance*a){
  if(state(p)!=PLZ_APPEAR_MISSING)return false;
  FILE*f=fopen(p,"wbx");if(!f)return false;
  unsigned char b[SIZE];encode(a,b);bool ok=fwrite(b,1,sizeof b,f)==sizeof b&&fflush(f)==0;
-#ifndef __SWITCH__
  if(ok&&fsync(fileno(f)))ok=false;
-#endif
  if(fclose(f))ok=false;
  if(!ok)remove(p);
  return ok;
 }
 PlzAppearanceResult plz_appearance_load(PlzAppearance*a,const char*d){
- char p[PATH_CAP],backup[PATH_CAP];if(!a||!directory(d)||!name(p,d,FILE_NAME)||!name(backup,d,BACKUP))return PLZ_APPEAR_IO;
- PlzAppearance x;PlzAppearanceResult r =read_config(p,&x);
+ char p[PATH_CAP],backup[PATH_CAP],tmp[PATH_CAP];if(!a||!directory(d)||!name(p,d,FILE_NAME)||!name(backup,d,BACKUP)||!name(tmp,d,TEMP))return PLZ_APPEAR_IO;
+ PlzAppearance x;PlzAppearanceResult r=read_config(p,&x);
  if(r==PLZ_APPEAR_OK){*a=x;return r;}if(r!=PLZ_APPEAR_INVALID&&r!=PLZ_APPEAR_MISSING)return r;
- PlzAppearanceResult b =read_config(backup,&x);if(b==PLZ_APPEAR_OK){*a=x;return PLZ_APPEAR_BACKUP;}return b==PLZ_APPEAR_MISSING?r:b;
+ PlzAppearanceResult b=read_config(backup,&x);if(b==PLZ_APPEAR_OK){*a=x;return PLZ_APPEAR_BACKUP;}
+ if(r==PLZ_APPEAR_MISSING&&b==PLZ_APPEAR_MISSING&&read_config(tmp,&x)==PLZ_APPEAR_OK){*a=x;return PLZ_APPEAR_BACKUP;}
+ return b==PLZ_APPEAR_MISSING?r:b;
+}
+static PlzReplaceState appearance_validate_generation(const char*p){
+ PlzAppearance x;PlzAppearanceResult r=read_config(p,&x);
+ return r==PLZ_APPEAR_OK?PLZ_REPLACE_VALID:r==PLZ_APPEAR_MISSING?PLZ_REPLACE_MISSING:r==PLZ_APPEAR_INVALID?PLZ_REPLACE_INVALID:PLZ_REPLACE_IO;
 }
 PlzAppearanceResult plz_appearance_save(const PlzAppearance*a,const char*d){
- char p[PATH_CAP],backup[PATH_CAP],tmp[PATH_CAP],bt[PATH_CAP];
- if(!valid(a)||!directory(d)||!name(p,d,FILE_NAME)||!name(backup,d,BACKUP)||!name(tmp,d,TEMP)||!name(bt,d,BACK_TEMP))return PLZ_APPEAR_IO;
- if(state(tmp)!=PLZ_APPEAR_MISSING||state(bt)!=PLZ_APPEAR_MISSING)return PLZ_APPEAR_IO;
- PlzAppearanceResult st=state(backup);if(st!=PLZ_APPEAR_OK&&st!=PLZ_APPEAR_MISSING)return st;
- PlzAppearance previous,verified;PlzAppearanceResult old =read_config(p,&previous);
- if(old==PLZ_APPEAR_INVALID){if(state(p)!=PLZ_APPEAR_OK||read_config(backup,&verified)!=PLZ_APPEAR_OK)return old;}
- else if(old!=PLZ_APPEAR_OK&&old!=PLZ_APPEAR_MISSING)return old;
+ char p[PATH_CAP],backup[PATH_CAP],tmp[PATH_CAP],legacy[PATH_CAP],quarantine[PATH_CAP];
+ if(!valid(a)||!directory(d)||!name(p,d,FILE_NAME)||!name(backup,d,BACKUP)||!name(tmp,d,TEMP)||
+    !name(legacy,d,BACK_TEMP)||!name(quarantine,d,QUARANTINE))return PLZ_APPEAR_IO;
+ if(state(legacy)!=PLZ_APPEAR_MISSING)return PLZ_APPEAR_IO;
+ PlzReplaceState prepared=plz_config_prepare(d,p,backup,tmp,quarantine,appearance_validate_generation);
+ if(prepared!=PLZ_REPLACE_VALID)return prepared==PLZ_REPLACE_INVALID?PLZ_APPEAR_INVALID:PLZ_APPEAR_IO;
  if(!write_exclusive(tmp,a))return PLZ_APPEAR_IO;
- if(old==PLZ_APPEAR_OK){if(!write_exclusive(bt,&previous)){remove(tmp);return PLZ_APPEAR_IO;}if(rename(bt,backup)){remove(bt);remove(tmp);return PLZ_APPEAR_IO;}}
- if(rename(tmp,p)){remove(tmp);return PLZ_APPEAR_IO;}return PLZ_APPEAR_OK;
+ return plz_config_commit(d,p,backup,tmp,quarantine,appearance_validate_generation)?PLZ_APPEAR_OK:PLZ_APPEAR_IO;
 }

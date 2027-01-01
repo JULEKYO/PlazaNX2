@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "library.h"
+#include "config_replace.h"
 #include <stdio.h>
 #include <inttypes.h>
 #include <errno.h>
@@ -24,12 +25,48 @@ bool plz_inventory_reserved_relative(const char*rel){
  for(size_t i=0;i<sizeof roots/sizeof*roots;i++)if(path_prefix(rel,roots[i]))return true;
  return false;
 }
+static bool component(const char*s,size_t n,const char*word){if(n!=strlen(word))return false;for(size_t i=0;i<n;i++)if(fold((unsigned char)s[i])!=fold((unsigned char)word[i]))return false;return true;}
+bool plz_inventory_private_relative(const char*rel){
+ if(!rel)return true;
+ const char*blocked[]={"save","saves","savedata","save_data","profile","profiles","config","cache","logs","backups","contents","romfs","exefs","system","bin","lib","preload","plugins","patches","staging","tmp","temp"};
+ const char*p=rel;while(*p){const char*slash=strchr(p,'/');size_t n=slash?(size_t)(slash-p):strlen(p);
+  for(size_t i=0;i<sizeof blocked/sizeof*blocked;i++)if(component(p,n,blocked[i]))return true;
+  if(n>=9&&component(p+n-9,9,".nxbrerun"))return true;
+  if(!slash)break;
+  p=slash+1;
+ }
+ return false;
+}
+bool plz_nup_library_relative(const char*rel){
+ if(!rel)return false;
+ const char*roots[]={"Games","nx2-relink","iz2s/modules/nx2-brerun","nx2-brerun/games","nx2","switch/nx2-brerun","switch/nx2-relink"};
+ for(size_t i=0;i<sizeof roots/sizeof*roots;i++)if(path_prefix(rel,roots[i]))return true;
+ return false;
+}
+static bool suffix_fold(const char*s,const char*t){size_t n=strlen(s),m=strlen(t);return n>=m&&equal_fold(s+n-m,t);}
+static bool first_number(const char*s,size_t n){return component(s,n,"0")||component(s,n,"1")||component(s,n,"00")||component(s,n,"01")||component(s,n,"000")||component(s,n,"001");}
+static bool numeric(const char*s,size_t n){if(!n||n>3)return false;for(size_t i=0;i<n;i++)if(s[i]<'0'||s[i]>'9')return false;return true;}
+bool plz_nup_candidate_path(const char*path){
+ if(!path||bounded_len(path,PLZ_PATH_CAP)>=PLZ_PATH_CAP||strncmp(path,"sdmc:/",6))return false;
+ const char*rel=path+6,*slash=strrchr(rel,'/'),*name=slash?slash+1:rel;size_t n=strlen(name);
+ if(!n||name[0]=='.')return false;
+ if(suffix_fold(name,".nup")){
+  const char*end=name+n-4;const char*dot=end;while(dot>name&&dot[-1]!='.')dot--;
+  if(dot>name){size_t m=(size_t)(end-dot);if(numeric(dot,m)&&m>=2)return first_number(dot,m);if(m>4&&component(dot,4,"part")&&numeric(dot+4,m-4))return first_number(dot+4,m-4);}
+  return true;
+ }
+ const char*first_suffix[]={".nup.000",".nup.001",".nup.00",".nup.01",".nup.aa",".nup.part0",".nup.part1",".nup.part00",".nup.part01",".nu0"};
+ for(size_t i=0;i<sizeof first_suffix/sizeof*first_suffix;i++)if(suffix_fold(name,first_suffix[i]))return true;
+ /* BreRun's transfer splitter uses Games/<game>/001, and supports 00/01. */
+ return slash&&strchr(rel,'/')!=slash&&plz_nup_library_relative(rel)&&n>=2&&first_number(name,n);
+}
 bool plz_inventory_path_allowed(const char*path){
  if(!path||bounded_len(path,PLZ_PATH_CAP)>=PLZ_PATH_CAP||strncmp(path,"sdmc:/",6))return false;
- const char*rel=path+6;if(!*rel||plz_inventory_reserved_relative(rel)||path_prefix(rel,"iz2s/modules")||path_prefix(rel,"switch/nx2-brerun")||path_prefix(rel,"switch/nx2-brerun-test"))return false;
+ const char*rel=path+6;if(!*rel||plz_inventory_reserved_relative(rel)||plz_inventory_private_relative(rel))return false;
  const char*name=strrchr(rel,'/');name=name?name+1:rel;
  if(equal_fold(name,"exefs.nsp")||equal_fold(name,"reload.nsp"))return false;
- const char*p=rel;while(*p){const char*slash=strchr(p,'/');if(!slash)break;size_t n=(size_t)(slash-p);if(n>=9){char tail[10];memcpy(tail,p+n-9,9);tail[9]=0;if(equal_fold(tail,".nxbrerun"))return false;}p=slash+1;}
+ const char*restricted[]={"iz2s/modules","switch/nx2-brerun","switch/nx2-brerun-test","nx2-brerun","nx2-relink","switch/nx2-relink","nx2"};
+ for(size_t i=0;i<sizeof restricted/sizeof*restricted;i++)if(path_prefix(rel,restricted[i]))return plz_nup_library_relative(rel)&&plz_nup_candidate_path(path);
  return true;
 }
 static bool valid_name(const char *s){size_t n=bounded_len(s,PLZ_NAME_CAP);if(!n||n==PLZ_NAME_CAP)return false;for(size_t i=0;i<n;i++)if((unsigned char)s[i]<32||(unsigned char)s[i]==127||s[i]=='/'||s[i]=='\\')return false;return true;}
@@ -49,7 +86,7 @@ static bool valid_path(const char *p,PlzEntryKind k){
   else if(c<32||c==127||c=='\\'||c==':'||c=='*'||c=='?'||c=='"'||c=='<'||c=='>'||c=='|')return false;
  }
  if(k==PLZ_HOME_BREW)return equal_fold(p+n-4,".nro");
- if(k==PLZ_NUP_INVENTORY)return equal_fold(p+n-4,".nup");
+ if(k==PLZ_NUP_INVENTORY)return plz_nup_candidate_path(p);
  if(k==PLZ_ARCHIVE_INVENTORY)return equal_fold(p+n-4,".nsp")||equal_fold(p+n-4,".nsz")||equal_fold(p+n-4,".xci");
  return false;
 }
@@ -105,6 +142,12 @@ PlzResult plz_entry_folder(PlzLibrary*l,const char*p,uint32_t id){ptrdiff_t i=fi
 PlzResult plz_entry_favourite(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;l->entries[i].favourite=v;return PLZ_OK;}
 const char *plz_entry_display_name(const PlzEntry*e){return !e?"":*e->alias?e->alias:e->name;}
 PlzResult plz_entry_alias(PlzLibrary*l,const char*p,const char*a){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(!a||(*a&&!valid_name(a)))return PLZ_INVALID;memmove(l->entries[i].alias,a,strlen(a)+1);return PLZ_OK;}
+PlzResult plz_entry_on_home(PlzLibrary*l,const char*p,bool value){
+ ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;PlzEntry*e=&l->entries[i];
+ if(e->kind==PLZ_HOME_BREW)return PLZ_INVALID;
+ if(value&&(e->content_only||((e->kind==PLZ_NUP_INVENTORY||e->kind==PLZ_ARCHIVE_INVENTORY)&&!plz_inventory_path_allowed(e->path))))return PLZ_INVALID;
+ e->on_home=value;return PLZ_OK;
+}
 PlzResult plz_entry_hidden(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;l->entries[i].hidden=v;return PLZ_OK;}
 
 /* V1 configuration codec: explicit little-endian lengths, bounded counts,
@@ -114,6 +157,7 @@ PlzResult plz_entry_hidden(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_in
 #define CONFIG_BACKUP CONFIG_FILE ".bak"
 #define CONFIG_TEMP CONFIG_FILE ".tmp"
 #define CONFIG_BACKUP_TEMP CONFIG_FILE ".bak.tmp"
+#define CONFIG_QUARANTINE CONFIG_FILE ".corrupt"
 typedef struct {FILE *f;uint32_t crc;bool ok;} Codec;
 static uint32_t crc_byte(uint32_t c,unsigned char b){
  c^=b;for(unsigned bit=0;bit<8;bit++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);return c;
@@ -145,23 +189,15 @@ static bool config_path(char*out,const char*dir,const char*name){
  int ret=snprintf(out,CONFIG_PATH_CAP,"%s%s%s",dir,dir[n-1]=='/'?"":"/",name);
  return ret>0&&(unsigned)ret<CONFIG_PATH_CAP;
 }
-static int config_stat(const char*path,struct stat*st){
-#ifdef __SWITCH__
- /* The SD FAT filesystem has no symbolic links. */
- return stat(path,st);
-#else
- return lstat(path,st);
-#endif
-}
 static bool config_directory(const char*dir){
 #ifdef __SWITCH__
  if(!dir||strcmp(dir,"sdmc:/switch/Plaza-NX2/config"))return false;
 #endif
- struct stat st;return dir&&bounded_len(dir,CONFIG_PATH_CAP)<CONFIG_PATH_CAP&&!config_stat(dir,&st)&&S_ISDIR(st.st_mode);
+ struct stat st;return dir&&bounded_len(dir,CONFIG_PATH_CAP)<CONFIG_PATH_CAP&&!plz_config_stat(dir,&st)&&S_ISDIR(st.st_mode);
 }
 /* Distinguish ENOENT from other errors; refuse nonregular targets. */
 static PlzConfigResult regular_or_missing(const char*path){
- struct stat st;if(config_stat(path,&st))return errno==ENOENT?PLZ_CONFIG_MISSING:PLZ_CONFIG_IO;
+ struct stat st;if(plz_config_stat(path,&st))return errno==ENOENT?PLZ_CONFIG_MISSING:PLZ_CONFIG_IO;
  return S_ISREG(st.st_mode)?PLZ_CONFIG_OK:PLZ_CONFIG_INVALID;
 }
 static PlzConfigResult encode_file(const PlzLibrary*l,const char*path){
@@ -174,20 +210,19 @@ static PlzConfigResult encode_file(const PlzLibrary*l,const char*path){
  if(l->sort!=PLZ_SORT_NAME_ASC)version=4;
  if(l->folder_style)version=5;
  for(size_t i=0;i<l->folder_count;i++)if(l->folders[i].icon)version=5;
- write_bytes(&c,version==5?"PLZLIB05":version==4?"PLZLIB04":version==3?"PLZLIB03":version==2?"PLZLIB02":"PLZLIB01",8);put32(&c,version);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);if(version>=4)put32(&c,(uint32_t)l->sort);if(version==5)put32(&c,l->folder_style);
+ for(size_t i=0;i<l->count;i++)if(l->entries[i].on_home)version=6;
+ write_bytes(&c,version==6?"PLZLIB06":version==5?"PLZLIB05":version==4?"PLZLIB04":version==3?"PLZLIB03":version==2?"PLZLIB02":"PLZLIB01",8);put32(&c,version);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);if(version>=4)put32(&c,(uint32_t)l->sort);if(version>=5)put32(&c,l->folder_style);
  for(size_t i=0;i<l->folder_count;i++){
-  const PlzFolder*x=&l->folders[i];put32(&c,x->id);put32(&c,x->color);putstr(&c,x->name);if(version>=4)put32(&c,x->manual_order);if(version==5)put32(&c,x->icon);
+  const PlzFolder*x=&l->folders[i];put32(&c,x->id);put32(&c,x->color);putstr(&c,x->name);if(version>=4)put32(&c,x->manual_order);if(version>=5)put32(&c,x->icon);
  }
  for(size_t i=0;i<l->count;i++){
   const PlzEntry*x=&l->entries[i];put32(&c,(uint32_t)x->kind);put32(&c,x->folder);
-  put32(&c,(x->favourite?1u:0u)|(x->hidden?2u:0u));putstr(&c,x->path);putstr(&c,x->name);if(version>=3)putstr(&c,x->alias);if(version>=4){put32(&c,x->manual_order);put32(&c,x->last_used);}
+  put32(&c,(x->favourite?1u:0u)|(x->hidden?2u:0u)|(x->on_home?4u:0u));putstr(&c,x->path);putstr(&c,x->name);if(version>=3)putstr(&c,x->alias);if(version>=4){put32(&c,x->manual_order);put32(&c,x->last_used);}
  }
  uint32_t crc=c.crc^UINT32_MAX;
  put32(&c,crc);
  bool ok=c.ok&&fflush(f)==0;
-#ifndef __SWITCH__
  if(ok&&fsync(fileno(f)))ok=false;
-#endif
  if(fclose(f))ok=false;
  if(!ok){remove(path);return PLZ_CONFIG_IO;}return PLZ_CONFIG_OK;
 }
@@ -197,32 +232,32 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
  Codec c={f,UINT32_MAX,true};char magic[8]={0};read_bytes(&c,magic,8);
  uint32_t version=get32(&c),nf=get32(&c),ne=get32(&c),next=get32(&c);
  r=PLZ_CONFIG_INVALID;PlzLibrary*l=NULL;
- if(!c.ok||!((!memcmp(magic,"PLZLIB01",8)&&version==1)||(!memcmp(magic,"PLZLIB02",8)&&version==2)||(!memcmp(magic,"PLZLIB03",8)&&version==3)||(!memcmp(magic,"PLZLIB04",8)&&version==4)||(!memcmp(magic,"PLZLIB05",8)&&version==5))||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
+ if(!c.ok||!((!memcmp(magic,"PLZLIB01",8)&&version==1)||(!memcmp(magic,"PLZLIB02",8)&&version==2)||(!memcmp(magic,"PLZLIB03",8)&&version==3)||(!memcmp(magic,"PLZLIB04",8)&&version==4)||(!memcmp(magic,"PLZLIB05",8)&&version==5)||(!memcmp(magic,"PLZLIB06",8)&&version==6))||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
  if(ne>capacity){r=PLZ_CONFIG_CAPACITY;goto done;}
  l=plz_library_new(capacity);if(!l){r=PLZ_CONFIG_NO_MEMORY;goto done;}
  l->next_folder=next;
  if(version>=4){uint32_t mode=get32(&c);if(mode>=PLZ_SORT_COUNT)goto done;l->sort=(PlzSortMode)mode;}
- if(version==5){l->folder_style=get32(&c);if(l->folder_style>1)goto done;}
+ if(version>=5){l->folder_style=get32(&c);if(l->folder_style>1)goto done;}
  bool folder_rank[PLZ_FOLDER_MAX+1]={0},entry_rank[PLZ_LIBRARY_MAX+1]={0};
  for(uint32_t i=0;i<nf;i++){
   PlzFolder x={0};x.id=get32(&c);x.color=get32(&c);
   if(!getstr(&c,x.name,sizeof x.name)||!x.id||!valid_name(x.name)||
      folder_index(l,x.id)>=0||folder_name_exists(l,x.name,0)||
      (next!=0&&x.id>=next))goto done;
-  x.manual_order=version>=4?get32(&c):i+1;if(!x.manual_order||x.manual_order>nf||folder_rank[x.manual_order])goto done;folder_rank[x.manual_order]=true;if(version==5){x.icon=get32(&c);if(x.icon>=PLZ_FOLDER_ICON_COUNT)goto done;}
+  x.manual_order=version>=4?get32(&c):i+1;if(!x.manual_order||x.manual_order>nf||folder_rank[x.manual_order])goto done;folder_rank[x.manual_order]=true;if(version>=5){x.icon=get32(&c);if(x.icon>=PLZ_FOLDER_ICON_COUNT)goto done;}
   l->folders[l->folder_count++]=x;
  }
  for(uint32_t i=0;i<ne;i++){
   PlzEntry x={0};uint32_t kind=get32(&c);x.folder=get32(&c);uint32_t flags=get32(&c);
   if(kind!=PLZ_HOME_BREW&&kind!=PLZ_NUP_INVENTORY&&(version<2||(kind!=PLZ_ARCHIVE_INVENTORY&&kind!=PLZ_INSTALLED_TITLE)))goto done;
   x.kind=(PlzEntryKind)kind;
-  if((flags&~3u)||(x.folder&&folder_index(l,x.folder)<0)||
+  if((flags&~(version>=6?7u:3u))||((flags&4u)&&kind==PLZ_HOME_BREW)||(x.folder&&folder_index(l,x.folder)<0)||
      !getstr(&c,x.path,sizeof x.path)||!getstr(&c,x.name,sizeof x.name)||
      !valid_path(x.path,x.kind)||!valid_name(x.name)||find_index(l,x.path)>=0)goto done;
   if(version>=3&&(!getstr_optional(&c,x.alias,sizeof x.alias,true)||(*x.alias&&!valid_name(x.alias))))goto done;
   x.manual_order=version>=4?get32(&c):i+1;x.last_used=version>=4?get32(&c):0;if(!x.manual_order||x.manual_order>ne||entry_rank[x.manual_order])goto done;entry_rank[x.manual_order]=true;
   if(x.last_used){if(x.kind!=PLZ_HOME_BREW&&x.kind!=PLZ_INSTALLED_TITLE)goto done;for(size_t j=0;j<l->count;j++)if(l->entries[j].last_used==x.last_used)goto done;if(x.last_used>l->last_launch)l->last_launch=x.last_used;}
-  x.favourite=(flags&1u)!=0;x.hidden=(flags&2u)!=0;l->entries[l->count++]=x;
+  x.favourite=(flags&1u)!=0;x.hidden=(flags&2u)!=0;x.on_home=(flags&4u)!=0;l->entries[l->count++]=x;
  }
  {uint32_t crc=c.crc^UINT32_MAX;uint32_t stored=get32(&c);
   if(!c.ok||stored!=crc||fgetc(f)!=EOF||ferror(f))goto done;}
@@ -237,8 +272,8 @@ static void adopt_library(PlzLibrary*dest,PlzLibrary*parsed){
  PlzEntry*old=dest->entries;*dest=*parsed;parsed->entries=old;plz_library_free(parsed);
 }
 PlzConfigResult plz_library_load(PlzLibrary*l,const char*dir){
- char path[CONFIG_PATH_CAP],backup[CONFIG_PATH_CAP];
- if(!l||!config_directory(dir)||!config_path(path,dir,CONFIG_FILE)||!config_path(backup,dir,CONFIG_BACKUP))return PLZ_CONFIG_IO;
+ char path[CONFIG_PATH_CAP],backup[CONFIG_PATH_CAP],tmp[CONFIG_PATH_CAP];
+ if(!l||!config_directory(dir)||!config_path(path,dir,CONFIG_FILE)||!config_path(backup,dir,CONFIG_BACKUP)||!config_path(tmp,dir,CONFIG_TEMP))return PLZ_CONFIG_IO;
  PlzLibrary*parsed=NULL;PlzConfigResult r=decode_file(path,l->capacity,&parsed);
  if(r==PLZ_CONFIG_OK){adopt_library(l,parsed);return r;}
  /* Backup only recovers a missing or invalid primary; don't silently
@@ -246,32 +281,22 @@ PlzConfigResult plz_library_load(PlzLibrary*l,const char*dir){
  if(r!=PLZ_CONFIG_INVALID&&r!=PLZ_CONFIG_MISSING)return r;
  PlzConfigResult rb=decode_file(backup,l->capacity,&parsed);
  if(rb==PLZ_CONFIG_OK){adopt_library(l,parsed);return PLZ_CONFIG_BACKUP;}
+ if(r==PLZ_CONFIG_MISSING&&rb==PLZ_CONFIG_MISSING){PlzConfigResult t=decode_file(tmp,l->capacity,&parsed);if(t==PLZ_CONFIG_OK){adopt_library(l,parsed);return PLZ_CONFIG_BACKUP;}}
  return rb==PLZ_CONFIG_MISSING?r:rb;
 }
+static PlzReplaceState library_validate_generation(const char*p){
+ PlzLibrary*l=NULL;PlzConfigResult r=decode_file(p,PLZ_LIBRARY_MAX,&l);plz_library_free(l);
+ return r==PLZ_CONFIG_OK?PLZ_REPLACE_VALID:r==PLZ_CONFIG_MISSING?PLZ_REPLACE_MISSING:r==PLZ_CONFIG_INVALID?PLZ_REPLACE_INVALID:PLZ_REPLACE_IO;
+}
 PlzConfigResult plz_library_save(const PlzLibrary*l,const char*dir){
- char path[CONFIG_PATH_CAP],backup[CONFIG_PATH_CAP],tmp[CONFIG_PATH_CAP],btmp[CONFIG_PATH_CAP];
+ char path[CONFIG_PATH_CAP],backup[CONFIG_PATH_CAP],tmp[CONFIG_PATH_CAP],legacy[CONFIG_PATH_CAP],quarantine[CONFIG_PATH_CAP];
  if(!l||!config_directory(dir)||!config_path(path,dir,CONFIG_FILE)||!config_path(backup,dir,CONFIG_BACKUP)||
-    !config_path(tmp,dir,CONFIG_TEMP)||!config_path(btmp,dir,CONFIG_BACKUP_TEMP))return PLZ_CONFIG_IO;
- PlzConfigResult r=regular_or_missing(backup);if(r!=PLZ_CONFIG_OK&&r!=PLZ_CONFIG_MISSING)return r;
- if(regular_or_missing(tmp)!=PLZ_CONFIG_MISSING||regular_or_missing(btmp)!=PLZ_CONFIG_MISSING)return PLZ_CONFIG_IO;
- /* Preserve a valid previous generation only. Recovery never replaces it
-  * with corrupted bytes. A damaged primary can be overwritten only when
-  * an independently validated backup already exists. */
- PlzLibrary*previous=NULL;PlzConfigResult prior=decode_file(path,PLZ_LIBRARY_MAX,&previous);
- if(prior!=PLZ_CONFIG_OK&&prior!=PLZ_CONFIG_MISSING){
-  if(prior!=PLZ_CONFIG_INVALID)return prior;
-  if(regular_or_missing(path)!=PLZ_CONFIG_OK)return prior;
-  PlzLibrary*verified=NULL;r=decode_file(backup,PLZ_LIBRARY_MAX,&verified);plz_library_free(verified);
-  if(r!=PLZ_CONFIG_OK)return prior;
- }
- r=encode_file(l,tmp);if(r!=PLZ_CONFIG_OK){plz_library_free(previous);return r;}
- if(previous){
-  r=encode_file(previous,btmp);plz_library_free(previous);
-  if(r!=PLZ_CONFIG_OK){remove(tmp);return r;}
-  if(rename(btmp,backup)){remove(btmp);remove(tmp);return PLZ_CONFIG_IO;}
- }
- if(rename(tmp,path)){remove(tmp);return PLZ_CONFIG_IO;}
- return PLZ_CONFIG_OK;
+    !config_path(tmp,dir,CONFIG_TEMP)||!config_path(legacy,dir,CONFIG_BACKUP_TEMP)||!config_path(quarantine,dir,CONFIG_QUARANTINE))return PLZ_CONFIG_IO;
+ if(regular_or_missing(legacy)!=PLZ_CONFIG_MISSING)return PLZ_CONFIG_IO;
+ PlzReplaceState prepared=plz_config_prepare(dir,path,backup,tmp,quarantine,library_validate_generation);
+ if(prepared!=PLZ_REPLACE_VALID)return prepared==PLZ_REPLACE_INVALID?PLZ_CONFIG_INVALID:PLZ_CONFIG_IO;
+ PlzConfigResult r=encode_file(l,tmp);if(r!=PLZ_CONFIG_OK)return r;
+ return plz_config_commit(dir,path,backup,tmp,quarantine,library_validate_generation)?PLZ_CONFIG_OK:PLZ_CONFIG_IO;
 }
 
 void plz_display_text(char*out,size_t cap,const char*in,size_t input_cap){

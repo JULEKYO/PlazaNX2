@@ -49,3 +49,9 @@ pozostaje nietknięty.
 
 Podmiana root hbmenu.nro dopiero po zaakceptowaniu testu. Do jej wykonania
 potrzebna będzie kopia oryginalnego hbmenu.nro i osobna instrukcja recovery.
+
+## Test regresji po R34
+- [ ] Muzyka i efekty nie przerywają podczas szybkiego przewijania i zmiany stron; okładki pojawiają się bez zatrzymania nawigacji.
+- [ ] Zmień głośność, motyw oraz ulubione kilka razy i uruchom Plaza ponownie: ostatni stan musi zostać odtworzony.
+- [ ] Na Home widać aplikacje i ikony folderów. Gry pojawiają się we właściwych folderach, rozpoznane NUP-y w Games lub Unknown games, a przypięta gra jest dostępna na Home.
+- [ ] Nie testuj jeszcze uruchomienia gry z ważnym zapisem Ocarina of Time; Plaza nie modyfikuje zapisów i nie potwierdza zgodności przed rzeczywistym testem sprawdzonego backendu.

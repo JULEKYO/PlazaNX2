@@ -16,7 +16,7 @@
 #define ENTRY_CAP 100000u
 #define STEP_CAP 128u
 typedef struct { DIR *dir; char relative[PLZ_PATH_CAP-6]; } Level;
-struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found; void *context;bool recovery; };
+struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found; void *context;bool recovery,switch_first; };
 static unsigned char lower(unsigned char x){return x>='A'&&x<='Z'?(unsigned char)(x+32):x;}
 static bool prefix(const char *s,const char *p){while(*p){if(!*s||lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;}return *s==0||*s=='/';}
 static bool equals(const char *s,const char *p){while(*s&&*p)if(lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;return !*s&&!*p;}
@@ -67,7 +67,7 @@ static PlzHeaderStatus header(const char*path,PlzEntryKind kind,uint64_t*bytes){
  /* Published draft v1: inspect header size and overall file extent only. */
  if(b[4]!=128||b[5]!=0||b[6]!=1||b[7]!=0)return PLZ_HEADER_UNSUPPORTED;
  uint64_t toc=le64(b+8),toc_bytes=le64(b+16),blob=le64(b+56),extent=le64(b+64);
- if(extent!=*bytes||toc!=128||toc>extent||toc_bytes>extent-toc||blob<toc+toc_bytes||blob>extent||blob%16||!le32(b+72))
+ if(extent<*bytes||toc!=128||toc>extent||toc_bytes>extent-toc||blob<toc+toc_bytes||blob>extent||blob%16||!le32(b+72))
     return PLZ_HEADER_MALFORMED;
  if(le32(b+76))return PLZ_HEADER_UNSUPPORTED;
  return PLZ_HEADER_RECOGNIZED;
@@ -113,7 +113,10 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
  if(n<0||(size_t)n>=sizeof canonical){s->stats.depth_skipped++;return;}
  if(kind!=PLZ_HOME_BREW&&!plz_inventory_path_allowed(canonical)){s->stats.excluded++;return;}
  const char*name=strrchr(rel,'/');name=name?name+1:rel;
- PlzScanItem item={.path=canonical,.display_name=name,.kind=kind};
+ char display[PLZ_NAME_CAP];size_t name_len=strlen(name);
+ if(kind==PLZ_NUP_INVENTORY&&name>rel&&(equals(name,"00")||equals(name,"01")||equals(name,"000")||equals(name,"001"))){const char*end=name-1,*start=end;while(start>rel&&start[-1]!='/')start--;if(end>start){name=start;name_len=(size_t)(end-start);}}
+ plz_display_text(display,sizeof display,name,name_len);
+ PlzScanItem item={.path=canonical,.display_name=display[0]?display:"Unnamed item",.kind=kind};
  item.status=header(local,kind,&item.bytes);
  if(!s->recovery&&item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW)item.hbmenu_favourite=marker_for_nro(rel,local);
  PlzNroMetadata meta={0};
@@ -132,13 +135,32 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
 /* Private profile roots are never traversed, even if they contain files
    with a game-like suffix; only the backend's known ordinary NRO is probed. */
 static bool backend_root(const char*r){return equals(r,"switch/nx2-brerun")||equals(r,"switch/nx2-brerun-test")||equals(r,"iz2s/modules/nx2-brerun")||equals(r,"iz2s/modules/nx2-brerun-test");}
-static bool reserved(const char*r){return plz_inventory_reserved_relative(r)||suffix(r,".nxbrerun")||backend_root(r);}
+static bool reserved(const char*r){return plz_inventory_reserved_relative(r)||plz_inventory_private_relative(r)||suffix(r,".nxbrerun")||backend_root(r);}
+static bool library_backend(const char*r){return plz_nup_library_relative(r)&&!prefix(r,"Games");}
+/* Ordinary /switch applications can legitimately sit in a folder named
+   "config", "bin" or "plugins". Exclude real protected roots and private
+   save/profile/ROM image components, not every generic tool folder name. */
+static bool ordinary_homebrew_dir(const char*r){
+ if(!prefix(r,"switch")||library_backend(r)||backend_root(r)||plz_inventory_reserved_relative(r))return false;
+ const char*blocked[]={"save","saves","savedata","save_data","profile","profiles","romfs","exefs"};
+ const char*p=r;while(*p){const char*slash=strchr(p,'/');size_t n=slash?(size_t)(slash-p):strlen(p);
+  char part[PLZ_PATH_CAP];if(n>=sizeof part)return false;memcpy(part,p,n);part[n]=0;
+  if(suffix(part,".nxbrerun"))return false;
+  for(size_t i=0;i<sizeof blocked/sizeof*blocked;i++)if(equals(part,blocked[i]))return false;
+  if(!slash)break;
+  p=slash+1;
+ }
+ return true;
+}
+static bool backend_nro(const char*r){return equals(r,"switch/nx2-relink/nx2-relink.nro")||equals(r,"switch/nx2-brerun/nx2-brerun.nro")||equals(r,"switch/nx2-brerun-test/nx2-brerun.nro")||equals(r,"iz2s/modules/nx2-brerun/nx2-brerun.nro")||equals(r,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro");}
+
 
 PlzScan *plz_scan_new_mode(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,bool recovery){
  if(!root||!*root||strlen(root)>=ROOT_CAP)return NULL;
  PlzScan*s=calloc(1,sizeof*s);if(!s)return NULL;strcpy(s->root,root);
  s->depth=max_depth&&max_depth<DEPTH_CAP?max_depth:DEPTH_CAP;s->limit=max_entries&&max_entries<ENTRY_CAP?max_entries:ENTRY_CAP;s->found=found;s->context=context;s->recovery=recovery;
  struct stat st;if(lstat(root,&st)||!S_ISDIR(st.st_mode)||!push(s,"")){stop(s,PLZ_SCAN_PARTIAL);s->stats.errors++;}
+ else {char first[ROOT_CAP+PLZ_PATH_CAP];if(make_path(s,"switch",first,sizeof first)&&!lstat(first,&st)&&S_ISDIR(st.st_mode)&&!S_ISLNK(st.st_mode))s->switch_first=push(s,"switch");}
  return s;
 }
 PlzScan *plz_scan_new(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context){return plz_scan_new_mode(root,max_depth,max_entries,found,context,false);}
@@ -152,12 +174,13 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
   if(!d){if(errno)s->stats.errors++;closedir(l->dir);s->count--;continue;}
   if(!strcmp(d->d_name,".")||!strcmp(d->d_name,".."))continue;
   s->stats.visited++;
+  if(s->switch_first&&!*l->relative&&!strcmp(d->d_name,"switch"))continue;
   char rel[PLZ_PATH_CAP-6],path[ROOT_CAP+PLZ_PATH_CAP];
   int n=snprintf(rel,sizeof rel,"%s%s%s",l->relative,*l->relative?"/":"",d->d_name);
   if(n<0||(size_t)n>=sizeof rel||strchr(d->d_name,'/')||!make_path(s,rel,path,sizeof path)){s->stats.depth_skipped++;continue;}
   struct stat st;if(lstat(path,&st)){s->stats.errors++;continue;}if(S_ISLNK(st.st_mode)){s->stats.symlinks++;continue;}
   if(S_ISDIR(st.st_mode)){
-   if(reserved(rel)||(s->recovery&&!prefix(rel,"switch"))){
+   if((reserved(rel)&&!ordinary_homebrew_dir(rel)&&!(backend_root(rel)&&library_backend(rel)&&!s->recovery))||(s->recovery&&!prefix(rel,"switch"))){
     s->stats.excluded++;
     if(!s->recovery&&backend_root(rel)){
      char item[PLZ_PATH_CAP-6],file[ROOT_CAP+PLZ_PATH_CAP];
@@ -171,9 +194,10 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
   }else if(S_ISREG(st.st_mode)){
    if(equals(rel,"switch/Plaza-NX2/Plaza-NX2.nro"))continue;
    if(s->recovery){if(prefix(rel,"switch")&&suffix(rel,".nro"))emit_file(s,rel,path,PLZ_HOME_BREW);continue;}
-   if(suffix(rel,".nup"))emit_file(s,rel,path,PLZ_NUP_INVENTORY);
+   char canonical[PLZ_PATH_CAP];int cn=snprintf(canonical,sizeof canonical,"sdmc:/%s",rel);
+   if(cn>0&&(size_t)cn<sizeof canonical&&plz_nup_candidate_path(canonical))emit_file(s,rel,path,PLZ_NUP_INVENTORY);
    else if((suffix(rel,".nsp")||suffix(rel,".nsz")||suffix(rel,".xci"))&&!suffix(rel,".update.nsp")&&!suffix(rel,".update.nsz")&&!suffix(rel,".update.xci"))emit_file(s,rel,path,PLZ_ARCHIVE_INVENTORY);
-   else if(prefix(rel,"switch")&&suffix(rel,".nro"))emit_file(s,rel,path,PLZ_HOME_BREW);
+   else if(backend_nro(rel)||(prefix(rel,"switch")&&!library_backend(rel)&&suffix(rel,".nro")))emit_file(s,rel,path,PLZ_HOME_BREW);
   }
  }
  return s->state;
@@ -198,7 +222,7 @@ bool plz_scan_revalidate_nro(const char*root,const char*canonical){
  while(*p){
   const char*slash=strchr(p,'/');size_t part=slash?(size_t)(slash-p):strlen(p);
   if(!part||(part==1&&p[0]=='.')||(part==2&&p[0]=='.'&&p[1]=='.')||full+part+2>sizeof path)return false;
-  size_t plen=(size_t)(p-rel)+part;if(plen>=sizeof prefix_path)return false;memcpy(prefix_path,rel,plen);prefix_path[plen]=0;if(reserved(prefix_path)&&!(backend&&backend_root(prefix_path)))return false;
+  size_t plen=(size_t)(p-rel)+part;if(plen>=sizeof prefix_path)return false;memcpy(prefix_path,rel,plen);prefix_path[plen]=0;if(reserved(prefix_path)&&!ordinary_homebrew_dir(prefix_path)&&!(backend&&backend_root(prefix_path)))return false;
   memcpy(path+full,p,part);full+=part;path[full]=0;
   if(lstat(path,&st)||S_ISLNK(st.st_mode))return false;
   if(!slash){if(!S_ISREG(st.st_mode))return false;break;}
@@ -225,7 +249,7 @@ bool plz_scan_read_nro_icon(const char*root,const char*canonical,unsigned char*i
 
 bool plz_scan_read_nup_icon(const char*root,const char*canonical,unsigned char*icon,size_t cap,size_t*size){
  if(size)*size=0;
- if(!root||!*root||strlen(root)>=ROOT_CAP||!canonical||strncmp(canonical,"sdmc:/",6)||strlen(canonical)>=PLZ_PATH_CAP||!suffix(canonical,".nup")||!icon||!size)return false;
+ if(!root||!*root||strlen(root)>=ROOT_CAP||!canonical||strncmp(canonical,"sdmc:/",6)||strlen(canonical)>=PLZ_PATH_CAP||!plz_nup_candidate_path(canonical)||!plz_inventory_path_allowed(canonical)||!icon||!size)return false;
  const char*rel=canonical+6;if(!*rel||strchr(rel,'\\')||strchr(rel,':')||strchr(rel,'"'))return false;
  char path[ROOT_CAP+PLZ_PATH_CAP],prefix_path[PLZ_PATH_CAP];struct stat st;
  if(lstat(root,&st)||!S_ISDIR(st.st_mode))return false;
@@ -233,7 +257,7 @@ bool plz_scan_read_nup_icon(const char*root,const char*canonical,unsigned char*i
  size_t full=(size_t)n;const char*p=rel;
  while(*p){const char*slash=strchr(p,'/');size_t part=slash?(size_t)(slash-p):strlen(p);
   if(!part||(part==1&&p[0]=='.')||(part==2&&p[0]=='.'&&p[1]=='.')||full+part+2>sizeof path)return false;
-  size_t plen=(size_t)(p-rel)+part;if(plen>=sizeof prefix_path)return false;memcpy(prefix_path,rel,plen);prefix_path[plen]=0;if(reserved(prefix_path))return false;
+  size_t plen=(size_t)(p-rel)+part;if(plen>=sizeof prefix_path)return false;memcpy(prefix_path,rel,plen);prefix_path[plen]=0;if(reserved(prefix_path)&&!(backend_root(prefix_path)&&library_backend(prefix_path)))return false;
   memcpy(path+full,p,part);full+=part;path[full]=0;if(lstat(path,&st)||S_ISLNK(st.st_mode))return false;
   if(!slash){if(!S_ISREG(st.st_mode))return false;break;}
   if(!S_ISDIR(st.st_mode)||!slash[1])return false;

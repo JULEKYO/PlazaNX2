@@ -48,6 +48,7 @@ PlazaAudioResult plazaAudioPlayMusic(PlazaAudioMixer *m,const char *path,unsigne
 PlazaAudioResult plazaAudioStopMusic(PlazaAudioMixer *m,unsigned fade_ms);
 PlazaAudioResult plazaAudioPlaySfx(PlazaAudioMixer *m,const char *path);
 void plazaAudioStopSfx(PlazaAudioMixer *m);
+void plazaAudioClearSfxCache(PlazaAudioMixer *m);
 PlazaAudioResult plazaAudioSetGains(PlazaAudioMixer *m,unsigned music_pct,unsigned sfx_pct);
 /* Writes exactly 'frames' interleaved stereo PCM16 frames including silence.
  * frames must be <= PLAZA_AUDIO_MAX_FRAMES. Zero frames is a no-op. */

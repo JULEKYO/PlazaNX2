@@ -52,11 +52,12 @@ int main(void){
  assert(!plz_installed_ns_icon(ns,8,raw,0x20000,&n)&&n==0);
  assert(p.metadata(p.ctx,10,&m)&&!strcmp(m.name,"Switch 2 Edition title")&&m.platform==PLZ_PLATFORM_SWITCH2&&m.icon_available);
  assert(plz_installed_ns_icon(ns,10,raw,0x20000,&n)&&n==sizeof png);
+ PlzInstalledNs*worker=plz_installed_ns_open_icons();assert(worker&&plz_installed_ns_decode_icon(worker,10,ico)&&ico->h==21&&ico->w==7);assert(!plz_installed_ns_decode_icon(worker,8,ico)&&!ico->w);plz_installed_ns_close(worker);
  assert(p.metadata(p.ctx,11,&m)&&m.platform==PLZ_PLATFORM_UNKNOWN);
  assert(p.metadata(p.ctx,9,&m)&&!strcmp(m.name,"Legacy localized title")&&m.icon_available);
  assert(plz_installed_ns_icon(ns,9,raw,0x20000,&n)&&n==sizeof jpeg);
  assert(!plz_installed_ns_icon(ns,1,raw,8,&n)&&n==0);
  unsigned char*data=malloc(0x6000);assert(data);assert(!plz_nacp_inflate_titles(compressed,sizeof compressed,data,0x5fff));assert(plz_nacp_inflate_titles(compressed,sizeof compressed,data,0x6000));assert(!plz_nacp_inflate_titles(short_stream,sizeof short_stream,data,0x6000));assert(!plz_nacp_inflate_titles(oversized,sizeof oversized,data,0x6000));
- free(data);free(raw);free(ico);plz_installed_ns_close(ns);assert(closed==1&&calls<300);
+ free(data);free(raw);free(ico);plz_installed_ns_close(ns);assert(closed==2&&calls<300);
  puts("PASS compressed localized and extended NACP titles, invalid sizes, icon decode fallback legacy/alternate/174/fresh storage, PNG and unsupported formats");
 }

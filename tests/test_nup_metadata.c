@@ -29,6 +29,13 @@ int main(void){
  assert(plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base)&&base&&!strcmp(m.name,"Sample game")&&!strcmp(m.publisher,"Maker")&&!strcmp(m.version,"1.0")&&n==sizeof png&&!memcmp(image,png,n));
  Found f={0};PlzScan*s=plz_scan_new(root,0,0,found,&f);assert(s);while(plz_scan_step(s,8)==PLZ_SCAN_ACTIVE){}assert(f.found==1);plz_scan_free(s);
  assert(plz_scan_read_nup_icon(root,"sdmc:/test.nup",image,sizeof image,&n)&&n==sizeof png);
+ /* The first segment may contain all metadata even though package data
+    extends beyond it; only read ranges physically available in this file. */
+ char split[256];snprintf(split,sizeof split,"%s/test.nup.001",root);le(raw+64,blob+used+8192,8);write_file(split,raw,blob+used);
+ assert(plz_nup_metadata_read(split,&m,image,sizeof image,&n,&base)&&base&&!strcmp(m.name,"Sample game")&&n==sizeof png);
+ assert(plz_scan_read_nup_icon(root,"sdmc:/test.nup.001",image,sizeof image,&n)&&n==sizeof png);
+ write_file(split,raw,blob+used-1);assert(!plz_nup_metadata_read(split,&m,image,sizeof image,&n,&base)&&!m.icon_available&&!n);
+ assert(!plz_scan_read_nup_icon(root,"sdmc:/test.nup.001",image,sizeof image,&n));assert(!unlink(split));le(raw+64,blob+used,8);
  t[47]=1;write_file(p,raw,blob+used);assert(!plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base)&&!m.icon_available&&!n);t[47]=0;
  le(pack+32,UINT64_MAX,8);hash_toc(raw,toc_len);write_file(p,raw,blob+used);assert(!plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base));
  le(pack+32,blob,8);pack[24]=1;pack[25]=1;hash_toc(raw,toc_len);write_file(p,raw,blob+used);assert(plz_nup_metadata_read(p,&m,image,sizeof image,&n,&base)&&!base);

@@ -38,6 +38,18 @@ int main(int argc,char**argv){
   PlzMenuLayout l;assert(plz_menu_layout((PlzStyle)s,32,1,&l));
   plz_raster_clear(&r,0x010203);plz_menu_paint(&l,NULL,entries,32,&p);
   hashes[s]=hash(pixels,stride,w,h);
+  /* Gold mark is real pixels, not text, restricted to the favourite tile corner. */
+  PlzRect marker=l.tiles[0];unsigned gold=0;
+  for(int y=marker.y;y<marker.y+34&&y<marker.y+marker.h;y++)
+   for(int x=marker.x+marker.w-36;x<marker.x+marker.w;x++)
+    if(rgb(pixels,stride,x,y+40)==0xffd36b)gold++;
+  assert(gold>10);
+  entries[0].favourite=false;plz_menu_paint(&l,NULL,entries,32,&p);
+  for(int y=marker.y;y<marker.y+34&&y<marker.y+marker.h;y++)
+   for(int x=marker.x+marker.w-36;x<marker.x+marker.w;x++)
+    assert(rgb(pixels,stride,x,y+40)!=0xffd36b);
+  entries[0].favourite=true;plz_menu_paint(&l,NULL,entries,32,&p);
+
   for(unsigned j=0;j<s;j++)assert(hashes[j]!=hashes[s]);
   guard(pixels,stride,w,h);check_alpha(pixels,stride,w,h);
   for(int x=0;x<w;x++){assert(rgb(pixels,stride,x,0)==0x010203);assert(rgb(pixels,stride,x,799)==0x010203);}

@@ -2,8 +2,9 @@
 #ifndef PLZ_LIBRARY_VIEW_H
 #define PLZ_LIBRARY_VIEW_H
 #include "session.h"
-typedef enum { PLZ_VIEW_ALL,PLZ_VIEW_HOMEBREW,PLZ_VIEW_GAMES,PLZ_VIEW_FAVOURITES,PLZ_VIEW_HIDDEN,PLZ_VIEW_FOLDER,PLZ_VIEW_FOLDERS,PLZ_VIEW_SWITCH1,PLZ_VIEW_SWITCH2,PLZ_VIEW_UNKNOWN_GAMES,PLZ_VIEW_COUNT } PlzViewKind;
-typedef struct {PlzViewKind kind;PlzSortMode sort;uint32_t folder;size_t selected;size_t count;size_t index[PLZ_LIBRARY_MAX];bool generated_folder,scoped_sort,homebrew_sort_known;PlzSortMode restore_sort,homebrew_sort;} PlzLibraryView;
+typedef enum { PLZ_VIEW_ALL,PLZ_VIEW_HOMEBREW,PLZ_VIEW_GAMES,PLZ_VIEW_FAVOURITES,PLZ_VIEW_HIDDEN,PLZ_VIEW_FOLDER,PLZ_VIEW_FOLDERS,PLZ_VIEW_SWITCH1,PLZ_VIEW_SWITCH2,PLZ_VIEW_UNKNOWN_GAMES,PLZ_VIEW_HOME,PLZ_VIEW_COUNT } PlzViewKind;
+#define PLZ_VIEW_MAX (PLZ_LIBRARY_MAX+PLZ_FOLDER_MAX+3u)
+typedef struct {PlzViewKind kind;PlzSortMode sort;uint32_t folder;size_t selected;size_t count;size_t index[PLZ_VIEW_MAX];bool generated_folder,scoped_sort,homebrew_sort_known,home_origin;PlzSortMode restore_sort,homebrew_sort;} PlzLibraryView;
 void plz_library_view_init(PlzLibraryView *view);
 bool plz_library_view_rebuild(PlzLibraryView *view,const PlzLibrary *library);
 bool plz_library_view_select(PlzLibraryView *view,const PlzLibrary *library,PlzViewKind kind,uint32_t folder);

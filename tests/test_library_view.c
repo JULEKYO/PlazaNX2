@@ -26,7 +26,7 @@ static void automatic_folders(void){
  assert(plz_library_view_open_folder(&v,l,auto1->id)&&v.generated_folder&&v.kind==PLZ_VIEW_SWITCH1&&v.sort==PLZ_SORT_RECENT&&v.count==3);
  assert(!strcmp(plz_library_view_entry(&v,l,0)->path,second)&&!strcmp(plz_library_view_entry(&v,l,1)->path,first)&&!strcmp(plz_library_view_entry(&v,l,2)->path,third));
  assert(plz_library_view_open_folder(&v,l,auto2->id)&&v.count==1&&!strcmp(plz_library_view_entry(&v,l,0)->path,fourth));
- assert(plz_library_view_select(&v,l,PLZ_VIEW_UNKNOWN_GAMES,0)&&v.count==1&&!strcmp(plz_library_view_entry(&v,l,0)->path,fifth)&&!v.generated_folder&&v.sort==PLZ_SORT_NAME_ASC);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_UNKNOWN_GAMES,0)&&v.count==1&&!strcmp(plz_library_view_entry(&v,l,0)->path,fifth)&&!v.generated_folder&&v.sort==PLZ_SORT_RECENT);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOMEBREW,0)&&v.sort==PLZ_SORT_FAVOURITES&&!strcmp(plz_library_view_entry(&v,l,0)->path,"sdmc:/switch/z.nro"));
  assert(plz_library_view_sort(&v,l,PLZ_SORT_NAME_ASC)&&plz_library_view_select(&v,l,PLZ_VIEW_ALL,0)&&plz_library_view_select(&v,l,PLZ_VIEW_HOMEBREW,0)&&v.sort==PLZ_SORT_NAME_ASC);
  char dir[]="/tmp/plz-autofolder-XXXXXX";assert(mkdtemp(dir));assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);plz_library_free(l);

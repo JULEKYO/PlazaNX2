@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "layout_config.h"
+#include "../core/config_replace.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,7 +37,7 @@ bool plz_layout_adjust(PlzLayoutSpec*s,size_t i,int direction){
 }
 PlzLayoutResult plz_layout_read(const char*file,PlzLayoutSpec*out){
  if(!file||!out)return PLZ_LAYOUT_IO;
- struct stat st;if(lstat(file,&st))return errno==ENOENT?PLZ_LAYOUT_MISSING:PLZ_LAYOUT_IO;
+ struct stat st;if(plz_config_stat(file,&st))return errno==ENOENT?PLZ_LAYOUT_MISSING:PLZ_LAYOUT_IO;
  if(!S_ISREG(st.st_mode)||st.st_size<=0||st.st_size>MAX_TEXT)return PLZ_LAYOUT_INVALID;
  FILE*f=fopen(file,"rb");if(!f)return PLZ_LAYOUT_IO;char b[MAX_TEXT+1];size_t n=fread(b,1,MAX_TEXT,f);bool ok=fgetc(f)==EOF&&!ferror(f);if(fclose(f))ok=false;
  if(!ok||n==0||memchr(b,0,n))return PLZ_LAYOUT_INVALID;
@@ -60,20 +61,31 @@ static bool path(char*out,const char*d,const char*n){if(!d||!*d)return false;
 #ifdef __SWITCH__
  if(strcmp(d,"sdmc:/switch/Plaza-NX2/config"))return false;
 #endif
- struct stat s;if(lstat(d,&s)||!S_ISDIR(s.st_mode))return false;int ret=snprintf(out,2048,"%s/%s",d,n);return ret>0&&ret<2048;}
-PlzLayoutResult plz_layout_load(const char*d,PlzLayoutSpec*out){char p[2048];if(!path(p,d,"layout.v1"))return PLZ_LAYOUT_IO;return plz_layout_read(p,out);}
+ struct stat s;if(plz_config_stat(d,&s)||!S_ISDIR(s.st_mode))return false;int ret=snprintf(out,2048,"%s/%s",d,n);return ret>0&&ret<2048;}
+PlzLayoutResult plz_layout_load(const char*d,PlzLayoutSpec*out){
+ char p[2048],bak[2048],tmp[2048];if(!out||!path(p,d,"layout.v1")||!path(bak,d,"layout.v1.bak")||!path(tmp,d,"layout.v1.tmp"))return PLZ_LAYOUT_IO;
+ PlzLayoutResult r=plz_layout_read(p,out);if(r!=PLZ_LAYOUT_MISSING&&r!=PLZ_LAYOUT_INVALID)return r;
+ PlzLayoutResult b=plz_layout_read(bak,out);if(b==PLZ_LAYOUT_OK)return b;
+ if(r==PLZ_LAYOUT_MISSING&&b==PLZ_LAYOUT_MISSING&&plz_layout_read(tmp,out)==PLZ_LAYOUT_OK)return PLZ_LAYOUT_OK;
+ return b==PLZ_LAYOUT_MISSING?r:b;
+}
+static PlzReplaceState layout_validate_generation(const char*p){
+ PlzLayoutSpec x;PlzLayoutResult r=plz_layout_read(p,&x);
+ return r==PLZ_LAYOUT_OK?PLZ_REPLACE_VALID:r==PLZ_LAYOUT_MISSING?PLZ_REPLACE_MISSING:r==PLZ_LAYOUT_INVALID?PLZ_REPLACE_INVALID:PLZ_REPLACE_IO;
+}
 PlzLayoutResult plz_layout_save(const char*d,const PlzLayoutSpec*s){
- char p[2048],tmp[2048];if(!plz_layout_valid(s)||!path(p,d,"layout.v1")||!path(tmp,d,"layout.v1.tmp"))return PLZ_LAYOUT_INVALID;
- PlzLayoutSpec previous;PlzLayoutResult r=plz_layout_read(p,&previous);if(r!=PLZ_LAYOUT_OK&&r!=PLZ_LAYOUT_MISSING)return r;
+ char p[2048],bak[2048],tmp[2048],quarantine[2048];if(!plz_layout_valid(s)||!path(p,d,"layout.v1")||!path(bak,d,"layout.v1.bak")||
+    !path(tmp,d,"layout.v1.tmp")||!path(quarantine,d,"layout.v1.corrupt"))return PLZ_LAYOUT_INVALID;
+ PlzReplaceState prepared=plz_config_prepare(d,p,bak,tmp,quarantine,layout_validate_generation);
+ if(prepared!=PLZ_REPLACE_VALID)return prepared==PLZ_REPLACE_INVALID?PLZ_LAYOUT_INVALID:PLZ_LAYOUT_IO;
  FILE*f=fopen(tmp,"wbx");if(!f)return PLZ_LAYOUT_IO;
  bool ok=fprintf(f,"version=1\n")>0;
  for(size_t i=0;i<FIELD_COUNT&&ok;i++)ok=fprintf(f,"%s=%d\n",keys[i],plz_layout_field_value(s,i))>0;
  if(ok&&fflush(f))ok=false;
-#ifndef __SWITCH__
  if(ok&&fsync(fileno(f)))ok=false;
-#endif
  if(fclose(f))ok=false;
- if(!ok||rename(tmp,p)){remove(tmp);return PLZ_LAYOUT_IO;}return PLZ_LAYOUT_OK;
+ if(!ok){remove(tmp);return PLZ_LAYOUT_IO;}
+ return plz_config_commit(d,p,bak,tmp,quarantine,layout_validate_generation)?PLZ_LAYOUT_OK:PLZ_LAYOUT_IO;
 }
 static void rect(const PlzPaint*p,int x,int y,int w,int h,int r,uint32_t c){p->rect(p->ctx,(PlzRect){x,y,w,h},r,c);}
 static void txt(const PlzPaint*p,int x,int y,int w,int h,int sz,uint32_t c,const char*s){p->text(p->ctx,(PlzRect){x,y,w,h},sz,c,PLZ_TEXT_LEFT,s);}

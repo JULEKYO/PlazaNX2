@@ -38,3 +38,6 @@ advanced features remain explicitly deferred; they are not claimed as tested.
 Release acceptance requires a current native build and physical Switch 2
 validation of startup, exit/re-entry, preferences, ordinary launch and the
 direct kaiHEN Hot Reload action.
+
+## R35 device-feedback pass
+R34 was positively received for its updated visuals; actual device playback and icon loading exposed follow-up performance issues, and persistence and library organization need another acceptance test. R35 preserves the approved layout and improves bounded audio buffering, asynchronous cover loading, safe FAT-compatible config writes and navigation. All new fixes require a fresh native build and physical test. Existing BreRun saves remain untouched.

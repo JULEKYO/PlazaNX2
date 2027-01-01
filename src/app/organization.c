@@ -13,7 +13,7 @@ uint32_t plz_org_color(size_t i){return i<plz_org_color_count()?colors[i]:colors
 const char*plz_org_color_name(size_t i){return i<plz_org_color_count()?color_names[i]:"";}
 static void add(PlzOrganization*o,PlzOrgAction a){if(o->count<sizeof o->actions/sizeof o->actions[0])o->actions[o->count++]=a;}
 const char*plz_org_action_name(PlzOrgAction a){
- switch(a){case PLZ_ORG_CREATE:return "Create virtual folder";case PLZ_ORG_RENAME_FOLDER:return "Rename folder";case PLZ_ORG_DELETE_FOLDER:return "Delete virtual folder";case PLZ_ORG_MOVE:return "Move to folder";case PLZ_ORG_REMOVE:return "Remove from folder";case PLZ_ORG_HIDE:return "Hide / unhide entry";case PLZ_ORG_FAVOURITE:return "Toggle favourite";case PLZ_ORG_SORT_ASC:return "Sort: name A-Z";case PLZ_ORG_SORT_DESC:return "Sort: name Z-A";case PLZ_ORG_SORT_FAV:return "Sort: favourites first";case PLZ_ORG_SORT_DISCOVERY:return "Sort: manual order";case PLZ_ORG_SORT_CATEGORY:return "Sort: category";case PLZ_ORG_SORT_RECENT:return "Sort: recently played / requested";case PLZ_ORG_EARLIER:return "Move earlier";case PLZ_ORG_LATER:return "Move later";case PLZ_ORG_SHOW_INFO:return "Information / custom icon";case PLZ_ORG_IMPORT_STARS:return "Import HBMenu favourites";case PLZ_ORG_ALIAS:return "Rename display label";case PLZ_ORG_CLEAR_ALIAS:return "Restore original title";case PLZ_ORG_FOLDER_COLOR:return "Folder color";case PLZ_ORG_FOLDER_ICON:return "Folder icon";case PLZ_ORG_FOLDER_STYLE:return "Folder presentation";}return "Unavailable";
+ switch(a){case PLZ_ORG_CREATE:return "Create virtual folder";case PLZ_ORG_RENAME_FOLDER:return "Rename folder";case PLZ_ORG_DELETE_FOLDER:return "Delete virtual folder";case PLZ_ORG_MOVE:return "Move to folder";case PLZ_ORG_REMOVE:return "Remove from folder";case PLZ_ORG_HIDE:return "Hide / unhide entry";case PLZ_ORG_FAVOURITE:return "Toggle favourite";case PLZ_ORG_SORT_ASC:return "Sort: name A-Z";case PLZ_ORG_SORT_DESC:return "Sort: name Z-A";case PLZ_ORG_SORT_FAV:return "Sort: favourites first";case PLZ_ORG_SORT_DISCOVERY:return "Sort: manual order";case PLZ_ORG_SORT_CATEGORY:return "Sort: category";case PLZ_ORG_SORT_RECENT:return "Sort: recently played / requested";case PLZ_ORG_EARLIER:return "Move earlier";case PLZ_ORG_LATER:return "Move later";case PLZ_ORG_SHOW_INFO:return "Information / custom icon";case PLZ_ORG_IMPORT_STARS:return "Import HBMenu favourites";case PLZ_ORG_ALIAS:return "Rename display label";case PLZ_ORG_CLEAR_ALIAS:return "Restore original title";case PLZ_ORG_FOLDER_COLOR:return "Folder color";case PLZ_ORG_FOLDER_ICON:return "Folder icon";case PLZ_ORG_FOLDER_STYLE:return "Folder presentation";case PLZ_ORG_PIN_HOME:return "Pin game to Home";case PLZ_ORG_UNPIN_HOME:return "Remove game from Home";}return "Unavailable";
 }
 const char*plz_org_key(size_t i){return i<plz_org_key_count()?keys[i]:"";}
 size_t plz_org_key_count(void){return sizeof keys/sizeof keys[0];}
@@ -25,9 +25,9 @@ void plz_org_open(PlzOrganization*o,const PlzLibraryView*v,const PlzLibrary*l){
  const PlzFolder*f=plz_library_view_folder(v,l,v->selected);
  if(!f&&v->kind==PLZ_VIEW_FOLDER)f=folder_by_id(l,v->folder);
  if(f&&folder_by_id(l,f->id)){o->folder=f->id;add(o,PLZ_ORG_RENAME_FOLDER);add(o,PLZ_ORG_DELETE_FOLDER);add(o,PLZ_ORG_FOLDER_COLOR);add(o,PLZ_ORG_FOLDER_ICON);}
- if(e){strcpy(o->identity,e->path);add(o,PLZ_ORG_MOVE);if(e->folder)add(o,PLZ_ORG_REMOVE);add(o,PLZ_ORG_HIDE);add(o,PLZ_ORG_FAVOURITE);add(o,PLZ_ORG_ALIAS);add(o,PLZ_ORG_SHOW_INFO);if(e->alias[0])add(o,PLZ_ORG_CLEAR_ALIAS);}
- if(v->sort==PLZ_SORT_DISCOVERY&&v->count&&(!f||folder_by_id(l,f->id))){if(v->selected)add(o,PLZ_ORG_EARLIER);if(v->selected+1<v->count)add(o,PLZ_ORG_LATER);}
- add(o,PLZ_ORG_FOLDER_STYLE);add(o,PLZ_ORG_IMPORT_STARS);add(o,PLZ_ORG_SORT_CATEGORY);add(o,PLZ_ORG_SORT_RECENT);add(o,PLZ_ORG_SORT_ASC);add(o,PLZ_ORG_SORT_DESC);add(o,PLZ_ORG_SORT_FAV);add(o,PLZ_ORG_SORT_DISCOVERY);
+ if(e){strcpy(o->identity,e->path);if(e->kind!=PLZ_HOME_BREW&&(e->on_home||!e->content_only))add(o,e->on_home?PLZ_ORG_UNPIN_HOME:PLZ_ORG_PIN_HOME);add(o,PLZ_ORG_MOVE);if(e->folder)add(o,PLZ_ORG_REMOVE);add(o,PLZ_ORG_HIDE);add(o,PLZ_ORG_FAVOURITE);add(o,PLZ_ORG_ALIAS);add(o,PLZ_ORG_SHOW_INFO);if(e->alias[0])add(o,PLZ_ORG_CLEAR_ALIAS);}
+ if(v->kind!=PLZ_VIEW_HOME&&v->sort==PLZ_SORT_DISCOVERY&&v->count&&(!f||folder_by_id(l,f->id))){if(v->selected)add(o,PLZ_ORG_EARLIER);if(v->selected+1<v->count)add(o,PLZ_ORG_LATER);}
+ add(o,PLZ_ORG_FOLDER_STYLE);add(o,PLZ_ORG_IMPORT_STARS);if(v->kind==PLZ_VIEW_HOME)return;add(o,PLZ_ORG_SORT_CATEGORY);add(o,PLZ_ORG_SORT_RECENT);add(o,PLZ_ORG_SORT_ASC);add(o,PLZ_ORG_SORT_DESC);add(o,PLZ_ORG_SORT_FAV);add(o,PLZ_ORG_SORT_DISCOVERY);
 }
 void plz_org_move(PlzOrganization*o,const PlzLibrary*l,int dx,int dy){
  if(!o)return;
@@ -44,12 +44,12 @@ void plz_org_backspace(PlzOrganization*o){
 }
 static PlzOrgOutcome done(PlzOrganization*o,PlzLibraryView*v,PlzLibrary*l,PlzResult r){
  o->result=r;if(r!=PLZ_OK)return PLZ_ORG_STAY;
- if(!plz_library_view_rebuild(v,l))plz_library_view_select(v,l,PLZ_VIEW_ALL,0);
+ if(!plz_library_view_rebuild(v,l))plz_library_view_select(v,l,v->home_origin?PLZ_VIEW_HOME:PLZ_VIEW_ALL,0);
  o->stage=PLZ_ORG_CLOSED;return PLZ_ORG_CHANGED;
 }
 PlzOrgOutcome plz_org_finish_name(PlzOrganization*o,PlzLibraryView*v,PlzLibrary*l){
  if(!o||!v||!l||o->stage!=PLZ_ORG_NAME)return PLZ_ORG_STAY;
- if(o->pending==PLZ_ORG_CREATE){uint32_t id=0;PlzResult r=plz_folder_create(l,o->name,0x597c9b,&id);if(r==PLZ_OK)plz_library_view_select(v,l,PLZ_VIEW_FOLDERS,0);return done(o,v,l,r);}
+ if(o->pending==PLZ_ORG_CREATE){uint32_t id=0;PlzResult r=plz_folder_create(l,o->name,0x597c9b,&id);if(r==PLZ_OK&&v->kind!=PLZ_VIEW_HOME)plz_library_view_select(v,l,PLZ_VIEW_FOLDERS,0);return done(o,v,l,r);}
  if(o->pending==PLZ_ORG_RENAME_FOLDER)return done(o,v,l,plz_folder_rename(l,o->folder,o->name));
  if(o->pending==PLZ_ORG_ALIAS)return done(o,v,l,plz_entry_alias(l,o->identity,o->name));
  return PLZ_ORG_STAY;
@@ -87,6 +87,7 @@ PlzOrgOutcome plz_org_accept(PlzOrganization*o,PlzLibraryView*v,PlzLibrary*l){
  case PLZ_ORG_CLEAR_ALIAS:return done(o,v,l,plz_entry_alias(l,o->identity,""));
  case PLZ_ORG_DELETE_FOLDER:o->selected=0;o->stage=PLZ_ORG_CONFIRM;return PLZ_ORG_STAY;
  case PLZ_ORG_MOVE:o->selected=0;o->stage=PLZ_ORG_FOLDER_PICK;return PLZ_ORG_STAY;
+ case PLZ_ORG_PIN_HOME:case PLZ_ORG_UNPIN_HOME:return done(o,v,l,plz_entry_on_home(l,o->identity,o->pending==PLZ_ORG_PIN_HOME));
  case PLZ_ORG_REMOVE:return done(o,v,l,plz_entry_folder(l,o->identity,0));
  case PLZ_ORG_HIDE:{const PlzEntry*e=plz_entry_find(l,o->identity);return done(o,v,l,e?plz_entry_hidden(l,o->identity,!e->hidden):PLZ_NOT_FOUND);}
  case PLZ_ORG_FAVOURITE:{const PlzEntry*e=plz_entry_find(l,o->identity);return done(o,v,l,e?plz_entry_favourite(l,o->identity,!e->favourite):PLZ_NOT_FOUND);}

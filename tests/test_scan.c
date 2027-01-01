@@ -42,7 +42,55 @@ static void inventory_exclusions(void){
  for(size_t i=sizeof dirs/sizeof*dirs;i>0;i--)rmdir_rel(root,dirs[i-1]);
  assert(!rmdir(root));
 }
+static void split_inventory(void){
+ char root[]="/tmp/plz-splits-XXXXXX";assert(mkdtemp(root));
+ const char*dirs[]={"Games","Games/Transfer Game","nx2-relink","iz2s","iz2s/modules","iz2s/modules/nx2-brerun","iz2s/modules/nx2-brerun/saves","nx2-brerun","nx2-brerun/games","nx2","switch","switch/nx2-brerun","switch/nx2-brerun/config","switch/nx2-relink"};
+ for(size_t i=0;i<sizeof dirs/sizeof*dirs;i++)mkdir_rel(root,dirs[i]);
+ unsigned char nup[128]={0};memcpy(nup,"NUP\1",4);put(nup,4,128,2);put(nup,6,1,2);put(nup,8,128,8);put(nup,16,16,8);put(nup,56,144,8);put(nup,64,10000,8);put(nup,72,1,4);
+ const char*files[]={"Games/Game.nup.001","Games/Other.nup.aa","Games/Part.nup.part1","Games/Flip.part1.nup","Games/Numeric.001.nup","Games/Legacy.nu0","Games/Transfer Game/001","nx2-relink/game.nup","iz2s/modules/nx2-brerun/game.nup","nx2-brerun/games/game.nup","nx2/game.nup","switch/nx2-brerun/game.nup","switch/nx2-relink/game.nup"};
+ for(size_t i=0;i<sizeof files/sizeof*files;i++)file_rel(root,files[i],nup,sizeof nup);
+ const char*skip[]={"Games/Game.nup.002","Games/Other.nup.ab","Games/Part.nup.part2","Games/Flip.part2.nup","Games/Numeric.002.nup","Games/Legacy.nu1","Games/Transfer Game/002","iz2s/modules/nx2-brerun/saves/secret.nup","switch/nx2-brerun/config/secret.nup","nx2-brerun/private.nup"};
+ /* Even a valid-looking header in an unapproved subsequent part or private
+    path must never be treated as a game or inspected. */
+ for(size_t i=0;i<sizeof skip/sizeof*skip;i++)file_rel(root,skip[i],nup,sizeof nup);
+ Counts c={.library=plz_library_new(32)};PlzScan*s=plz_scan_new(root,0,0,found,&c);assert(s&&c.library);
+ PlzScanState st;do{st=plz_scan_step(s,16);}while(st==PLZ_SCAN_ACTIVE);
+ assert(st==PLZ_SCAN_DONE&&c.n==sizeof files/sizeof*files&&plz_entry_count(c.library)==sizeof files/sizeof*files);
+ char path[2048];for(size_t i=0;i<sizeof files/sizeof*files;i++){snprintf(path,sizeof path,"sdmc:/%s",files[i]);const PlzEntry*e=plz_entry_find(c.library,path);assert(e&&e->kind==PLZ_NUP_INVENTORY&&e->platform==PLZ_PLATFORM_UNKNOWN&&!e->icon_available);}
+ assert(!strcmp(plz_entry_find(c.library,"sdmc:/Games/Transfer Game/001")->name,"Transfer Game"));
+ for(size_t i=0;i<sizeof skip/sizeof*skip;i++){snprintf(path,sizeof path,"sdmc:/%s",skip[i]);assert(!plz_entry_find(c.library,path));}
+ assert(plz_nup_candidate_path("sdmc:/Games/file.nup.000")&&plz_nup_candidate_path("sdmc:/Games/Name/00")&&!plz_nup_candidate_path("sdmc:/Other/Name/00"));
+ plz_scan_free(s);
+ /* First-part paths are real identities accepted by persistence as well. */
+ mkdir_rel(root,"plaza-test-config");snprintf(path,sizeof path,"%s/plaza-test-config",root);assert(plz_library_save(c.library,path)==PLZ_CONFIG_OK);plz_library_free(c.library);
+ c.library=plz_library_new(32);assert(c.library&&plz_library_load(c.library,path)==PLZ_CONFIG_OK&&plz_entry_count(c.library)==sizeof files/sizeof*files);plz_library_free(c.library);
+ remove_rel(root,"plaza-test-config/plz-library.v1");rmdir_rel(root,"plaza-test-config");
+ for(size_t i=0;i<sizeof files/sizeof*files;i++)remove_rel(root,files[i]);
+ for(size_t i=0;i<sizeof skip/sizeof*skip;i++)remove_rel(root,skip[i]);
+ for(size_t i=sizeof dirs/sizeof*dirs;i>0;i--)rmdir_rel(root,dirs[i-1]);
+ assert(!rmdir(root));puts("PASS known BreRun library folders, all first-part NUP patterns, incomplete header-only inventory, private and subsequent parts excluded");
+}
+typedef struct {unsigned total,nro;bool saw_game;} Ordered;
+static void order_found(const PlzScanItem*i,void*arg){Ordered*c=arg;if(i->status!=PLZ_HEADER_RECOGNIZED)return;c->total++;if(i->kind==PLZ_HOME_BREW){assert(!c->saw_game);c->nro++;}else c->saw_game=true;}
+static void homebrew_priority(void){
+ char root[]="/tmp/plz-hb-first-XXXXXX";assert(mkdtemp(root));
+ const char*dirs[]={"Games","switch","switch/Tools","switch/Tools/config","switch/Tools/bin","switch/Tools/saves"};
+ for(size_t i=0;i<sizeof dirs/sizeof*dirs;i++)mkdir_rel(root,dirs[i]);
+ unsigned char nro[128]={0};memcpy(nro+16,"NRO0",4);put(nro,24,sizeof nro,4);
+ const char*apps[]={"switch/Tools/config/Valid.nro","switch/Tools/bin/Second.nro","switch/Tools/Outer.nro","switch/Tools/saves/Private.nro"};
+ for(size_t i=0;i<sizeof apps/sizeof*apps;i++)file_rel(root,apps[i],nro,sizeof nro);
+ unsigned char nup[160]={0};memcpy(nup,"NUP\1",4);put(nup,4,128,2);put(nup,6,1,2);put(nup,8,128,8);put(nup,16,16,8);put(nup,56,144,8);put(nup,64,160,8);put(nup,72,1,4);file_rel(root,"Games/Before.nup",nup,sizeof nup);
+ Ordered c={0};PlzScan*s=plz_scan_new(root,0,0,order_found,&c);assert(s);
+ while(plz_scan_step(s,1)==PLZ_SCAN_ACTIVE){}assert(c.total==4&&c.nro==3&&c.saw_game);plz_scan_free(s);
+ assert(plz_scan_revalidate_nro(root,"sdmc:/switch/Tools/config/Valid.nro")&&plz_scan_revalidate_nro(root,"sdmc:/switch/Tools/bin/Second.nro")&&!plz_scan_revalidate_nro(root,"sdmc:/switch/Tools/saves/Private.nro"));
+ for(size_t i=0;i<sizeof apps/sizeof*apps;i++)remove_rel(root,apps[i]);
+ remove_rel(root,"Games/Before.nup");
+ for(size_t i=sizeof dirs/sizeof*dirs;i>0;i--)rmdir_rel(root,dirs[i-1]);
+ assert(!rmdir(root));puts("PASS ordinary /switch apps first, no duplicate traversal, nested config/bin apps included, private saves excluded");
+}
 int main(void){
+ homebrew_priority();
+ split_inventory();
  inventory_exclusions();
  char root[]="/tmp/plz-discover-XXXXXX";assert(mkdtemp(root));
  mkdir_rel(root,"switch");mkdir_rel(root,"Games");mkdir_rel(root,"Games/deep");mkdir_rel(root,"switch/nx2-brerun");mkdir_rel(root,"switch/nx2-brerun/saves");

@@ -70,6 +70,15 @@ int main(void) {
     render(m,out,2);expectSample(out,0,32767,32767);expectSample(out,1,30000,30000);
     assert(plazaAudioStats(m).clipped_samples==2);
     puts("PASS mono SFX one-shot, independent gain, bounded overlap, saturating mixer");
+    /* Cached click survives removal without touching SD, explicit reload clears it. */
+    assert(!unlink("mono.wav"));
+    assert(plazaAudioStopMusic(m,0)==PLAZA_AUDIO_OK);
+    assert(plazaAudioPlaySfx(m,"mono.wav")==PLAZA_AUDIO_OK);
+    render(m,out,4);for(unsigned i=0;i<3;i++)expectSample(out,i,mono[i],mono[i]);expectSample(out,3,0,0);
+    plazaAudioClearSfxCache(m);assert(plazaAudioPlaySfx(m,"mono.wav")==PLAZA_AUDIO_IO_ERROR);
+    wav("mono.wav",48000,1,mono,3,false,1,16);
+    assert(plazaAudioPlayMusic(m,"c.wav",0)==PLAZA_AUDIO_OK);
+    puts("PASS cached PCM reuse after source removal, explicit reload invalidates");
     assert(plazaAudioPlayMusic(m,"a.wav",1)==PLAZA_AUDIO_OK);
     render(m,out,49);
     expectSample(out,0,30000,30000);expectSample(out,48,16000,16000);

@@ -27,8 +27,8 @@ bool plz_nup_metadata_read(const char*local,PlzNroMetadata*out,unsigned char*ico
  FILE*f=fdopen(fd,"rb");if(!f){close(fd);return false;}bool ok=false;
  uint64_t size=(uint64_t)st.st_size;unsigned char super[128],toc[48],pack[64],selected[64]={0};
  if(!read_at(f,0,super,sizeof super)||memcmp(super,"NUP\x01",4)||le16(super+4)!=128||le16(super+6)!=1||le32(super+76)||!zero(super+96,32))goto end;
- uint64_t off=le64(super+8),len=le64(super+16),blob=le64(super+56);uint32_t count=le32(super+72);
- if(off!=128||len<48||len>TOC_MAX||len>size-off||blob<off+len||blob%16||blob>size||le64(super+64)!=size||!count||count>PACKAGE_MAX||(uint64_t)count*64>len-48)goto end;
+ uint64_t off=le64(super+8),len=le64(super+16),blob=le64(super+56),extent=le64(super+64);uint32_t count=le32(super+72);
+ if(off!=128||len<48||len>TOC_MAX||len>size-off||blob<off+len||blob%16||blob>extent||extent<size||!count||count>PACKAGE_MAX||(uint64_t)count*64>len-48)goto end;
  PlzSha256 h;plz_sha256_init(&h);unsigned char chunk[8192],digest[32];
  if(fseeko(f,(off_t)off,SEEK_SET))goto end;
  for(uint64_t left=len;left;){size_t take=left<sizeof chunk?(size_t)left:sizeof chunk;if(fread(chunk,1,take,f)!=take)goto end;plz_sha256_update(&h,chunk,take);left-=take;}
@@ -46,14 +46,14 @@ bool plz_nup_metadata_read(const char*local,PlzNroMetadata*out,unsigned char*ico
   uint32_t root=le32(pack+8),exe=le32(pack+12),rom=le32(pack+16);
   if(root>=dirs||(exe!=UINT32_MAX&&exe>=dirs)||(rom!=UINT32_MAX&&rom>=dirs))goto end;
   uint64_t mo=le64(pack+32),ml=le32(pack+40);
-  if(ml&&(mo<blob||mo%16||mo>size||ml>size-mo||ml>META_MAX))goto end;
+  if(ml&&(mo<blob||mo%16||mo>extent||ml>extent-mo||ml>META_MAX))goto end;
   if((!ml&&mo)||(!mo&&ml))goto end;
   for(uint32_t j=0;j<i;j++)if(ml&&meta_len[j]&&mo<meta_off[j]+meta_len[j]&&meta_off[j]<mo+ml)goto end;
   meta_off[i]=mo;meta_len[i]=ml;
   if(i==0)memcpy(selected,pack,64);
   if(pack[24]==0){if(++bases>1)goto end;memcpy(selected,pack,64);base=true;}
  }
- uint64_t pos=le64(selected+32),left=le32(selected+40);unsigned seen=0;if(base_present)*base_present=base;
+ uint64_t pos=le64(selected+32),left=le32(selected+40);if(left&&(pos>size||left>size-pos))goto end;unsigned seen=0;if(base_present)*base_present=base;
  while(left){
   unsigned char tlv[8];if(left<8||!read_at(f,pos,tlv,sizeof tlv)||le16(tlv+2))goto end;
   unsigned type=le16(tlv);uint32_t n=le32(tlv+4);pos+=8;left-=8;if(n>left)goto end;

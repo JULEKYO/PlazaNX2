@@ -90,6 +90,7 @@ Result threadCreate(Thread*,void(*)(void*),void*,void*,size_t,int,int);
 Result threadStart(Thread*);Result threadWaitForExit(Thread*);Result threadClose(Thread*);
 void mutexInit(Mutex*);void mutexLock(Mutex*);void mutexUnlock(Mutex*);
 void svcSleepThread(int64_t);
+void armDCacheFlush(void*,size_t);
 Result appletBeginBlockingHomeButtonShortAndLongPressed(int64_t);
 Result appletEndBlockingHomeButtonShortAndLongPressed(void);
 Result appletSetAutoSleepDisabled(bool);

@@ -122,7 +122,8 @@ int main(void){
  assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
  free(v5);assert(!unlink(p));bytes(p,good,n);assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);assert(!unlink(p));
  free(good);free(bad);plz_library_free(l);plz_library_free(loaded);plz_library_free(sentinel);
- assert(!unlink(bak)&&!unlink(outside)&&!rmdir(dir));
+ char corrupt[512];path(corrupt,dir,PRIMARY ".corrupt");prior=readall(corrupt,&bn);assert(bn==sizeof marker&&!memcmp(prior,marker,bn));free(prior);
+ assert(!unlink(corrupt)&&!unlink(bak)&&!unlink(outside)&&!rmdir(dir));
  puts("PASS versioned config roundtrip, stable IDs, CRC, validated duplicate/unknown fields, rollback, backup/recovery, exclusive temps, symlink/other-save guard");
  return 0;
 }

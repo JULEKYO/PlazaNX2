@@ -93,3 +93,6 @@ option only reads a user-supplied `homebrew-channel.wav` or
 No soundtrack is shipped; a missing selected file stops the previous track
 and shows the missing-file instructions. The choice saves alongside both gains,
 and pre-existing audio.v1 preferences default to Default / theme.
+
+## R35 playback timing
+Six 1024-frame PCM buffers reserve about 128 ms at 48 kHz. The worker refills before optional filesystem work, flushes PCM cache before submitting each buffer, caches short effects, and may retain up to 8 MiB of compressed local Opus data while decoding incrementally. A clocked host stress test artificially delayed release processing by 80 ms during 120 navigation events: zero underruns. This is not a measurement from a physical Switch 2.

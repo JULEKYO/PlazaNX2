@@ -11,7 +11,7 @@ static NWindow win;
 static unsigned loops,begins,ends,loads,system_launches,storage_reads,sd_opens,sd_closes,sd_reads,fs_inits,fs_exits;
 u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls;static bool home_held,sleep_held;
 static bool custom_icon_drawn,background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero;
-static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[3];
+static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[6];
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
 static bool hot_mode(void){return mode("hotok")||mode("hotpartial")||mode("hotfail")||mode("hotunsupported")||mode("hotcancel")||mode("hotstuck");}
 Result kaihenGetRoSession(Service*s){assert(hot_mode());s->session=1;return 0;}
@@ -53,7 +53,7 @@ void framebufferEnd(Framebuffer*f){
  if(mode("customicon")&&!custom_icon_drawn){for(u32 yy=0;yy<f->height&&!custom_icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>245&&q[1]<10&&q[2]>245){custom_icon_drawn=true;break;}}}
  if(mode("fullscreen")||mode("fallback")){assert(!(p[0]==0x14&&p[1]==0x1d&&p[2]==0x2a));assert(f->width==(mode("fallback")?1280u:1920u));}
  if(mode("dock")&&(ends==5||ends==6)){
-  unsigned row=ends==5?0:1;unsigned char*q=p+(size_t)((92+54*row+2)*f->height/720)*f->stride+(size_t)(640*f->width/1280)*4;
+  unsigned row=ends==5?0:1;unsigned char*q=p+(size_t)((92+49*row+2)*f->height/720)*f->stride+(size_t)(640*f->width/1280)*4;
   assert(q[2]>q[0]+40&&q[2]>q[1]+40);
  }
  assert(p[3]==255);
@@ -87,14 +87,14 @@ u64 padGetButtonsDown(PadState*p){
  if(mode("recovery"))return p->frame==9?HidNpadButton_Plus:0;
  if(mode("background"))return p->frame==2?HidNpadButton_R:0;
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
- if(mode("mouse")||mode("touch")||mode("customicon"))return 0;
+ if(mode("mouse")||mode("touch")||mode("customicon")||mode("icon"))return 0;
  if(mode("joymouse"))return p->frame==5||p->frame==7?HidNpadButton_L:0;
  if(mode("system")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=5)return HidNpadButton_Down;if(p->frame==6)return HidNpadButton_A;if(p->frame==7)return HidNpadButton_X;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==10)return HidNpadButton_Plus;if(p->frame==11)return HidNpadButton_Up;if(p->frame==12)return HidNpadButton_A;return 0;}
- if(mode("layout")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=6)return HidNpadButton_Down;if(p->frame==7||p->frame==11)return HidNpadButton_A;if(p->frame==8||p->frame==10)return HidNpadButton_Right;if(p->frame==9)return HidNpadButton_Down;if(p->frame==12)return HidNpadButton_Plus;if(p->frame==13)return HidNpadButton_Up;if(p->frame==14)return HidNpadButton_A;return 0;}
- if(mode("fullscreen")||mode("fallback"))return 0;
+ if(mode("layout")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=6)return HidNpadButton_Down;if(p->frame==7||p->frame==11)return HidNpadButton_A;if(p->frame==8||p->frame==10)return HidNpadButton_Right;if(p->frame==9)return HidNpadButton_Down;if(p->frame==12)return HidNpadButton_B;if(p->frame==13)return HidNpadButton_Plus;if(p->frame==14)return HidNpadButton_Up;if(p->frame==15)return HidNpadButton_A;return 0;}
+ if(mode("fullscreen")||mode("fallback")||mode("beginfail"))return 0;
  if(mode("dock")){if(p->frame==4)return HidNpadButton_Down;if(p->frame==5)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_Down;if(p->frame==7)return HidNpadButton_A;if(p->frame==8||p->frame==9)return HidNpadButton_B;return 0;}
  if(mode("audio")){if(p->frame==1||p->frame==10)return HidNpadButton_Plus;if(p->frame==2||p->frame==3||p->frame==5)return HidNpadButton_Down;if(p->frame==4||p->frame==7||p->frame==12)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_Right;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==11)return HidNpadButton_Up;return 0;}
- if(mode("installed")){if(p->frame==7)return HidNpadButton_Down;return p->frame==8?HidNpadButton_A:0;}
+ if(mode("installed")){if(p->frame==7||p->frame==8)return HidNpadButton_Up;return p->frame==9||p->frame==10?HidNpadButton_A:0;}
  if(mode("org")){
   if(p->frame==7)return HidNpadButton_Minus;
   if(p->frame==8||p->frame==9)return HidNpadButton_A;
@@ -127,7 +127,7 @@ u64 padGetButtonsDown(PadState*p){
  if(p->frame==6)return HidNpadButton_B;
  return 0;
 }
-bool appletMainLoop(void){if(mode("audio")||hot_mode())svcSleepThread(8000000);return ++loops<=(hot_mode()?30u:14u);}
+bool appletMainLoop(void){if(mode("audio")||hot_mode())svcSleepThread(8000000);return ++loops<=(hot_mode()?30u:mode("layout")?16u:14u);}
 bool envHasNextLoad(void){return mode("launch")||mode("mouse")||mode("joymouse")||mode("touch");}
 Result envSetNextLoad(const char*p,const char*a){
  assert(mode("launch")||mode("mouse")||mode("joymouse")||mode("touch"));assert(!strcmp(p,"sdmc:/switch/test.nro"));
@@ -182,6 +182,7 @@ void mutexInit(Mutex*m){assert(!pthread_mutex_init(m,NULL));}
 void mutexLock(Mutex*m){assert(!pthread_mutex_lock(m));}
 void mutexUnlock(Mutex*m){assert(!pthread_mutex_unlock(m));}
 void svcSleepThread(int64_t ns){if(ns>0){struct timespec t={ns/1000000000,ns%1000000000};nanosleep(&t,NULL);}}
+void armDCacheFlush(void*p,size_t n){assert(p&&n==4096);}
 Result audoutInitialize(void){assert(!mode("recovery"));return mode("audio")?0:1;}
 void audoutExit(void){assert(audio_stopped);}
 u32 audoutGetSampleRate(void){return 48000;}
@@ -189,7 +190,7 @@ u32 audoutGetChannelCount(void){return 2;}
 PcmFormat audoutGetPcmFormat(void){return PcmFormat_Int16;}
 Result audoutStartAudioOut(void){audio_started=true;return 0;}
 Result audoutStopAudioOut(void){audio_stopped=true;return 0;}
-Result audoutAppendAudioOutBuffer(AudioOutBuffer*b){assert(audio_started&&!audio_stopped&&audio_count<3&&!((uintptr_t)b->buffer%4096)&&b->buffer_size==4096&&b->data_size==4096);int16_t*p=b->buffer;for(unsigned i=0;i<2048;i++)if(p[i])audio_nonzero=true;audio_queue[audio_count++]=b;audio_submitted++;return 0;}
+Result audoutAppendAudioOutBuffer(AudioOutBuffer*b){assert(audio_started&&!audio_stopped&&audio_count<6&&!((uintptr_t)b->buffer%4096)&&b->buffer_size==4096&&b->data_size==4096);int16_t*p=b->buffer;for(unsigned i=0;i<2048;i++)if(p[i])audio_nonzero=true;audio_queue[audio_count++]=b;audio_submitted++;return 0;}
 Result audoutGetReleasedAudioOutBuffer(AudioOutBuffer**b,u32*n){if(!audio_count){*b=NULL;*n=0;return 0;}*b=audio_queue[0];*n=1;memmove(audio_queue,audio_queue+1,(--audio_count)*sizeof audio_queue[0]);return 0;}
 Result audoutFlushAudioOutBuffers(bool*flushed){audio_count=0;*flushed=true;return 0;}
 
