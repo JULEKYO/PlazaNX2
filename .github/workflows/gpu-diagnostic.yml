@@ -41,6 +41,7 @@ jobs:
           docker build -t plaza-gpu-sdk "$RUNNER_TEMP/ounce-devkit"
       - name: Validate exact release packages and compile both renderers
         run: |
+          mkdir -p gpu-notices/ouncevk-package
           docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-gpu-sdk sh -ec '
             test "$(dkp-pacman -Q libounce)" = "libounce 20261127-1"
             test "$(dkp-pacman -Q ouncevk)" = "ouncevk 20261123.1-1"
