@@ -12,9 +12,9 @@ typedef enum { PLZ_BG,PLZ_SURFACE,PLZ_TEXT,PLZ_ACCENT,PLZ_MUTED,PLZ_COLOR_COUNT 
 typedef struct { uint32_t color[PLZ_COLOR_COUNT]; uint32_t mask; } PlzCustomColors;
 typedef struct { int x,y,w,h; } PlzRect;
 typedef struct { PlzStyle style; unsigned cols,rows,capacity,visible,page,pages; size_t start,selected; PlzRect tiles[PLZ_VIEW_TILES],info,actions,grid; } PlzMenuLayout;
-typedef struct { const char *name; const char *kind; uint32_t icon_color; const char *symbol; bool favourite; } PlzVisualEntry;
+typedef struct { const char *name; const char *kind; uint32_t icon_color; const char *symbol; bool favourite; const uint8_t *icon_rgba;unsigned icon_w,icon_h; } PlzVisualEntry;
 typedef enum { PLZ_TEXT_LEFT,PLZ_TEXT_CENTER,PLZ_TEXT_RIGHT } PlzTextAlign;
-typedef struct {void (*rect)(void *ctx,PlzRect r,int radius,uint32_t color);void (*text)(void *ctx,PlzRect r,int font_px,uint32_t color,PlzTextAlign alignment,const char *label);void *ctx;} PlzPaint;
+typedef struct {void (*rect)(void *ctx,PlzRect r,int radius,uint32_t color);void (*text)(void *ctx,PlzRect r,int font_px,uint32_t color,PlzTextAlign alignment,const char *label);void *ctx;void (*image)(void *ctx,PlzRect r,int radius,const uint8_t *rgba,unsigned w,unsigned h);} PlzPaint;
 const char *plz_style_name(PlzStyle style);
 bool plz_custom_color_set(PlzCustomColors *colors,PlzColorSlot slot,const char *hex);
 void plz_custom_color_clear(PlzCustomColors *colors,PlzColorSlot slot);

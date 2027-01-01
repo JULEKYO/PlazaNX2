@@ -82,6 +82,7 @@ static void T(const PlzPaint*p,int x,int y,int w,int h,int size,uint32_t c,PlzTe
 static void chip(const PlzPaint*p,int x,int y,int w,const char*s,uint32_t surf,uint32_t text,int r){R(p,x,y,w,42,r,surf);T(p,x,y,w,42,18,text,PLZ_TEXT_CENTER,s);}
 static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius,uint32_t muted){
  uint32_t base=e?e->icon_color:muted;R(p,r.x,r.y,r.w,r.h,radius,base);
+ if(e&&e->icon_rgba&&e->icon_w&&e->icon_h&&p->image){p->image(p->ctx,r,radius,e->icon_rgba,e->icon_w,e->icon_h);return;}
  /* Original abstract application monogram, no console or protected artwork. */
  R(p,r.x+r.w/9,r.y+r.h/9,r.w*7/9,r.h*7/9,radius/2,blend(base,0xffffff,26));
  T(p,r.x,r.y,r.w,r.h,r.h*48/100,0xffffff,PLZ_TEXT_CENTER,e?e->symbol:"");

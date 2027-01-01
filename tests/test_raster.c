@@ -32,7 +32,7 @@ int main(int argc,char**argv){
  }
  assert(changed>30&&blended>10);guard(pixels,stride,w,h);check_alpha(pixels,stride,w,h);
  PlzVisualEntry entries[32];
- for(unsigned i=0;i<32;i++)entries[i]=(PlzVisualEntry){"Test entry with a very long display name","Ordinary test NRO",0x4578aa,i%2?"HB":"NUP",i%3==0};
+ for(unsigned i=0;i<32;i++)entries[i]=(PlzVisualEntry){"Test entry with a very long display name","Ordinary test NRO",0x4578aa,i%2?"HB":"NUP",i%3==0,NULL,0,0};
  uint64_t hashes[PLZ_STYLE_COUNT];
  for(unsigned s=0;s<PLZ_STYLE_COUNT;s++){
   PlzMenuLayout l;assert(plz_menu_layout((PlzStyle)s,32,1,&l));

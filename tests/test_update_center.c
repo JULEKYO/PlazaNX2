@@ -29,6 +29,6 @@ int main(void){
  plz_update_error(&c,PLZ_UPDATE_BRERUN);assert(c.row[1].status==PLZ_UPDATE_ERROR&&!c.row[1].latest[0]);
  assert(!strcmp(plz_update_api(PLZ_UPDATE_PLAZA),"https://api.github.com/repos/JULEKYO/PlazaNX2/releases/latest"));
  plz_update_move(&c,-1);assert(c.selected==2);plz_update_move(&c,1);assert(c.selected==0);
- TextBoxes boxes={0};PlzPaint p={r,t,&boxes};for(unsigned i=0;i<PLZ_STYLE_COUNT;i++){boxes.n=0;plz_update_paint(&c,&p,(PlzStyle)i,NULL);boxes.n=0;plz_settings_paint(1,&p,(PlzStyle)i,NULL);}
+ TextBoxes boxes={0};PlzPaint p={r,t,&boxes,NULL};for(unsigned i=0;i<PLZ_STYLE_COUNT;i++){boxes.n=0;plz_update_paint(&c,&p,(PlzStyle)i,NULL);boxes.n=0;plz_settings_paint(1,&p,(PlzStyle)i,NULL);}
  puts("PASS official release source catalog, safe version comparisons, unknown/error status, scoped settings and update screen");
 }

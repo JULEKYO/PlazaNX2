@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Host recording-stub lifecycle tests; no native GPU or loader verification."""
 from pathlib import Path
-import tempfile,subprocess,os,struct,hashlib
+import tempfile,subprocess,os,struct,hashlib,re
 root=Path(__file__).resolve().parents[1]
 src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
-     "src/core/library.c","src/discovery/scan.c","src/ui/menu_view.c",
-     "src/ui/appearance.c","src/ui/raster.c","tests/native_graphics_stub/stub.c"]
+     "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/ui/menu_view.c",
+     "src/ui/appearance.c","src/ui/raster.c","src/ui/icon_decode.c","src/ui/icon_cache.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
@@ -13,6 +13,12 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
       *[str(root/p) for p in src],"-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
+    fixture=(root/"tests/icon_fixtures.h").read_text()
+    jpeg=bytes(map(int,re.search(r"jpeg\[\]=\{([^}]+)\}",fixture).group(1).split(",")))
+    asset=bytearray(56);asset[:4]=b"ASET"
+    struct.pack_into("<QQQQ",asset,8,56,len(jpeg),56+len(jpeg),0x4000)
+    nacp=bytearray(0x4000);nacp[:14]=b"Test local art"
+    data+=asset+jpeg+nacp
     nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
     config=d/"sdmc:/switch/Plaza-NX2/config/plz-appearance.v1"
     def run(mode,expected_code,expected_close=None):
@@ -26,6 +32,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("cancel",0,"begins=11 ends=11 loads=0")
     assert not config.exists()
     run("normal",0,"begins=11 ends=11 loads=0")
+    run("icon",0,"begins=11 ends=11 loads=0")
     run("updates",0,"begins=11 ends=11 loads=0")
     assert config.exists()
     saved=config.read_bytes();assert saved.startswith(b"PLZPA001")

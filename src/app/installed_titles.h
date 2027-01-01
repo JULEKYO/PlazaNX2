@@ -11,6 +11,7 @@ typedef struct {PlzInstalledProvider provider;uint64_t ids[PLZ_INSTALLED_LIMIT],
 typedef enum {PLZ_SYSTEM_LAUNCH_REQUESTED,PLZ_SYSTEM_LAUNCH_NOT_FRESH,PLZ_SYSTEM_LAUNCH_UNAVAILABLE,PLZ_SYSTEM_LAUNCH_REJECTED} PlzSystemLaunchResult;
 void plz_installed_init(PlzInstalledCatalog*c,const PlzInstalledProvider*p);
 void plz_installed_tick(PlzInstalledCatalog*c,PlzLibrary*l);
+bool plz_installed_id(const char*identity,uint64_t*out);
 bool plz_installed_fresh(const PlzInstalledCatalog*c,const char*identity);
 PlzSystemLaunchResult plz_installed_launch(PlzInstalledCatalog*c,const PlzLibrary*l,const char*identity);
 /* Copy bounded display metadata from system-provided fixed fields. */

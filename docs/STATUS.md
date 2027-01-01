@@ -7,12 +7,12 @@ production readiness.
 | Area | Verified so far | Remaining |
 |---|---|---|
 | Core launcher | Portable session, guarded NRO paths, real controller adapter against host doubles | Native compile, launch, exit/re-entry, physical loader handoff |
-| Six layouts | Source-rendered layouts, clipping and long-name overlap tests | Native UI, touch, icon assets, polish, device profiling |
+| Six layouts | Source-rendered layouts, clipping and long-name overlap tests | Native UI, touch, cover/asset polish, device profiling |
 | Themes/custom layouts | Per-style RGB editor and versioned persistence | User-defined layout files, asset validation, background switching |
 | Directory/config | Dedicated guarded config and backup, read-only discovery | Final packaging and safe migration of Plaza preferences |
 | Audio | Bounded stream PCM WAV mixer with fades, independent gains and SFX | Native playback, local track selection, live reload |
 | Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools | Folder icons/colors/styles, manual/recent sort, custom entry aliases, touch controls |
-| Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, system NS provider and returned control metadata; recorded system title request | Native service verification, split sets, compressed titles, real icons, archive platform metadata |
+| Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, system NS provider and returned control metadata; recorded system title request | Native service verification, split sets, compressed titles, archive platform metadata; device verification of local icon rendering |
 | BreRun | Documented ordinary NRO shortcut handoff and original backend UI as an option | Exact supported native game launch and return validation, same profile/mode/slot |
 | Overlay & exit | Explicit normal NRO cleanup and return; backend overlay limitation documented | Supported backend session tests and accepted runtime overlay/return capability |
 | Status & storage | Actual libounce time/battery/storage adapter against host doubles; common status bar and system panel | Native service availability and performance, additional measured runtime information |

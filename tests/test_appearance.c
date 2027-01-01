@@ -20,7 +20,7 @@ int main(void){
  plz_color_editor_reset(&a,&e);assert(!(a.palettes[PLZ_WII].mask&(1u<<PLZ_SURFACE)));
  assert(plz_appearance_style(&a,PLZ_SWITCH_2));assert(a.palettes[a.style].mask==0);
  assert(plz_custom_color_set(&a.palettes[a.style],PLZ_ACCENT,"#FFB84C"));
- unsigned cmds=0;PlzPaint paint={rect,text,&cmds};plz_color_editor_paint(&a,&e,&paint);assert(cmds>30);
+ unsigned cmds=0;PlzPaint paint={rect,text,&cmds,NULL};plz_color_editor_paint(&a,&e,&paint);assert(cmds>30);
  assert(plz_appearance_save(&a,dir)==PLZ_APPEAR_OK);assert(!access(main_path,F_OK));
  assert(plz_appearance_load(&b,dir)==PLZ_APPEAR_OK);
  assert(b.style==PLZ_SWITCH_2&&b.palettes[PLZ_SWITCH_2].color[PLZ_ACCENT]==0xffb84c&&b.palettes[PLZ_WII].color[PLZ_BG]==changed);

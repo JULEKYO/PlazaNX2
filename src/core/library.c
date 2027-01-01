@@ -230,3 +230,17 @@ PlzConfigResult plz_library_save(const PlzLibrary*l,const char*dir){
  if(rename(tmp,path)){remove(tmp);return PLZ_CONFIG_IO;}
  return PLZ_CONFIG_OK;
 }
+
+void plz_display_text(char*out,size_t cap,const char*in,size_t input_cap){
+ if(!out||!cap)return;
+ size_t n=0;if(in)for(size_t i=0;i<input_cap&&in[i]&&n+1<cap;){
+  unsigned char ch=(unsigned char)in[i];
+  if(ch<0x80){out[n++]=(ch<32||ch==127||ch=='/'||ch=='\\')?' ': (char)ch;i++;continue;}
+  size_t len=ch>=0xc2&&ch<=0xdf?2:ch>=0xe0&&ch<=0xef?3:ch>=0xf0&&ch<=0xf4?4:0;
+  bool valid=len&&len<=input_cap-i;
+  for(size_t j=1;valid&&j<len;j++){unsigned char b=(unsigned char)in[i+j];if((b&0xc0)!=0x80||(j==1&&((ch==0xe0&&b<0xa0)||(ch==0xed&&b>=0xa0)||(ch==0xf0&&b<0x90)||(ch==0xf4&&b>=0x90))))valid=false;}
+  if(!valid){out[n++]='?';i++;continue;}if(n+len>=cap)break;memcpy(out+n,in+i,len);n+=len;i+=len;
+ }
+ while(n&&out[n-1]==' ')n--;
+ out[n]=0;
+}

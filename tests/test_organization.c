@@ -6,7 +6,7 @@
 typedef struct {PlzRect box[80];size_t n;} Bounds;
 static void rect(void*c,PlzRect b,int r,uint32_t col){(void)c;(void)r;(void)col;assert(b.x>=0&&b.y>=0&&b.w>0&&b.h>0&&b.x+b.w<=1280&&b.y+b.h<=720);}
 static void txt(void*c,PlzRect b,int s,uint32_t col,PlzTextAlign a,const char*t){(void)a;assert(s>0&&t);rect(c,b,0,col);Bounds*x=c;assert(x->n<80);for(size_t i=0;i<x->n;i++){PlzRect q=x->box[i];assert(b.x>=q.x+q.w||q.x>=b.x+b.w||b.y>=q.y+q.h||q.y>=b.y+b.h);}x->box[x->n++]=b;}
-static void paint(const PlzOrganization*o,const PlzLibrary*l){Bounds b={0};PlzPaint p={rect,txt,&b};for(unsigned st=0;st<PLZ_STYLE_COUNT;st++){b.n=0;plz_org_paint(o,l,&p,(PlzStyle)st,NULL);}}
+static void paint(const PlzOrganization*o,const PlzLibrary*l){Bounds b={0};PlzPaint p={rect,txt,&b,NULL};for(unsigned st=0;st<PLZ_STYLE_COUNT;st++){b.n=0;plz_org_paint(o,l,&p,(PlzStyle)st,NULL);}}
 static void select(PlzOrganization*o,PlzOrgAction a){for(size_t i=0;i<o->count;i++)if(o->actions[i]==a){o->selected=i;return;}assert(0);}
 static void type(PlzOrganization*o,PlzLibraryView*v,PlzLibrary*l,const char*s){for(;*s;s++){size_t i;for(i=0;i<plz_org_key_count()-1;i++)if(plz_org_key(i)[0]==*s)break;assert(i<plz_org_key_count()-1);o->selected=i;assert(plz_org_accept(o,v,l)==PLZ_ORG_STAY);}}
 int main(void){

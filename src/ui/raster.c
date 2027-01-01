@@ -134,4 +134,26 @@ static void draw_text(void*ctx,PlzRect logical,int font_px,uint32_t color,PlzTex
  for(size_t i=0;i<count;i++){draw_glyph(r,clip,run[i],pen,baseline,size,color);pen+=advance(run[i],size);}
  if(truncate)for(unsigned i=0;i<3;i++){draw_glyph(r,clip,dot,pen,baseline,size,color);pen+=advance(dot,size);}
 }
-PlzPaint plz_raster_paint(PlzRaster*r){return(PlzPaint){draw_rect,draw_text,r};}
+static unsigned image_component(const uint8_t*src,unsigned w,unsigned h,int x,int y,int dw,int dh,unsigned c){
+ int sx=((2*x+1)*(int)w*128/dw)-128,sy=((2*y+1)*(int)h*128/dh)-128;
+ sx=max_i(0,min_i(sx,((int)w-1)*256));sy=max_i(0,min_i(sy,((int)h-1)*256));
+ int ix=sx/256,iy=sy/256,fx=sx%256,fy=sy%256,nx=min_i(ix+1,(int)w-1),ny=min_i(iy+1,(int)h-1);
+ unsigned a=(unsigned)src[((size_t)iy*w+ix)*4+c]*(256-fx)+(unsigned)src[((size_t)iy*w+nx)*4+c]*fx;
+ unsigned b=(unsigned)src[((size_t)ny*w+ix)*4+c]*(256-fx)+(unsigned)src[((size_t)ny*w+nx)*4+c]*fx;
+ return (a*(256-fy)+b*fy+32768)/65536;
+}
+static void draw_image(void*ctx,PlzRect logical,int radius,const uint8_t*rgba,unsigned w,unsigned h){
+ PlzRaster*r=ctx;PlzRect p;if(!r||!r->pixels||!rgba||!w||!h||w>256||h>256||!map_rect(r,logical,&p))return;
+ int dw=p.w,dh=p.h;if((int64_t)dw*h>(int64_t)dh*w)dw=(int)((int64_t)dh*w/h);else dh=(int)((int64_t)dw*h/w);
+ if(dw<=0||dh<=0)return;
+ PlzRect fit={p.x+(p.w-dw)/2,p.y+(p.h-dh)/2,dw,dh};PlzRect q=clip_view(r,fit);
+ int round=min_i(max_i(0,min_i(radius,8192))*r->view_h/PLZ_VIEW_H,min_i(p.w,p.h)/2);
+ for(int y=q.y;y<q.y+q.h;y++)for(int x=q.x;x<q.x+q.w;x++){
+  int lx=x-p.x,ly=y-p.y,dx=lx<round?round-1-lx:lx>=p.w-round?lx-(p.w-round):0,dy=ly<round?round-1-ly:ly>=p.h-round?ly-(p.h-round):0;
+  if(dx&&dy&&dx*dx+dy*dy>round*round)continue;
+  unsigned a=image_component(rgba,w,h,x-fit.x,y-fit.y,dw,dh,3);
+  uint32_t c=(image_component(rgba,w,h,x-fit.x,y-fit.y,dw,dh,0)<<16)|(image_component(rgba,w,h,x-fit.x,y-fit.y,dw,dh,1)<<8)|image_component(rgba,w,h,x-fit.x,y-fit.y,dw,dh,2);
+  mix_pixel(r->pixels+(size_t)y*r->stride+(size_t)x*4,c,a);
+ }
+}
+PlzPaint plz_raster_paint(PlzRaster*r){return(PlzPaint){draw_rect,draw_text,r,draw_image};}

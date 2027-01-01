@@ -28,7 +28,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Local WAV music and sound effects | Mixer tested; device audio output pending |
 | In-menu Update Center | Menu and release parser tested; native HTTPS and installation pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
-| Custom layout assets, game icons and supported game integration | In development |
+| Custom layout assets, archive game metadata and supported game integration | In development |
 
 The launcher does not include commercial games, firmware, keys or proprietary music. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
 
@@ -78,7 +78,7 @@ If you produce a diagnostic build, install it only as a **separate homebrew appl
 
 - [Launcher architecture and session lifecycle](docs/SESSION.md)
 - [Menu and appearance](docs/MENU-VIEW.md) · [Appearance settings](docs/APPEARANCE.md)
-- [Library and organization](docs/LIBRARY-VIEWS.md) · [Discovery](docs/DISCOVERY.md) · [Config format](docs/LIBRARY-CONFIG.md)
+- [Library and organization](docs/LIBRARY-VIEWS.md) · [Discovery](docs/DISCOVERY.md) · [Local icons](docs/LOCAL-ICONS.md) · [Config format](docs/LIBRARY-CONFIG.md)
 - [Game integration and compatibility](docs/SWITCH-GAME-INTEGRATION.md)
 - [Audio](docs/AUDIO.md) · [Update Center](docs/UPDATES.md) · [System information](docs/SYSTEM-STATUS.md)
 - [NRO handoff](docs/NRO-HANDOFF.md) · [Safety](docs/SAFETY.md)
@@ -89,6 +89,6 @@ Issues, hardware test reports and focused pull requests are welcome. Include the
 
 ## Credits and license
 
-See [LICENSE.md](LICENSE.md) and the [DejaVu font license](licenses/DEJAVU-FONT.txt). The project uses the public Switch 2 homebrew ecosystem, including [libounce](https://github.com/ouncebrew/libounce), [kaiHEN](https://github.com/ouncebrew/kaihen) and supported integration with [NX2 BreRun](https://github.com/byizmysh/nx2-brerun). These are independent projects.
+See [LICENSE.md](LICENSE.md), the [DejaVu font license](licenses/DEJAVU-FONT.txt) and [stb image decoder license](third_party/stb/LICENSE). The project uses the public Switch 2 homebrew ecosystem, including [libounce](https://github.com/ouncebrew/libounce), [kaiHEN](https://github.com/ouncebrew/kaihen) and supported integration with [NX2 BreRun](https://github.com/byizmysh/nx2-brerun). These are independent projects.
 
 Plaza-NX2 is an unofficial homebrew project and is not affiliated with Nintendo. All trademarks belong to their respective owners.

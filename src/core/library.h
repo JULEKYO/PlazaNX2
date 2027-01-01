@@ -14,6 +14,7 @@ typedef enum { PLZ_OK, PLZ_INVALID, PLZ_EXISTS, PLZ_NOT_FOUND, PLZ_LIMIT, PLZ_NO
 typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available; } PlzEntry;
 typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color; } PlzFolder;
 typedef struct PlzLibrary PlzLibrary;
+void plz_display_text(char*out,size_t cap,const char*in,size_t input_cap);
 PlzLibrary *plz_library_new(size_t capacity);
 void plz_library_free(PlzLibrary *library);
 size_t plz_entry_count(const PlzLibrary *library);

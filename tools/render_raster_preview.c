@@ -9,15 +9,15 @@ int main(int argc,char**argv){
  const int w=1280,h=720;
  unsigned char*p=malloc((size_t)w*h*4);if(!p)return 1;
  PlzVisualEntry sample[]={
-  {"File Manager","Homebrew",0x497baf,"FM",true},{"Audio Studio","Homebrew",0x745aaa,"AU",false},
-  {"Retro Library","Virtual folder",0x9a6b45,"RL",true},{"Photo Viewer","Homebrew",0x4f9388,"PH",false},
-  {"System Tools","Virtual folder",0x52667c,"ST",false},{"Puzzle Lab","Homebrew",0xc27765,"PL",false},
-  {"Game Collection","Virtual folder",0x7d8f56,"GC",true},{"Clock","Homebrew",0x5a83b1,"CL",false},
-  {"Media Library","Virtual folder",0x8b6a9c,"ML",false},{"Notes","Homebrew",0x9c8958,"N",false},
-  {"Network Tools","Homebrew",0x427e86,"NT",false},{"Calculator","Homebrew",0x8a6c58,"C",false},
-  {"Pixel Editor","Homebrew",0x9f6575,"PX",false},{"Local Games","Virtual folder",0x65865b,"LG",false},
-  {"Utilities","Virtual folder",0x687d96,"U",false},{"Archive Browser","Homebrew",0x8c7798,"AB",false},
-  {"Demo Gallery","Homebrew",0x478a8a,"DG",false},{"Workshop","Homebrew",0xb0834d,"W",false}
+  {"File Manager","Homebrew",0x497baf,"FM",true,NULL,0,0},{"Audio Studio","Homebrew",0x745aaa,"AU",false,NULL,0,0},
+  {"Retro Library","Virtual folder",0x9a6b45,"RL",true,NULL,0,0},{"Photo Viewer","Homebrew",0x4f9388,"PH",false,NULL,0,0},
+  {"System Tools","Virtual folder",0x52667c,"ST",false,NULL,0,0},{"Puzzle Lab","Homebrew",0xc27765,"PL",false,NULL,0,0},
+  {"Game Collection","Virtual folder",0x7d8f56,"GC",true,NULL,0,0},{"Clock","Homebrew",0x5a83b1,"CL",false,NULL,0,0},
+  {"Media Library","Virtual folder",0x8b6a9c,"ML",false,NULL,0,0},{"Notes","Homebrew",0x9c8958,"N",false,NULL,0,0},
+  {"Network Tools","Homebrew",0x427e86,"NT",false,NULL,0,0},{"Calculator","Homebrew",0x8a6c58,"C",false,NULL,0,0},
+  {"Pixel Editor","Homebrew",0x9f6575,"PX",false,NULL,0,0},{"Local Games","Virtual folder",0x65865b,"LG",false,NULL,0,0},
+  {"Utilities","Virtual folder",0x687d96,"U",false,NULL,0,0},{"Archive Browser","Homebrew",0x8c7798,"AB",false,NULL,0,0},
+  {"Demo Gallery","Homebrew",0x478a8a,"DG",false,NULL,0,0},{"Workshop","Homebrew",0xb0834d,"W",false,NULL,0,0}
  };
  for(unsigned s=0;s<PLZ_STYLE_COUNT;s++){
   PlzRaster r;PlzMenuLayout l;

@@ -26,9 +26,9 @@ int main(void){
    }
    if(n){assert(plz_menu_move((PlzStyle)s,n,sel,1,1,1)<n);assert(plz_menu_move((PlzStyle)s,n,sel,-1,-1,-1)<n);}
   }
-  PlzVisualEntry e[24];for(unsigned i=0;i<24;i++)e[i]=(PlzVisualEntry){"Test app","Homebrew",0x2288bb,"T",i==1};
+  PlzVisualEntry e[24];for(unsigned i=0;i<24;i++)e[i]=(PlzVisualEntry){"Test app","Homebrew",0x2288bb,"T",i==1,NULL,0,0};
   PlzMenuLayout l;assert(plz_menu_layout((PlzStyle)s,24,1,&l));unsigned cmds=0;
-  PlzPaint p={rect,text,&cmds};plz_menu_paint(&l,&color,e,24,&p);assert(cmds>20);
+  PlzPaint p={rect,text,&cmds,NULL};plz_menu_paint(&l,&color,e,24,&p);assert(cmds>20);
  }
  plz_custom_color_clear(&color,PLZ_BG);assert(plz_theme_color(PLZ_WII,&color,PLZ_BG)!=0x123456);
  assert(plz_menu_move(PLZ_DS,24,5,1,0,0)==6);assert(plz_menu_move(PLZ_DS,24,5,0,1,0)==7);

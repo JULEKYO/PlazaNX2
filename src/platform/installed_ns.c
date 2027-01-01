@@ -50,3 +50,13 @@ PlzInstalledNs*plz_installed_ns_open(PlzInstalledProvider*out){
  *out=(PlzInstalledProvider){list,metadata,launch,ns};return ns;
 }
 void plz_installed_ns_close(PlzInstalledNs*ns){if(ns){free(ns->data);free(ns);nsExit();}}
+
+bool plz_installed_ns_icon(PlzInstalledNs*ns,uint64_t id,unsigned char*out,size_t cap,size_t*n){
+ if(n)*n=0;
+ if(!ns||!id||!out||!n)return false;
+ u64 actual=0;memset(ns->data,0,sizeof*ns->data);
+ if(R_FAILED(nsGetApplicationControlData(NsApplicationControlSource_Storage,id,ns->data,sizeof*ns->data,&actual))||!valid_data(actual))return false;
+ size_t count=(size_t)actual-sizeof(NacpStruct);
+ if(count<3||count>sizeof ns->data->icon||count>cap||ns->data->icon[0]!=255||ns->data->icon[1]!=216||ns->data->icon[2]!=255)return false;
+ memcpy(out,ns->data->icon,count);*n=count;return true;
+}

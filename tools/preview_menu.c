@@ -10,18 +10,18 @@ int main(int argc,char**argv){
  if(argc<2||argc>3)return 1;
  int style=atoi(argv[1]);if(style<0||style>=PLZ_STYLE_COUNT)return 1;
  PlzVisualEntry examples[]={
-  {"Homebrew Store","Homebrew",0x507be2,"H",false},{"Vanilla-NX2","Homebrew",0x168fbc,"V",true},{"File Manager","Homebrew",0xd89534,"F",false},
-  {"BreRun","Homebrew shortcut",0x744bac,"B",false},{"Media Player","Homebrew",0xda626c,"M",false},{"Settings","Homebrew",0x6a7c91,"S",false},
-  {"Retro Library","Folder",0x35a28b,"R",true},{"Diagnostics","Homebrew",0x345f89,"D",false},{"Theme Studio","Homebrew",0xce6fa5,"T",false},
-  {"Gallery","Homebrew",0x5aab61,"G",false},{"Audio Tools","Folder",0xc2774b,"A",false},{"Game Library","Folder",0x6a5abd,"L",false},
-  {"Network Tools","Homebrew",0x6889b5,"N",false},{"Utilities","Folder",0x88919c,"U",false},{"Demo Scene","Homebrew",0x6f94a4,"D",false},
-  {"Example One","Homebrew",0x6a807d,"E",false}
+  {"Homebrew Store","Homebrew",0x507be2,"H",false,NULL,0,0},{"Vanilla-NX2","Homebrew",0x168fbc,"V",true,NULL,0,0},{"File Manager","Homebrew",0xd89534,"F",false,NULL,0,0},
+  {"BreRun","Homebrew shortcut",0x744bac,"B",false,NULL,0,0},{"Media Player","Homebrew",0xda626c,"M",false,NULL,0,0},{"Settings","Homebrew",0x6a7c91,"S",false,NULL,0,0},
+  {"Retro Library","Folder",0x35a28b,"R",true,NULL,0,0},{"Diagnostics","Homebrew",0x345f89,"D",false,NULL,0,0},{"Theme Studio","Homebrew",0xce6fa5,"T",false,NULL,0,0},
+  {"Gallery","Homebrew",0x5aab61,"G",false,NULL,0,0},{"Audio Tools","Folder",0xc2774b,"A",false,NULL,0,0},{"Game Library","Folder",0x6a5abd,"L",false,NULL,0,0},
+  {"Network Tools","Homebrew",0x6889b5,"N",false,NULL,0,0},{"Utilities","Folder",0x88919c,"U",false,NULL,0,0},{"Demo Scene","Homebrew",0x6f94a4,"D",false,NULL,0,0},
+  {"Example One","Homebrew",0x6a807d,"E",false,NULL,0,0}
  };
  if(argc==3&&!strcmp(argv[2],"long"))examples[1].name="An extremely long homebrew application title that must never overlap adjacent menu items or escape the assigned title area";
  PlzCustomColors color={0};
  if(argc==3&&!strcmp(argv[2],"custom")){plz_custom_color_set(&color,PLZ_BG,"#21152F");plz_custom_color_set(&color,PLZ_SURFACE,"#322643");plz_custom_color_set(&color,PLZ_ACCENT,"#FFB84C");plz_custom_color_set(&color,PLZ_TEXT,"#FFF4E8");plz_custom_color_set(&color,PLZ_MUTED,"#D0A9DC");}
  PlzMenuLayout l;if(!plz_menu_layout((PlzStyle)style,sizeof examples/sizeof examples[0],1,&l))return 1;
- PlzPaint p={rect,text,NULL};
+ PlzPaint p={rect,text,NULL,NULL};
  if(argc==3&&!strcmp(argv[2],"editor")){PlzAppearance app;PlzColorEditor ed;plz_appearance_defaults(&app);plz_appearance_style(&app,(PlzStyle)style);plz_color_editor_start(&ed);plz_color_editor_paint(&app,&ed,&p);}
  else plz_menu_paint(&l,&color,examples,sizeof examples/sizeof examples[0],&p);
  return 0;

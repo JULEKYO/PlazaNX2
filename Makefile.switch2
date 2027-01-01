@@ -14,7 +14,7 @@ BUILD := build/switch2-smoke
 TARGET := $(BUILD)/PlazaNX2-smoke
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
 WARN := -std=gnu11 -Wall -Wextra
-SMOKE_SOURCES := src/platform/switch2_smoke.c src/app/session.c src/core/library.c src/discovery/scan.c
+SMOKE_SOURCES := src/platform/switch2_smoke.c src/app/session.c src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c
 OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(SMOKE_SOURCES))
 CPPFLAGS += -I$(LIBNX)/include -Isrc/app -Isrc/core -Isrc/discovery
 CFLAGS += $(ARCH) $(WARN) -O2 -ffunction-sections -fdata-sections -MMD -MP

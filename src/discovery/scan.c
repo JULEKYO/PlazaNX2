@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "scan.h"
+#include "nro_metadata.h"
 #include <dirent.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -40,20 +41,13 @@ static PlzHeaderStatus header(const char*path,PlzEntryKind kind,uint64_t*bytes){
  flags|=O_NOFOLLOW;
 #endif
  int fd=open(path,flags);if(fd<0)return PLZ_HEADER_UNREADABLE;
- struct stat st;unsigned char b[0x104];size_t used=0;size_t need=kind==PLZ_HOME_BREW?32:kind==PLZ_ARCHIVE_INVENTORY?(suffix(path,".xci")?0x104:16):128;
+ struct stat st;unsigned char b[0x104];size_t need=kind==PLZ_HOME_BREW?32:kind==PLZ_ARCHIVE_INVENTORY?(suffix(path,".xci")?0x104:16):128;
  if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0){close(fd);return PLZ_HEADER_UNREADABLE;}*bytes=(uint64_t)st.st_size;
  if(*bytes<need){close(fd);return PLZ_HEADER_MALFORMED;}
  if(need>sizeof b){close(fd);return PLZ_HEADER_MALFORMED;}
- while(used<need){
-  if(used>=sizeof b){close(fd);return PLZ_HEADER_MALFORMED;}
-  size_t remaining=need-used;
-  if(remaining>sizeof b-used){close(fd);return PLZ_HEADER_MALFORMED;}
-  ssize_t n=read(fd,b+used,remaining);
-  if(n<0&&errno==EINTR)continue;
-  if(n<=0||(size_t)n>remaining){close(fd);return PLZ_HEADER_UNREADABLE;}
-  used+=(size_t)n;
- }
- close(fd);
+ FILE*f=fdopen(fd,"rb");if(!f){close(fd);return PLZ_HEADER_UNREADABLE;}
+ size_t got=fread(b,1,need,f);fclose(f);
+ if(got!=need)return PLZ_HEADER_UNREADABLE;
  if(kind==PLZ_HOME_BREW){
   /* NRO0 at 0x10, declared image extent at 0x18. Asset tail may follow.
      Recognition is not execution permission or full binary validation. */
@@ -82,7 +76,13 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
  if(n<0||(size_t)n>=sizeof canonical){s->stats.depth_skipped++;return;}
  const char*name=strrchr(rel,'/');name=name?name+1:rel;
  PlzScanItem item={.path=canonical,.display_name=name,.kind=kind};
- item.status=header(local,kind,&item.bytes);s->stats.candidates++;if(s->found)s->found(&item,s->context);
+ item.status=header(local,kind,&item.bytes);
+ PlzNroMetadata meta={0};
+ if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW&&plz_nro_metadata_read(local,&meta,NULL,0,NULL)){
+  if(*meta.name)item.display_name=meta.name;
+  item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;
+ }
+ s->stats.candidates++;if(s->found)s->found(&item,s->context);
 }
 /* Private profile roots are never traversed, even if they contain files
    with a game-like suffix; only the backend's known ordinary NRO is probed. */
@@ -155,4 +155,13 @@ bool plz_scan_revalidate_nro(const char*root,const char*canonical){
   path[full++]='/';path[full]=0;p=slash+1;
  }
  uint64_t bytes=0;return header(path,PLZ_HOME_BREW,&bytes)==PLZ_HEADER_RECOGNIZED;
+}
+
+bool plz_scan_read_nro_icon(const char*root,const char*canonical,unsigned char*icon,size_t cap,size_t*size){
+ if(size)*size=0;
+ if(!icon||!size||!plz_scan_revalidate_nro(root,canonical))return false;
+ char path[ROOT_CAP+PLZ_PATH_CAP];
+ int n=snprintf(path,sizeof path,"%s%s%s",root,root[strlen(root)-1]=='/'?"":"/",canonical+6);
+ if(n<0||(size_t)n>=sizeof path)return false;
+ PlzNroMetadata meta;return plz_nro_metadata_read(path,&meta,icon,cap,size)&&*size>0;
 }
