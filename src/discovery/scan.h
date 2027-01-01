@@ -1,0 +1,21 @@
+/* SPDX-License-Identifier: ISC */
+#ifndef PLZ_SCAN_H
+#define PLZ_SCAN_H
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include "library.h"
+typedef enum { PLZ_SCAN_ACTIVE, PLZ_SCAN_DONE, PLZ_SCAN_PARTIAL, PLZ_SCAN_CAPPED, PLZ_SCAN_CANCELLED } PlzScanState;
+typedef enum { PLZ_HEADER_RECOGNIZED, PLZ_HEADER_MALFORMED, PLZ_HEADER_UNSUPPORTED, PLZ_HEADER_UNREADABLE } PlzHeaderStatus;
+typedef struct { const char *path; const char *display_name; PlzEntryKind kind; PlzHeaderStatus status; uint64_t bytes; } PlzScanItem;
+typedef struct { uint64_t visited, candidates, excluded, symlinks, errors, depth_skipped; } PlzScanStats;
+typedef struct PlzScan PlzScan;
+typedef void (*PlzScanFound)(const PlzScanItem *item,void *context);
+/* Host root maps to sdmc:/ for tests. Console adapter must use sdmc:/.
+   Callback values are transient. No game data is loaded or executed. */
+PlzScan *plz_scan_new(const char *root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void *context);
+PlzScanState plz_scan_step(PlzScan *scan,unsigned budget);
+PlzScanStats plz_scan_stats(const PlzScan *scan);
+void plz_scan_cancel(PlzScan *scan);
+void plz_scan_free(PlzScan *scan);
+#endif
