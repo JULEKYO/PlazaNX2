@@ -7,6 +7,7 @@
 #include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -15,6 +16,7 @@
 #include "home_placement.h"
 #include "home_placement_view.h"
 #include "home_toolbar.h"
+#include "rom_screen_switch2.h"
 #include "direct_drag.h"
 #include "brerun_link_view.h"
 #include "cartridge.h"
@@ -24,6 +26,7 @@
 #include "file_ops_panel.h"
 #include "diagnostics.h"
 #include "diagnostics_view.h"
+#include "developer_overlay.h"
 #include "library_view.h"
 #include "launch.h"
 #include "appearance.h"
@@ -43,6 +46,7 @@
 #include "icon_override.h"
 #include "audio_view.h"
 #include "local_player_view.h"
+#include "stream_view.h"
 #include "preferences.h"
 #include "layout_config.h"
 #include "pointer_switch2.h"
@@ -50,6 +54,8 @@
 #include "plugins_switch2.h"
 #include "background.h"
 #include "background_worker.h"
+#include "pc_runtime_view.h"
+#include "store_view.h"
 #include "accessibility.h"
 #include "search_view.h"
 #include "controls.h"
@@ -111,7 +117,7 @@ typedef struct {
  PlzInstalledCatalog installed;
  PlzInstalledNs*ns;PlzCartridge cartridge;bool show_card_dialog;uint64_t card_target,card_last_poll;PlzCardStatus card_dialog_status;
  struct {uint64_t id,checked_ns;PlzCardSource source;} card_sources[PLZ_CARD_HISTORY_LIMIT];size_t card_sources_count,card_library_saved_count;
- PlzFileBrowser*browser;PlzFileOpsPanel*fileops;PlzDiagnostics diagnostics;PlzDiagnosticsView diagnostics_view;bool show_diagnostics,show_diag_category,show_discovery,discovery_show_names,repairing_artwork;unsigned diag_selected;size_t discovery_page;uint64_t diag_tick;
+ PlzFileBrowser*browser;PlzRomScreen*rom_screen;bool show_rom,rom_from_library;PlzFileOpsPanel*fileops;PlzDiagnostics diagnostics;PlzDiagnosticsView diagnostics_view;bool show_diagnostics,show_diag_category,show_discovery,discovery_show_names,repairing_artwork;unsigned diag_selected;size_t discovery_page;uint64_t diag_tick;
  PlzSystemDevice system_device;PlzCpuMeter*cpu_meter;
  PlzSystemStatus system_status;
  PlzIconCache*icons;IconWorker*icon_worker;PlzRasterWorker*raster_worker;
@@ -123,11 +129,12 @@ typedef struct {
  PlzAudioDevice*audio;PlzAudioPreferences audio_pref,audio_saved;
  bool show_audio,audio_from_settings,show_player;unsigned audio_selected;PlzLocalView player_view;
  PlzLayoutSpec layout,layout_editing;size_t layout_selected;bool show_layout,layout_invalid;
- bool show_system,recovery,reload_confirm;bool show_kaihen,plugin_confirm; unsigned kaihen_selected;PlzPlugins*plugins;PlzPluginSnapshot plugin_snapshot;PlzPluginAction plugin_action;uint64_t plugin_generation;char plugin_target[PLZ_PLUGIN_NAME_CAP];bool diagnostics_from_settings;PlzDirectDrag direct_drag;size_t direct_prior_slot;uint32_t direct_prior_folder;char direct_prior_path[PLZ_PATH_CAP];bool direct_prior_valid,direct_extended,background_attempted;PlzHomeToolbar toolbar;PlzToolbarEditor toolbar_editor;PlzToolbarPresentation toolbar_presentation;bool toolbar_dirty,toolbar_writable;char toolbar_launch[PLZ_PATH_CAP];PlzHotReload*hot_reload;
+ bool show_system,recovery,reload_confirm;bool show_kaihen,plugin_confirm; unsigned kaihen_selected;PlzPlugins*plugins;PlzPluginSnapshot plugin_snapshot;PlzPluginAction plugin_action;uint64_t plugin_generation;char plugin_target[PLZ_PLUGIN_NAME_CAP];bool diagnostics_from_settings;PlzDirectDrag direct_drag;size_t direct_prior_slot;uint32_t direct_prior_folder;char direct_prior_path[PLZ_PATH_CAP];bool direct_prior_valid,direct_extended,background_attempted;PlzHomeToolbar toolbar;PlzToolbarEditor toolbar_editor;PlzToolbarPresentation toolbar_presentation;bool toolbar_dirty,toolbar_writable;char toolbar_launch[PLZ_PATH_CAP];PlzHotReload*hot_reload;PlzRuntimeView runtime_view;PlzRuntimeWorker*runtime_worker;
  PlzLibraryView library_view,folder_return;bool folder_return_valid,nav_pending;PlzNavigationState nav_saved;
  bool multi_active,multi_pick;size_t multi_count,multi_target;char multi_ids[128][PLZ_PATH_CAP];
  PlzSearchPanel search;PlzAccessibility accessibility,access_editing;size_t access_selected;
  PlzControls controls,controls_editing;size_t controls_selected;PlzTutorialPreferences tutorial_pref;PlzTutorialScreen tutorial;uint64_t held_direction,repeat_next;
+ PlzDeveloperOverlay profile,profile_editing;size_t profile_selected;bool show_profile_editor;
  bool show_access,show_advanced,show_about,show_theme_assets,show_controls,show_profile,restore_confirm,library_from_settings,theme_assets_from_settings;unsigned advanced_selected,theme_asset_selected;
  uint64_t frame_ns,scan_ns,paint_ns,present_ns,previous_frame_tick,selection_tick;size_t previous_selected;PlzMenuLayout last_visual_layout;bool last_visual_valid,scene_seen;uint64_t scene_key,scene_tick,feedback_tick;char feedback_identity[PLZ_PATH_CAP];
  PlzAppearance appearance,editing;
@@ -137,6 +144,8 @@ typedef struct {
  PlzUpdateCenter updates;
  PlzOrganization organization;
  PlzReleaseTransport *release_check;
+ PlzStoreView store;
+ bool show_stream;PlzStreamWorker*stream_worker;PlzStreamView stream_view;PlzStreamSnapshot stream_snapshot;
  bool update_network;
  char notice[128];
 } View;
@@ -302,7 +311,11 @@ static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok)
 }
 static void audio_suspend(View*v){plz_audio_device_close(v->audio);v->audio=NULL;}
 static void audio_resume(View*v){if(!v->recovery&&!v->audio)v->audio=plz_audio_device_open(v->appearance.style,v->audio_pref);}
+static void stream_close(View*v){plz_stream_worker_close(v->stream_worker);v->stream_worker=NULL;v->show_stream=false;}
 static void reload_suspend(View*v,PlzSession*s){
+ plz_runtime_worker_close(v->runtime_worker);v->runtime_worker=NULL;v->runtime_view.stage=PLZ_RTV_CLOSED;
+ plz_rom_screen_close(v->rom_screen);v->rom_screen=NULL;v->show_rom=false;
+ stream_close(v);
  plz_cpu_meter_close(v->cpu_meter);v->cpu_meter=NULL;
  audio_suspend(v);release_stop(v);plz_session_stop_scan(s);if(v->fileops&&plz_fileops_panel_free(v->fileops))v->fileops=NULL;plz_file_browser_close(v->browser);v->browser=NULL;background_stop(v);icon_worker_close(v->icon_worker);v->icon_worker=NULL;plz_icon_cache_clear(v->icons);
  plz_pointer_device_close(&v->pointer);v->pointer_event=(PlzPointerEvent){0};plz_installed_ns_close(v->ns);v->ns=NULL;plz_installed_init(&v->installed,NULL);
@@ -317,6 +330,18 @@ static void reload_resume(View*v,PlzSession*s){
 extern u32 __nx_applet_exit_mode;
 static bool activate_dock(View*v,PlzSession*s,unsigned index);
 static const PlzViewKind picker_views[]={PLZ_VIEW_HOME,PLZ_VIEW_ALL,PLZ_VIEW_HOMEBREW,PLZ_VIEW_GAMES,PLZ_VIEW_SWITCH1,PLZ_VIEW_SWITCH2,PLZ_VIEW_UNKNOWN_GAMES,PLZ_VIEW_FAVOURITES,PLZ_VIEW_FOLDERS,PLZ_VIEW_HIDDEN};
+#define PICKER_STANDARD (sizeof picker_views/sizeof picker_views[0])
+#define PICKER_COUNT (PICKER_STANDARD+2)
+static void rom_open(View*v,bool from_library){
+ if(v->recovery){snprintf(v->notice,sizeof v->notice,"Emulators unavailable in recovery");return;}
+ if(!v->rom_screen)v->rom_screen=plz_rom_screen_open("sdmc:/",CONFIG_DIR,v->config_writable);
+ if(!v->rom_screen){snprintf(v->notice,sizeof v->notice,"Could not open ROM library");return;}
+ v->rom_from_library=from_library;v->show_library_picker=false;v->show_rom=true;v->dock_focus=false;
+}
+static void rom_outcome(View*v,PlzRomScreenResult r){
+ if(r==PLZ_ROM_SCREEN_BACK){v->show_rom=false;if(v->rom_from_library)v->show_library_picker=true;}
+}
+
 static void open_themes(View*v,bool from_settings){v->show_themes=true;v->theme_from_settings=from_settings;v->theme_selected=v->layout.enabled&&!plz_layout_is_original_grid(&v->layout)?7:v->appearance.style==PLZ_SWITCH_2?(plz_layout_is_original_grid(&v->layout)?1:0):(unsigned)v->appearance.style+2;}
 static void apply_theme(View*v,bool dir_ok,PlzSession*s){
  unsigned i=v->theme_selected;PlzStyle st=i<2?PLZ_SWITCH_2:i==7?v->appearance.style:(PlzStyle)(i-2);
@@ -404,12 +429,12 @@ static void settings_panel_prepare(const View*v,PlzSettingsPanel*q,int category)
  case 0:{static const char*const names[]={"Original +","Original Grid +","Wii-inspired","DS-inspired","3DS-inspired","Wii U-inspired","Switch-inspired","Custom theme"};unsigned chosen=current_style_choice(v);q->preview=true;q->selected=q->active?v->theme_selected:chosen;for(unsigned i=0;i<8;i++)settings_row(q,names[i],i==chosen?"Active":"",i==7?"Reads the local custom layout on Apply":"Preview before applying; no library rescan",false);a="A Apply";x="X Colors";y="Y Layout";break;}
  case 1:{const char*names[]={"Apply Custom theme","Reload local assets","Light palette","Dark palette"};const char*detail[]={"Use the local custom geometry and assets","Reload local wallpaper and music","Apply a light color palette","Apply a dark color palette"};q->selected=q->active?v->theme_asset_selected:0;for(unsigned i=0;i<4;i++)settings_row(q,names[i],"",detail[i],false);a="A Apply";break;}
  case 2:{const PlzLayoutSpec*l=q->active?&v->layout_editing:&v->layout;q->selected=q->active?v->layout_selected:0;for(size_t i=0;i<plz_layout_field_count();i++){if(i==0)snprintf(value,sizeof value,"%s",l->enabled?"Custom":"Stock");else snprintf(value,sizeof value,"%d",plz_layout_field_value(l,i));settings_row(q,plz_layout_field_name(i),value,"Left/Right adjust geometry; A saves, B cancels",true);}a="A Save";x="X Load custom";y="Y Defaults";break;}
- case 3:{size_t n=sizeof picker_views/sizeof picker_views[0];q->selected=q->active?v->picker_selected:0;for(size_t i=0;i<n;i++)settings_row(q,view_name(picker_views[i]),"","Open this library view",false);settings_row(q,"Import HBMenu favourites","","Import existing markers, no source changes",false);a="A Open";break;}
+ case 3:{size_t n=sizeof picker_views/sizeof picker_views[0];q->selected=q->active?v->picker_selected:0;for(size_t i=0;i<n;i++)settings_row(q,view_name(picker_views[i]),"","Open this library view",false);settings_row(q,"Import HBMenu favourites","","Import existing markers, no source changes",false);settings_row(q,"Emulators","","Scan local ROMs; verified backend association",false);a="A Open";break;}
  case 4:{q->selected=q->active?v->audio_selected:0;settings_row(q,"Background music",v->audio_pref.enabled?"On":"Off","Enable or mute the local background music",true);snprintf(value,sizeof value,"%u%%",v->audio_pref.music);settings_row(q,"Music volume",value,"Change music gain independently",true);snprintf(value,sizeof value,"%u%%",v->audio_pref.sfx);settings_row(q,"Sound effects volume",value,"Change navigation sound gain independently",true);settings_row(q,"Music source",v->audio_pref.homebrew_channel?"Homebrew Channel":"Default / theme","Use user-provided local audio files",true);settings_row(q,"Local Music Player","","Browse and play your WAV and Opus files",false);a=q->selected==4?"A Open":"A Toggle";x="X Reload music";PlzAudioDeviceStatus status=plz_audio_device_status(v->audio);snprintf(q->notice,sizeof q->notice,"%s",status.state==PLZ_DEVICE_ERROR?"Audio output error":status.music_active?"Audio stream active":status.state==PLZ_DEVICE_UNAVAILABLE?"Audio output unavailable":"No active music stream");break;}
  case 5:{const PlzAccessibility*p=q->active?&v->access_editing:&v->accessibility;q->selected=q->active?v->access_selected:0;for(size_t i=0;i<plz_accessibility_field_count();i++){plz_accessibility_field_value_text(p,i,value,sizeof value);settings_row(q,plz_accessibility_field_name(i),value,"Left/Right adjust; A saves, B cancels",true);}a="A Save";x="X Defaults";break;}
  case 6:{const PlzControls*c=q->active?&v->controls_editing:&v->controls;q->selected=q->active?v->controls_selected:0;for(unsigned i=0;i<PLZ_CONTROL_ACTION_COUNT;i++)settings_row(q,plz_controls_action_name((PlzControlAction)i),plz_controls_action_button_name(c,(PlzControlAction)i),"Left/Right assigns without conflicts; A saves",true);a="A Save";x="X Defaults";break;}
  case 7:{char time[32],date[32],battery[64],internal[100],sd[100];plz_status_time(&v->system_status,time,sizeof time);plz_status_date(&v->system_status,date,sizeof date);plz_status_battery_text(&v->system_status,battery,sizeof battery);plz_status_space(&v->system_status.internal,internal,sizeof internal);plz_status_space(&v->system_status.sd,sd,sizeof sd);q->selected=q->active?v->storage_selected:0;settings_row(q,"Local time",time,"Read-only system information",false);settings_row(q,"Date",date,"Read-only system information",false);settings_row(q,"Battery",battery,"Read-only system information",false);settings_row(q,"Console storage",internal,"Read-only system information",false);settings_row(q,"microSD",sd,"Read-only system information",false);settings_row(q,"Refresh storage","","Read the current storage status",false);settings_row(q,"Browse SD","","Read-only default; optional guarded file actions",false);a="A Open action";x="X Refresh";y="Y Browse SD";break;}
- case 8:{const char*names[]={"Updates","Refresh library","Reload kaiHEN","Developer performance overlay","Restore visual/audio defaults","Diagnostics & recovery","Exit Plaza"};const char*details[]={"Check official release sources","Perform an explicit library refresh","Requires supported running kaiHEN","Measured frame/CPU/scan intervals","Restore supported preference categories","Inspect actual status and export redacted log","Return from Plaza normally"};q->selected=q->active?v->advanced_selected:0;for(unsigned i=0;i<7;i++)settings_row(q,names[i],i==3?(v->show_profile?"On":"Off"):"",details[i],false);a="A Open / apply";break;}
+ case 8:{const char*names[]={"Updates","Refresh library","Reload kaiHEN","Developer performance overlay","Restore visual/audio defaults","Diagnostics & recovery","Host PC streaming","Store & add-ons","Local PC runtimes","Exit Plaza"};const char*details[]={"Check official release sources","Perform an explicit library refresh","Requires supported running kaiHEN","Measured frame/CPU/scan intervals","Restore supported preference categories","Inspect actual status and export redacted log","Open a verified installed Sunshine streaming client","Browse catalog and manage local data packages","Review authorized native ports and local user files","Return from Plaza normally"};q->selected=q->active?v->advanced_selected:0;for(unsigned i=0;i<10;i++)settings_row(q,names[i],i==3?(v->show_profile?"On":"Off"):"",details[i],false);a="A Open / apply";break;}
  case PLZ_SETTINGS_KAIHEN:{
   const PlzPluginSnapshot*ps=&v->plugin_snapshot;q->selected=q->active?v->kaihen_selected:0;
   settings_row(q,"Reload kaiHEN","","Use the supported running kaiHEN interface",false);
@@ -460,7 +485,7 @@ static void multi_toggle(View*v,const PlzEntry*e){
  if(v->multi_count<128)strcpy(v->multi_ids[v->multi_count++],e->path);
 }
 static const uint64_t native_buttons[PLZ_BUTTON_COUNT]={HidNpadButton_A,HidNpadButton_B,HidNpadButton_X,HidNpadButton_Y,HidNpadButton_L,HidNpadButton_R,HidNpadButton_ZL,HidNpadButton_ZR,HidNpadButton_Plus,HidNpadButton_Minus};
-static bool main_screen(const View*v){return !v->show_player&&!v->show_discovery&&!v->show_diag_category&&!v->show_kaihen&&v->toolbar_editor.stage==PLZ_TOOLBAR_CLOSED&&v->brerun_link_view.stage==PLZ_BR_VIEW_CLOSED&&!v->show_placement&&!v->show_diagnostics&&!v->browser&&!v->show_card_dialog&&!v->multi_pick&&!v->show_access&&!v->show_advanced&&!v->show_about&&!v->show_theme_assets&&!v->show_controls&&!v->restore_confirm&&!v->category_reset_confirm&&!v->show_themes&&!v->show_library_picker&&!v->show_settings&&!v->show_audio&&!v->show_layout&&!v->show_updates&&!v->show_system&&!v->show_editor&&!v->tutorial.active&&!v->search.active&&!v->reload_confirm&&!v->hot_reload&&v->organization.stage==PLZ_ORG_CLOSED;}
+static bool main_screen(const View*v){return v->runtime_view.stage==PLZ_RTV_CLOSED&&!v->show_profile_editor&&!v->show_rom&&!v->store.active&&!v->show_stream&&!v->show_player&&!v->show_discovery&&!v->show_diag_category&&!v->show_kaihen&&v->toolbar_editor.stage==PLZ_TOOLBAR_CLOSED&&v->brerun_link_view.stage==PLZ_BR_VIEW_CLOSED&&!v->show_placement&&!v->show_diagnostics&&!v->browser&&!v->show_card_dialog&&!v->multi_pick&&!v->show_access&&!v->show_advanced&&!v->show_about&&!v->show_theme_assets&&!v->show_controls&&!v->restore_confirm&&!v->category_reset_confirm&&!v->show_themes&&!v->show_library_picker&&!v->show_settings&&!v->show_audio&&!v->show_layout&&!v->show_updates&&!v->show_system&&!v->show_editor&&!v->tutorial.active&&!v->search.active&&!v->reload_confirm&&!v->hot_reload&&v->organization.stage==PLZ_ORG_CLOSED;}
 static u64 canonical_main(View*v,u64 raw){
  PlzControlAction a=plz_controls_action(&v->controls,plz_controls_normalize(raw,native_buttons));
  if(a!=PLZ_CONTROL_NONE){uint32_t mask=plz_controls_canonical_mask(a);for(unsigned i=0;i<PLZ_BUTTON_COUNT;i++)if(mask&(1u<<i))return native_buttons[i];}
@@ -548,6 +573,51 @@ static bool launch_entry(View*v,PlzSession*s,const PlzEntry*e,bool dir_ok){
   snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_LAUNCH_NOT_HOME_BREW?"Not a fresh ordinary NRO":r==PLZ_LAUNCH_UNAVAILABLE?"Loader ABI unavailable":"Loader request rejected");
  return false;
 }
+static void stream_open(View*v,PlzSession*s){
+ v->show_stream=true;plz_stream_view_open(&v->stream_view);v->notice[0]=0;
+ if(!v->stream_worker)v->stream_worker=plz_stream_worker_open(plz_session_sd_root(s));
+ if(!plz_stream_worker_refresh(v->stream_worker))snprintf(v->notice,sizeof v->notice,"Streaming check worker unavailable");
+ plz_stream_worker_poll(v->stream_worker,&v->stream_snapshot);
+}
+static void stream_action(View*v,PlzStreamAction a){
+ switch(a.kind){
+ case PLZ_STREAM_ACT_BACK:plz_stream_worker_cancel(v->stream_worker);v->show_stream=false;break;
+ case PLZ_STREAM_ACT_CANCEL_VERIFY:plz_stream_worker_cancel(v->stream_worker);(void)plz_stream_worker_refresh(v->stream_worker);snprintf(v->notice,sizeof v->notice,"Verification canceled");break;
+ case PLZ_STREAM_ACT_REFRESH:if(plz_stream_worker_refresh(v->stream_worker))v->notice[0]=0;else snprintf(v->notice,sizeof v->notice,"Check already running or unavailable");break;
+ case PLZ_STREAM_ACT_CONFIRM:if(!plz_stream_worker_confirm(v->stream_worker,a.generation,a.index,true)){v->stream_view.verifying=false;snprintf(v->notice,sizeof v->notice,"Candidate no longer current - refresh");}else v->notice[0]=0;break;
+ default:break;
+ }
+ plz_stream_worker_poll(v->stream_worker,&v->stream_snapshot);
+}
+typedef struct {const char*root;const PlzStreamHandoff*prepared;} StreamLaunch;
+static bool stream_set_next(void*context,const char*path,const char*argv){
+ const StreamLaunch*c=context;
+ /* Final ordinary loader callback rechecks the verified source's stamp and
+    exact canonical path/argv after all audio/scan suspensions have completed. */
+ return c&&c->prepared&&!strcmp(path,c->prepared->path)&&!strcmp(argv,c->prepared->argv)&&
+   plz_stream_handoff_fresh(c->root,c->prepared)&&loader_set_next(NULL,path,argv);
+}
+static bool stream_handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
+ plz_stream_worker_poll(v->stream_worker,&v->stream_snapshot);
+ PlzStreamAction a=plz_stream_view_key(&v->stream_view,&v->stream_snapshot,!!(keys&HidNpadButton_Down)-!!(keys&HidNpadButton_Up),!!(keys&HidNpadButton_A),!!(keys&HidNpadButton_B),!!(keys&HidNpadButton_X));
+ stream_action(v,a);
+ /* Process cancel before consuming any prepared result. No launch on select,
+    failed hash, background completion after leaving, or repeated polling. */
+ if(!v->show_stream||!v->stream_view.verifying||v->stream_snapshot.state!=PLZ_STREAM_WORK_PREPARED)return false;
+ PlzStreamHandoff prepared;
+ if(!plz_stream_worker_take(v->stream_worker,v->stream_view.generation,&prepared))return false;
+ v->stream_view.verifying=false;
+ StreamLaunch context={plz_session_sd_root(s),&prepared};const PlzLoader loader={loader_available,stream_set_next,&context};
+ char ordinary[512];
+ if(!plz_stream_handoff_fresh(context.root,&prepared)||!plz_session_homebrew_path(s,prepared.path,ordinary,sizeof ordinary)||strcmp(ordinary,prepared.path)){
+  snprintf(v->notice,sizeof v->notice,"Candidate changed or not in fresh library - refresh library and retry");return false;
+ }
+ bool scanning=plz_session_scan_state(s)==PLZ_SCAN_ACTIVE;plz_session_stop_scan(s);audio_suspend(v);
+ PlzLaunchResult r=plz_launch_homebrew(s,prepared.path,&loader);
+ if(r==PLZ_LAUNCH_READY){(void)plz_entry_record_launch(plz_session_library(s),prepared.path);if(dir_ok)(void)plz_session_save(s);navigation_save(v,s,dir_ok);return true;}
+ audio_resume(v);if(scanning)(void)plz_session_quick_refresh(s);
+ snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_LAUNCH_UNAVAILABLE?"Normal loader unavailable":"Launch rejected or confirmed NRO changed");return false;
+}
 static void toolbar_edit(View*v,PlzSession*s,u64 keys,bool touch,int x,int y){
  PlzHomeToolbar*before=malloc(sizeof *before);if(!before){snprintf(v->notice,sizeof v->notice,"Toolbar edit unavailable");return;}*before=v->toolbar;
  PlzLibrary*l=plz_session_library(s);PlzToolbarOutcome out=touch?plz_toolbar_editor_touch(&v->toolbar_editor,&v->toolbar,l,x,y):plz_toolbar_editor_command(&v->toolbar_editor,&v->toolbar,l,!!(keys&HidNpadButton_Right)-!!(keys&HidNpadButton_Left),!!(keys&HidNpadButton_Down)-!!(keys&HidNpadButton_Up),!!(keys&HidNpadButton_R)-!!(keys&HidNpadButton_L),!!(keys&HidNpadButton_A),!!(keys&HidNpadButton_B));
@@ -586,6 +656,68 @@ static void direct_finish(View*v,PlzSession*s,u64 keys,bool dir_ok){
   snprintf(v->notice,sizeof v->notice,"%s",saved?(out?"Moved to Home - Y Options for Undo":"Arrangement saved - Y Options for Undo"):"Arrangement changed - not saved");
  }else{direct_restore_folder_selection(v);snprintf(v->notice,sizeof v->notice,"Placement canceled");}
 }
+static void store_open(View*v){
+ char root[PLZ_STORE_PATH_CAP];
+#ifdef PLZ_HOST_RECORDING
+ char cwd[512];if(!getcwd(cwd,sizeof cwd)){snprintf(v->notice,sizeof v->notice,"Store root unavailable");return;}
+ int n=snprintf(root,sizeof root,"%s/" CONFIG_ROOT "/addons",cwd);
+ if(n<0||(size_t)n>=sizeof root){snprintf(v->notice,sizeof v->notice,"Store root unavailable");return;}
+#else
+ snprintf(root,sizeof root,CONFIG_ROOT "/addons");
+#endif
+ if(plz_store_view_open(&v->store,CONFIG_ROOT,root,"sdmc:"))v->show_advanced=false;
+}
+typedef struct {const char*path;const PlzStoreHandoffStamp*stamp;} StoreLaunch;
+static bool store_set_next(void*context,const char*path,const char*argv){
+ const StoreLaunch*c=context;char expected[PLZ_STORE_PATH_CAP+4];
+ int n=snprintf(expected,sizeof expected,"\"%s\"",path);
+ return c&&c->path&&c->stamp&&n>0&&(size_t)n<sizeof expected&&!strcmp(c->path,path)&&!strcmp(expected,argv)&&
+    plz_store_handoff_fresh("sdmc:",path,c->stamp)&&loader_set_next(NULL,path,argv);
+}
+static bool store_handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
+ bool was_busy=v->store.busy;plz_store_view_tick(&v->store);
+ if(*v->store.handoff){
+  char path[PLZ_STORE_PATH_CAP];strcpy(path,v->store.handoff);v->store.handoff[0]=0;
+  const PlzEntry*e=plz_entry_find(plz_session_library(s),path);
+  if(!e||e->kind!=PLZ_HOME_BREW){snprintf(v->store.notice,sizeof v->store.notice,"Verified HPAK is not indexed; refresh the library first");return false;}
+  StoreLaunch context={path,&v->store.handoff_stamp};const PlzLoader loader={loader_available,store_set_next,&context};
+  if(!plz_store_handoff_fresh("sdmc:",path,context.stamp)){snprintf(v->store.notice,sizeof v->store.notice,"HPAK changed since verification; retry");return false;}
+  bool scanning=plz_session_scan_state(s)==PLZ_SCAN_ACTIVE;plz_session_stop_scan(s);audio_suspend(v);
+  PlzLaunchResult r=plz_launch_homebrew(s,e->path,&loader);
+  if(r==PLZ_LAUNCH_READY){(void)plz_entry_record_launch(plz_session_library(s),e->path);if(dir_ok)(void)plz_session_save(s);navigation_save(v,s,dir_ok);return true;}
+  audio_resume(v);if(scanning)(void)plz_session_quick_refresh(s);
+  snprintf(v->store.notice,sizeof v->store.notice,"HPAK changed or ordinary loader rejected request");return false;
+ }
+ /* A newly published preview must be visible for at least one frame. */
+ if(was_busy)return false;
+ PlzStoreCommand cmd=PLZ_STORE_CMD_NONE;
+ if(keys&HidNpadButton_B)cmd=PLZ_STORE_CMD_BACK;
+ else if(keys&HidNpadButton_A)cmd=PLZ_STORE_CMD_ACCEPT;
+ else if(keys&HidNpadButton_X)cmd=PLZ_STORE_CMD_REFRESH;
+ else if(keys&HidNpadButton_Y)cmd=PLZ_STORE_CMD_Y;
+ else if(keys&HidNpadButton_Plus)cmd=PLZ_STORE_CMD_PLUS;
+ else if(keys&HidNpadButton_Minus)cmd=PLZ_STORE_CMD_MINUS;
+ else if(keys&HidNpadButton_L)cmd=PLZ_STORE_CMD_PREV;
+ else if(keys&HidNpadButton_R)cmd=PLZ_STORE_CMD_NEXT;
+ else if(keys&HidNpadButton_ZL)cmd=PLZ_STORE_CMD_PAGE_PREV;
+ else if(keys&HidNpadButton_ZR)cmd=PLZ_STORE_CMD_PAGE_NEXT;
+ else if(keys&HidNpadButton_Up)cmd=PLZ_STORE_CMD_UP;
+ else if(keys&HidNpadButton_Down)cmd=PLZ_STORE_CMD_DOWN;
+ else if(keys&HidNpadButton_Left)cmd=PLZ_STORE_CMD_LEFT;
+ else if(keys&HidNpadButton_Right)cmd=PLZ_STORE_CMD_RIGHT;
+ plz_store_view_command(&v->store,cmd);
+ if(!v->store.active){v->show_advanced=true;v->advanced_selected=7;}
+ return false;
+}
+static bool rom_tick(View*v,PlzSession*s,bool dir_ok){
+ if(!v->rom_screen)return false;
+ PlzRomLaunchPlan plan;PlzRomScreenResult r=plz_rom_screen_tick(v->rom_screen,&plan);
+ if(r!=PLZ_ROM_SCREEN_LAUNCH||!v->show_rom)return false;
+ if(!loader_available(NULL)){plz_rom_screen_loader_failed(v->rom_screen);return false;}
+ bool scanning=plz_session_scan_state(s)==PLZ_SCAN_ACTIVE;plz_session_stop_scan(s);audio_suspend(v);
+ if(loader_set_next(NULL,plan.nro,plan.argv)){navigation_save(v,s,dir_ok);return true;}
+ audio_resume(v);if(scanning)(void)plz_session_quick_refresh(s);plz_rom_screen_loader_failed(v->rom_screen);return false;
+}
 static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  if(v->direct_drag.stage==PLZ_DRAG_CONFIRM){direct_finish(v,s,keys,dir_ok);return false;}
  if(v->toolbar_launch[0]){char path[PLZ_PATH_CAP];snprintf(path,sizeof path,"%s",v->toolbar_launch);v->toolbar_launch[0]=0;return launch_entry(v,s,plz_entry_find(plz_session_library(s),path),dir_ok);}
@@ -595,6 +727,13 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  if(keys&HidNpadButton_AnyDown)keys|=HidNpadButton_Down;
  if(keys&HidNpadButton_AnyLeft)keys|=HidNpadButton_Left;
  if(keys&HidNpadButton_AnyRight)keys|=HidNpadButton_Right;
+ if(v->show_rom){
+  if(keys){PlzRomScreenCommand c=PLZ_ROM_SCREEN_A;bool valid=true;
+   if(keys&HidNpadButton_B)c=PLZ_ROM_SCREEN_B;else if(keys&HidNpadButton_Up)c=PLZ_ROM_SCREEN_UP;else if(keys&HidNpadButton_Down)c=PLZ_ROM_SCREEN_DOWN;else if(keys&HidNpadButton_Left)c=PLZ_ROM_SCREEN_LEFT;else if(keys&HidNpadButton_Right)c=PLZ_ROM_SCREEN_RIGHT;else if(keys&HidNpadButton_L)c=PLZ_ROM_SCREEN_L;else if(keys&HidNpadButton_R)c=PLZ_ROM_SCREEN_R;else if(keys&HidNpadButton_X)c=PLZ_ROM_SCREEN_X;else if(keys&HidNpadButton_Y)c=PLZ_ROM_SCREEN_Y;else if(keys&HidNpadButton_ZR)c=PLZ_ROM_SCREEN_ZR;else if(keys&HidNpadButton_Minus)c=PLZ_ROM_SCREEN_MINUS;else if(keys&HidNpadButton_Plus)c=PLZ_ROM_SCREEN_PLUS;else if(!(keys&HidNpadButton_A))valid=false;
+   if(valid)rom_outcome(v,plz_rom_screen_command(v->rom_screen,c));
+  }return false;
+ }
+ if(v->store.active)return store_handle(v,s,keys,dir_ok);
  if(v->brerun_link_view.stage!=PLZ_BR_VIEW_CLOSED){if(keys&HidNpadButton_B)brerun_link_action(v,s,plz_brerun_link_view_cancel(&v->brerun_link_view));else if(keys&HidNpadButton_A)brerun_link_action(v,s,plz_brerun_link_view_accept(&v->brerun_link_view,s,v->brerun_links));else if(keys&HidNpadButton_L)plz_brerun_link_view_move(&v->brerun_link_view,s,-1,true);else if(keys&HidNpadButton_R)plz_brerun_link_view_move(&v->brerun_link_view,s,1,true);else if(keys&HidNpadButton_Up)plz_brerun_link_view_move(&v->brerun_link_view,s,-1,false);else if(keys&HidNpadButton_Down)plz_brerun_link_view_move(&v->brerun_link_view,s,1,false);return false;}
  if(v->hot_reload){
   PlzHotReloadStatus h=plz_hot_reload_poll(v->hot_reload);
@@ -619,7 +758,21 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   if(keys&(HidNpadButton_B|HidNpadButton_Plus))return true;
   keys&=HidNpadButton_A|HidNpadButton_AnyRight|HidNpadButton_AnyLeft|HidNpadButton_AnyUp|HidNpadButton_AnyDown|HidNpadButton_L|HidNpadButton_R;
  }
+ if(v->show_stream)return stream_handle(v,s,keys,dir_ok);
  if(v->show_player){if(keys){PlzLocalDeviceSnapshot snap;player_snapshot(v,&snap);player_action(v,plz_local_view_command(&v->player_view,&snap,!!(keys&HidNpadButton_Right)-!!(keys&HidNpadButton_Left),!!(keys&HidNpadButton_Down)-!!(keys&HidNpadButton_Up),!!(keys&HidNpadButton_R)-!!(keys&HidNpadButton_L),!!(keys&HidNpadButton_A),!!(keys&HidNpadButton_B)),dir_ok);}return false;}
+ if(v->runtime_view.stage!=PLZ_RTV_CLOSED){
+  plz_runtime_view_command(&v->runtime_view,v->runtime_worker,!!(keys&HidNpadButton_Down)-!!(keys&HidNpadButton_Up),!!(keys&HidNpadButton_A),!!(keys&HidNpadButton_B));
+  if(v->runtime_view.stage==PLZ_RTV_CLOSED){v->show_advanced=true;return false;}
+  PlzRuntimeReview reviewed;if(plz_runtime_view_tick(&v->runtime_view,v->runtime_worker,&reviewed)){
+   const PlzEntry*entry=plz_entry_find(plz_session_library(s),reviewed.nro);
+   if(v->recovery||!entry||entry->hidden||entry->kind!=PLZ_HOME_BREW){plz_runtime_view_failure(&v->runtime_view,"Refresh library; selected ordinary NRO is unavailable");return false;}
+   /* The worker performed bounded digest and asset recheck. The existing
+      ordinary loader additionally checks the current path/header on handoff. */
+   if(launch_entry(v,s,entry,dir_ok))return true;
+   plz_runtime_view_failure(&v->runtime_view,v->notice[0]?v->notice:"Ordinary loader rejected Open");
+  }
+  return false;
+ }
  if(v->toolbar_editor.stage!=PLZ_TOOLBAR_CLOSED){if(keys)toolbar_edit(v,s,keys,false,0,0);return false;}
  int cat=settings_category(v);
  if(cat>=0&&!v->show_settings&&!v->plugin_confirm){
@@ -842,10 +995,10 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  }
  if(v->show_library_picker){
   if(keys&HidNpadButton_B){v->show_library_picker=false;v->show_settings=v->library_from_settings;return false;}
-  unsigned n=sizeof picker_views/sizeof picker_views[0]+1;
+  unsigned n=PICKER_COUNT;
   if(keys&HidNpadButton_Up)v->picker_selected=(v->picker_selected+n-1)%n;
   if(keys&HidNpadButton_Down)v->picker_selected=(v->picker_selected+1)%n;
-  if(keys&HidNpadButton_A){v->show_library_picker=false;v->dock_focus=false;if(v->picker_selected==n-1){size_t imported=plz_session_import_hbmenu_favourites(s);if(imported&&dir_ok)(void)plz_session_save(s);snprintf(v->notice,sizeof v->notice,"Imported %zu HBMenu favourites",imported);plz_library_view_select(&v->library_view,plz_session_library(s),PLZ_VIEW_FAVOURITES,0);}else plz_library_view_select(&v->library_view,plz_session_library(s),picker_views[v->picker_selected],0);entries_current(v,s);}
+  if(keys&HidNpadButton_A){if(v->picker_selected==PICKER_COUNT-1){rom_open(v,true);return false;}v->show_library_picker=false;v->dock_focus=false;if(v->picker_selected==PICKER_STANDARD){size_t imported=plz_session_import_hbmenu_favourites(s);if(imported&&dir_ok)(void)plz_session_save(s);snprintf(v->notice,sizeof v->notice,"Imported %zu HBMenu favourites",imported);plz_library_view_select(&v->library_view,plz_session_library(s),PLZ_VIEW_FAVOURITES,0);}else plz_library_view_select(&v->library_view,plz_session_library(s),picker_views[v->picker_selected],0);entries_current(v,s);}
   return false;
  }
  if(v->show_themes){
@@ -883,18 +1036,37 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   }
   return false;
  }
+ if(v->show_profile_editor){
+  if(keys&HidNpadButton_B){v->show_profile_editor=false;v->show_advanced=true;v->notice[0]=0;return false;}
+  if(keys&HidNpadButton_Up)v->profile_selected=(v->profile_selected+PLZ_OVERLAY_FIELDS-1)%PLZ_OVERLAY_FIELDS;
+  if(keys&HidNpadButton_Down)v->profile_selected=(v->profile_selected+1)%PLZ_OVERLAY_FIELDS;
+  if(keys&HidNpadButton_Left)(void)plz_overlay_adjust(&v->profile_editing,v->profile_selected,-1);
+  if(keys&HidNpadButton_Right)(void)plz_overlay_adjust(&v->profile_editing,v->profile_selected,1);
+  if(keys&HidNpadButton_X)v->profile_editing=plz_overlay_defaults();
+  if(keys&HidNpadButton_A){
+   if(dir_ok&&!v->recovery&&plz_overlay_save(CONFIG_DIR,&v->profile_editing)==PLZ_OVERLAY_OK){
+    v->profile=v->profile_editing;v->show_profile=v->profile.enabled;
+    if(v->show_profile&&!v->cpu_meter)v->cpu_meter=plz_cpu_meter_open();
+    plz_cpu_meter_enable(v->cpu_meter,v->show_profile);
+    v->show_profile_editor=false;v->show_advanced=true;snprintf(v->notice,sizeof v->notice,"Overlay settings saved");
+   }else snprintf(v->notice,sizeof v->notice,"Not saved - check SD/config; previous settings retained");
+  }return false;
+ }
  if(v->show_advanced){
   if(keys&HidNpadButton_B){v->show_advanced=false;v->show_settings=true;return false;}
-  if(keys&HidNpadButton_Up)v->advanced_selected=(v->advanced_selected+6)%7;
-  if(keys&HidNpadButton_Down)v->advanced_selected=(v->advanced_selected+1)%7;
+  if(keys&HidNpadButton_Up)v->advanced_selected=(v->advanced_selected+9)%10;
+  if(keys&HidNpadButton_Down)v->advanced_selected=(v->advanced_selected+1)%10;
   if(keys&HidNpadButton_A){switch(v->advanced_selected){
    case 0:v->show_advanced=false;v->show_updates=true;break;
    case 1:(void)plz_session_rescan(s);plz_icon_cache_clear(v->icons);{PlzInstalledProvider provider=v->installed.provider;plz_installed_init(&v->installed,&provider);}entries(v,s);snprintf(v->notice,sizeof v->notice,"Refreshing library");break;
    case 2:v->show_advanced=false;v->reload_confirm=true;v->show_advanced=true;break;
-   case 3:v->show_profile=!v->show_profile;if(v->show_profile&&!v->cpu_meter)v->cpu_meter=plz_cpu_meter_open();plz_cpu_meter_enable(v->cpu_meter,v->show_profile);break;
+   case 3:v->show_advanced=false;v->show_profile_editor=true;v->profile_editing=v->profile;v->profile_selected=0;v->notice[0]=0;break;
    case 4:v->show_advanced=false;v->restore_confirm=true;break;
    case 5:v->show_advanced=false;v->diagnostics_from_settings=false;v->show_diagnostics=true;plz_diagnostics_view_init(&v->diagnostics_view);diagnostic_counts(v,s);break;
-   case 6:__nx_applet_exit_mode=0;return true;
+   case 6:stream_open(v,s);break;
+   case 7:store_open(v);break;
+   case 9:__nx_applet_exit_mode=0;return true;
+   case 8:v->show_advanced=false;if(!v->runtime_worker&&!v->recovery)v->runtime_worker=plz_runtime_worker_open(plz_session_sd_root(s));plz_runtime_view_open(&v->runtime_view);break;
   }}
   return false;
  }
@@ -985,6 +1157,13 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
 static void label(const PlzPaint*p,int x,int y,int w,int h,int size,uint32_t c,const char*s){
  p->text(p->ctx,(PlzRect){x,y,w,h},size,c,PLZ_TEXT_LEFT,s);
 }
+/* Text remains high contrast at every panel opacity, including transparent. */
+static void profile_line(const PlzPaint*p,const PlzDeveloperOverlay*pref,unsigned line,const char*text){
+ PlzRect box=plz_overlay_line(pref,line),shadow=box;shadow.x++;shadow.y++;
+ int font=(int)plz_overlay_text_size(pref,line);
+ p->text(p->ctx,shadow,font,0x000000,PLZ_TEXT_LEFT,text);
+ p->text(p->ctx,box,font,0xffffff,PLZ_TEXT_LEFT,text);
+}
 static bool in_rect(int x,int y,int rx,int ry,int w,int h){return x>=rx&&y>=ry&&x<rx+w&&y<ry+h;}
 /* Hit targets mirror the original drawn dock geometry, not external apps. */
 static bool activate_dock(View*v,PlzSession*s,unsigned index){
@@ -1003,6 +1182,7 @@ static bool activate_dock(View*v,PlzSession*s,unsigned index){
  case PLZ_DOCK_PLAYER:player_open(v);break;
  case PLZ_DOCK_TOOLS:open_org(v,l);break;
  case PLZ_DOCK_KAIHEN:settings_enter_category(v,PLZ_SETTINGS_KAIHEN);break;
+ case PLZ_DOCK_EMULATORS:rom_open(v,false);break;
  }
  return true;
 }
@@ -1016,7 +1196,16 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
  if(!e||(!e->active&&!e->left&&!e->right&&!e->wheel))return 0;
  int x=0,y=0,band=0;
  bool mapped=plz_pointer_map(e->x,e->y-band,frame_width,frame_height-2*band,&x,&y);
+ if(v->show_rom){if(e->right)rom_outcome(v,plz_rom_screen_command(v->rom_screen,PLZ_ROM_SCREEN_B));else if(e->wheel)rom_outcome(v,plz_rom_screen_command(v->rom_screen,e->wheel>0?PLZ_ROM_SCREEN_UP:PLZ_ROM_SCREEN_DOWN));else if(mapped&&e->left)rom_outcome(v,plz_rom_screen_touch(v->rom_screen,x,y));return 0;}
+ if(v->store.active){if(e->right)return HidNpadButton_B;if(e->wheel)return e->wheel>0?HidNpadButton_Up:HidNpadButton_Down;if(mapped&&e->left)plz_store_view_touch(&v->store,x,y);if(!v->store.active){v->show_advanced=true;v->advanced_selected=7;}return 0;}
  if(v->direct_drag.stage==PLZ_DRAG_CONFIRM){if(e->right)return HidNpadButton_B;if(mapped&&e->left&&y>=440&&y<512){if(x>=170&&x<470)return HidNpadButton_A;if(x>=490&&x<790&&v->direct_drag.can_folder_drop)return HidNpadButton_X;if(x>=810&&x<1110)return HidNpadButton_B;}return 0;}
+ if(v->show_stream){
+  plz_stream_worker_poll(v->stream_worker,&v->stream_snapshot);
+  if(e->right)return HidNpadButton_B;
+  if(e->wheel)return e->wheel>0?HidNpadButton_Up:HidNpadButton_Down;
+  if(mapped&&e->left)stream_action(v,plz_stream_view_touch(&v->stream_view,&v->stream_snapshot,x,y));
+  return 0;
+ }
  if(v->show_player){
   PlzLocalDeviceSnapshot snap;player_snapshot(v,&snap);
   if(e->right)player_action(v,(PlzPlayerAction){.kind=PLZ_PLAYER_BACK},v->config_writable);
@@ -1024,6 +1213,7 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
   else if(mapped&&e->left)player_action(v,plz_local_view_touch(&v->player_view,&snap,x,y),v->config_writable);
   return 0;
  }
+ if(v->runtime_view.stage!=PLZ_RTV_CLOSED){if(e->right)return HidNpadButton_B;if(e->wheel)return e->wheel>0?HidNpadButton_Up:HidNpadButton_Down;if(mapped&&e->left)plz_runtime_view_touch(&v->runtime_view,v->runtime_worker,x,y);if(v->runtime_view.stage==PLZ_RTV_CLOSED)v->show_advanced=true;return 0;}
  if(v->toolbar_editor.stage!=PLZ_TOOLBAR_CLOSED){if(e->right)return HidNpadButton_B;if(e->wheel)return e->wheel>0?HidNpadButton_Up:HidNpadButton_Down;if(mapped&&e->left)toolbar_edit(v,s,0,true,x,y);return 0;}
  if(v->brerun_link_view.stage!=PLZ_BR_VIEW_CLOSED){if(e->right)brerun_link_action(v,s,plz_brerun_link_view_cancel(&v->brerun_link_view));else if(e->wheel)plz_brerun_link_view_move(&v->brerun_link_view,s,e->wheel>0?-1:1,false);else if(mapped&&e->left)brerun_link_action(v,s,plz_brerun_link_view_touch(&v->brerun_link_view,s,v->brerun_links,x,y));return 0;}
  if(v->search.active){if(e->right)return HidNpadButton_B;if(mapped&&e->left)(void)plz_search_panel_touch(&v->search,&v->library_view,plz_session_library(s),x,y);return 0;}
@@ -1043,6 +1233,12 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
   if(!mapped||!e->left)return 0;
   PlzBrowserTouch a=plz_file_browser_touch(v->browser,x,y);switch(a){case PLZ_BROWSER_TOUCH_ACCEPT:return HidNpadButton_A;case PLZ_BROWSER_TOUCH_BACK:return HidNpadButton_B;case PLZ_BROWSER_TOUCH_REFRESH:return HidNpadButton_X;case PLZ_BROWSER_TOUCH_PREV:return HidNpadButton_L;case PLZ_BROWSER_TOUCH_NEXT:return HidNpadButton_R;default:return 0;}}
  if(v->multi_pick){if(e->right)return HidNpadButton_B;if(mapped&&e->left){size_t start=v->multi_target/8*8;for(size_t j=start;j<plz_folder_count(plz_session_library(s))+1&&j<start+8;j++)if(in_rect(x,y,65,98+61*(int)(j-start),1150,55)){v->multi_target=j;return HidNpadButton_A;}}return 0;}
+ if(v->show_profile_editor){
+  if(e->right)return HidNpadButton_B;
+  if(e->wheel)return e->wheel>0?HidNpadButton_Up:HidNpadButton_Down;
+  if(mapped&&e->left)switch(plz_overlay_editor_touch(x,y,&v->profile_selected)){case PLZ_OVERLAY_TOUCH_LEFT:return HidNpadButton_Left;case PLZ_OVERLAY_TOUCH_RIGHT:return HidNpadButton_Right;case PLZ_OVERLAY_TOUCH_SAVE:return HidNpadButton_A;case PLZ_OVERLAY_TOUCH_CANCEL:return HidNpadButton_B;case PLZ_OVERLAY_TOUCH_DEFAULTS:return HidNpadButton_X;default:break;}
+  return 0;
+ }
  int category=settings_category(v);
  if(category>=0){
   plz_pointer_reset(&v->pointer_click);if(e->right)return HidNpadButton_B;
@@ -1073,8 +1269,8 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
   else if(v->show_controls){for(size_t i=0;i<PLZ_CONTROL_ACTION_COUNT;i++)if(in_rect(x,y,64,82+58*(int)i,1152,54)){v->controls_selected=i;return x>930?HidNpadButton_Right:0;}if(y>=638)return x<640?HidNpadButton_A:HidNpadButton_B;}
   else if(v->category_reset_confirm){if(in_rect(x,y,65,437,555,85))return HidNpadButton_A;if(in_rect(x,y,660,437,555,85))return HidNpadButton_B;}
   else if(v->show_settings){for(unsigned i=0;i<10;i++)if(in_rect(x,y,65,92+52*(int)i,1150,47)){v->settings_selected=i;return HidNpadButton_A;}if(in_rect(x,y,680,635,350,40)&&plz_settings_can_reset(v->settings_selected))return HidNpadButton_X;if(in_rect(x,y,1050,635,165,40))return HidNpadButton_B;}
-  else if(v->show_advanced||v->show_theme_assets){unsigned n=v->show_theme_assets?4:7;for(unsigned i=0;i<n;i++)if(in_rect(x,y,65,100+64*(int)i,v->show_theme_assets?650:1150,58)){if(v->show_theme_assets)v->theme_asset_selected=i;else v->advanced_selected=i;return HidNpadButton_A;}}
-  else if(v->show_library_picker||v->show_themes){unsigned n=v->show_themes?8:(unsigned)(sizeof picker_views/sizeof picker_views[0]+1);for(unsigned i=0;i<n;i++)if(in_rect(x,y,65,92+(v->show_themes?61:49)*(int)i,v->show_themes?530:1150,v->show_themes?55:45)){if(v->show_themes)v->theme_selected=i;else v->picker_selected=i;return HidNpadButton_A;}}
+  else if(v->show_advanced||v->show_theme_assets){unsigned n=v->show_theme_assets?4:10;for(unsigned i=0;i<n;i++)if(in_rect(x,y,65,100+(v->show_theme_assets?64:49)*(int)i,v->show_theme_assets?650:1150,v->show_theme_assets?58:45)){if(v->show_theme_assets)v->theme_asset_selected=i;else v->advanced_selected=i;return HidNpadButton_A;}}
+  else if(v->show_library_picker||v->show_themes){unsigned n=v->show_themes?8:(unsigned)PICKER_COUNT;for(unsigned i=0;i<n;i++)if(in_rect(x,y,65,92+(v->show_themes?61:49)*(int)i,v->show_themes?530:1150,v->show_themes?55:45)){if(v->show_themes)v->theme_selected=i;else v->picker_selected=i;return HidNpadButton_A;}}
   else if(v->show_updates){for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)if(in_rect(x,y,65,112+124*(int)i,1150,112)){v->updates.selected=i;return 0;}}
   else if(v->show_system&&y>=635){return x<430?HidNpadButton_X:x<865?HidNpadButton_Y:HidNpadButton_B;}
   else if(v->show_audio){for(unsigned i=0;i<4;i++)if(in_rect(x,y,65,105+97*(int)i,1150,88)){v->audio_selected=i;return (i==0||i==3)?HidNpadButton_A:0;}}
@@ -1228,8 +1424,8 @@ static void picker_paint(View*v,const PlzPaint*p,bool themes){
  uint32_t bg=plz_theme_color(st,c,PLZ_BG),card=plz_theme_color(st,c,PLZ_SURFACE),txt=plz_theme_color(st,c,PLZ_TEXT),accent=plz_theme_color(st,c,PLZ_ACCENT);
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);label(p,65,25,1150,53,32,txt,themes?"Choose theme and layout":"Library");
  const char*names[]={"Original +","Original Grid +","Wii-inspired","DS-inspired","3DS-inspired","Wii U-inspired","Switch-inspired","Custom theme"};
- unsigned n=themes?8:(unsigned)(sizeof picker_views/sizeof picker_views[0]+1),selected=themes?v->theme_selected:v->picker_selected;
- for(unsigned i=0;i<n;i++){int h=themes?55:45,y=92+(themes?61:49)*(int)i,w=themes?530:1150;p->rect(p->ctx,(PlzRect){65,y,w,h},12,i==selected?accent:card);p->rect(p->ctx,(PlzRect){69,y+4,w-8,h-8},9,card);label(p,90,y+5,w-60,h-10,22,txt,themes?names[i]:i==n-1?"Import HBMenu favourites":view_name(picker_views[i]));}
+ unsigned n=themes?8:(unsigned)PICKER_COUNT,selected=themes?v->theme_selected:v->picker_selected;
+ for(unsigned i=0;i<n;i++){int h=themes?55:45,y=92+(themes?61:49)*(int)i,w=themes?530:1150;p->rect(p->ctx,(PlzRect){65,y,w,h},12,i==selected?accent:card);p->rect(p->ctx,(PlzRect){69,y+4,w-8,h-8},9,card);label(p,90,y+5,w-60,h-10,22,txt,themes?names[i]:i==PICKER_COUNT-1?"Emulators":i==PICKER_STANDARD?"Import HBMenu favourites":view_name(picker_views[i]));}
  if(themes){
   PlzStyle candidate=selected<2?PLZ_SWITCH_2:selected==7?st:(PlzStyle)(selected-2);PlzLayoutSpec spec=v->layout;
   if(selected==1)plz_layout_original_grid(&spec);else if(selected==7){if(!spec.enabled)plz_layout_defaults(&spec);spec.enabled=true;}else spec.enabled=false;
@@ -1241,19 +1437,19 @@ static void picker_paint(View*v,const PlzPaint*p,bool themes){
   label(p,642,535,550,32,15,txt,selected==7?"Local custom geometry until applied":"Select to apply without rescanning");
  }
 
- label(p,65,655,1150,38,19,txt,themes?"A Apply   X Edit colors   Y Edit layout   B Cancel":"A Open category   B Back");
+ label(p,65,themes?655:680,1150,38,19,txt,themes?"A Apply   X Edit colors   Y Edit layout   B Cancel":"A Open category   B Back");
 }
 static void section_paint(View*v,const PlzPaint*p,const PlzCustomColors*pal){
  PlzStyle st=v->appearance.style;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),card=plz_theme_color(st,pal,PLZ_SURFACE),txt=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);
- const char*advanced[]={"Updates","Refresh library","Reload kaiHEN","Developer performance overlay","Restore visual/audio defaults","Diagnostics & recovery","Exit Plaza"};
+ const char*advanced[]={"Updates","Refresh library","Reload kaiHEN","Developer performance overlay","Restore visual/audio defaults","Diagnostics & recovery","Host PC streaming","Store & add-ons","Local PC runtimes","Exit Plaza"};
  const char*themes[]={"Apply Custom theme","Reload local wallpaper and music","Light palette","Dark palette"};
  if(v->restore_confirm){label(p,75,60,1130,60,32,txt,"Restore visual/audio defaults?");label(p,75,185,1130,55,24,txt,"Your game files, saves, folders and favourites remain untouched.");label(p,75,600,1130,55,24,accent,"A Confirm    B Cancel");return;}
  if(v->show_about){label(p,65,35,1150,60,32,txt,"Plaza-NX2 / About");label(p,65,140,1150,52,24,txt,"Nintendo Switch 2 homebrew launcher - V1 development");label(p,65,216,1150,44,21,txt,"Original interface, local assets, no bundled games or copyrighted music.");label(p,65,290,1150,40,20,txt,"github.com/JULEKYO/PlazaNX2");label(p,65,635,1150,40,20,txt,"A Tutorial     B Back");return;}
- bool t=v->show_theme_assets;const char**names=t?themes:advanced;unsigned n=t?4:7,selected=t?v->theme_asset_selected:v->advanced_selected;label(p,65,35,1150,60,32,txt,t?"Plaza-NX2 / Themes":"Plaza-NX2 / Advanced");
- for(unsigned k=0;k<n;k++){int y=100+64*(int)k,w=t?650:1150;p->rect(p->ctx,(PlzRect){65,y,w,58},12,k==selected?accent:card);p->rect(p->ctx,(PlzRect){69,y+4,w-8,50},9,card);label(p,88,y+4,w-35,55,22,txt,names[k]);if(!t&&k==3)label(p,1000,y+4,185,55,20,txt,v->show_profile?"On":"Off");}
+ bool t=v->show_theme_assets;const char**names=t?themes:advanced;unsigned n=t?4:10,selected=t?v->theme_asset_selected:v->advanced_selected;label(p,65,35,1150,60,32,txt,t?"Plaza-NX2 / Themes":"Plaza-NX2 / Advanced");
+ for(unsigned k=0;k<n;k++){int y=100+(t?64:49)*(int)k,w=t?650:1150,h=t?58:45;p->rect(p->ctx,(PlzRect){65,y,w,h},12,k==selected?accent:card);p->rect(p->ctx,(PlzRect){69,y+4,w-8,h-8},9,card);label(p,88,y+4,w-35,h-6,22,txt,names[k]);if(!t&&k==3)label(p,1000,y+4,185,h-6,20,txt,v->show_profile?"On":"Off");}
  if(t){p->rect(p->ctx,(PlzRect){750,110,465,270},16,card);if(v->background.rgba&&p->image)p->image(p->ctx,(PlzRect){758,118,449,254},12,v->background.rgba,v->background.w,v->background.h);else label(p,772,210,410,40,22,txt,"No custom wallpaper");for(unsigned k=0;k<5;k++)p->rect(p->ctx,(PlzRect){750+(int)k*91,404,82,52},10,plz_theme_color(st,pal,(PlzColorSlot)k));}
- if(v->notice[0])label(p,65,575,1150,38,18,txt,v->notice);
+ if(v->notice[0])label(p,65,590,1150,38,18,txt,v->notice);
  label(p,65,635,1150,40,20,txt,"Up/Down Select     A Apply/Open     B Back");
 }
 static void multi_paint(View*v,const PlzLibrary*l,const PlzPaint*p,const PlzCustomColors*pal){
@@ -1297,7 +1493,9 @@ static void folder_details(View*v,PlzSession*s,const PlzMenuLayout*l,const PlzPa
 }
 static uint64_t current_scene(const View*v){
  unsigned modal=0;
- if(v->reload_confirm||v->hot_reload)modal=1;
+ if(v->show_rom)modal=76;
+ else if(v->store.active)modal=80+(unsigned)v->store.tab;
+ else if(v->reload_confirm||v->hot_reload)modal=1;
  else if(v->toolbar_editor.stage!=PLZ_TOOLBAR_CLOSED)modal=60+(unsigned)v->toolbar_editor.stage;
  else if(v->show_kaihen&&!v->show_updates)modal=70;
  else if(v->show_placement)modal=2+(unsigned)v->placement_view.stage;
@@ -1315,12 +1513,15 @@ static uint64_t current_scene(const View*v){
  else if(v->show_library_picker)modal=16;
  else if(v->show_themes)modal=17;
  else if(v->show_layout)modal=18;
+ else if(v->show_stream)modal=78;
  else if(v->show_player)modal=77;
  else if(v->show_audio)modal=19;
  else if(v->show_system)modal=20;
  else if(v->organization.stage!=PLZ_ORG_CLOSED)modal=32+(unsigned)v->organization.stage;
  else if(v->show_updates)modal=21;
  else if(v->show_theme_assets)modal=22;
+ else if(v->show_profile_editor)modal=79;
+ else if(v->runtime_view.stage!=PLZ_RTV_CLOSED)modal=90+(unsigned)v->runtime_view.stage;
  else if(v->show_advanced)modal=23;
  else if(v->restore_confirm)modal=24;
  else if(v->show_about)modal=25;
@@ -1361,7 +1562,10 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  uint64_t scene_now=armTicksToNs(armGetSystemTick()),scene_ms=scene_elapsed(v,scene_now);unsigned scene_duration=plz_accessibility_animation_ms(&v->accessibility,160);bool scene_reduced=v->accessibility.reduced_motion||v->recovery;
  PlzPaint overlay=p;ModalPainter mp={p,v->accessibility.text_scale,plz_motion_progress(scene_ms,scene_duration,scene_reduced||v->show_placement),v->appearance.style,0};if(!main_screen(v)){v->last_visual_valid=false;}if(!main_screen(v))p=(PlzPaint){modal_rect,modal_text,&mp,modal_image};PlzCustomColors effective;plz_accessibility_effective_palette(v->appearance.style,&v->appearance.palettes[v->appearance.style],&v->accessibility,&effective);mp.focus_color=plz_theme_color(v->appearance.style,&effective,PLZ_ACCENT);
  char time[32],date[32],battery[64];plz_status_time(&v->system_status,time,sizeof time);plz_status_date(&v->system_status,date,sizeof date);plz_status_battery_text(&v->system_status,battery,sizeof battery);
- if(v->reload_confirm||v->hot_reload)hot_reload_paint(v,&p);
+ if(v->show_rom)plz_rom_screen_paint(v->rom_screen,&p,v->appearance.style,&effective);
+ else if(v->store.active)plz_store_view_paint(&v->store,&p,v->appearance.style,&effective);
+ else if(v->reload_confirm||v->hot_reload)hot_reload_paint(v,&p);
+ else if(v->runtime_view.stage!=PLZ_RTV_CLOSED)plz_runtime_view_paint(&v->runtime_view,&p,v->appearance.style,&effective);
  else if(v->toolbar_editor.stage!=PLZ_TOOLBAR_CLOSED)plz_toolbar_editor_paint(&v->toolbar_editor,&v->toolbar,plz_session_library(s),&p,&effective);
  else if(v->show_placement&&(v->placement_view.stage==PLZ_PLACE_MENU||v->placement_view.stage==PLZ_PLACE_RESET_CONFIRM)){char pages[32];snprintf(pages,sizeof pages,"%s / %s",plz_controls_action_button_name(&v->controls,PLZ_CONTROL_PREVIOUS),plz_controls_action_button_name(&v->controls,PLZ_CONTROL_NEXT));plz_home_placement_view_hints(&v->placement_view,plz_controls_action_button_name(&v->controls,PLZ_CONTROL_OPEN),plz_controls_action_button_name(&v->controls,PLZ_CONTROL_BACK),pages);plz_home_placement_view_paint(&v->placement_view,NULL,v->visual,v->count,&p,v->appearance.style,&effective);}
  else if(v->brerun_link_view.stage!=PLZ_BR_VIEW_CLOSED)plz_brerun_link_view_paint(&v->brerun_link_view,s,&p,v->appearance.style,&effective);
@@ -1371,7 +1575,9 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  else if(v->browser){if(v->fileops&&plz_fileops_panel_stage(v->fileops)!=PLZ_FOP_CLOSED)plz_fileops_panel_paint(v->fileops,&p,v->appearance.style,&effective);else plz_file_browser_paint(v->browser,&p,v->appearance.style,&effective);}
  else if(v->multi_pick)multi_paint(v,plz_session_library(s),&p,&effective);
  else if(v->tutorial.active)plz_tutorial_paint(&v->tutorial,&v->controls,&p,v->appearance.style,&effective);
+ else if(v->show_stream){plz_stream_worker_poll(v->stream_worker,&v->stream_snapshot);plz_stream_view_paint(&v->stream_view,&v->stream_snapshot,&p,v->appearance.style,&effective,v->notice);}
  else if(v->show_player){PlzLocalDeviceSnapshot snap;player_snapshot(v,&snap);plz_local_view_paint(&v->player_view,&snap,v->audio_pref.music,&p,v->appearance.style,&effective);if(v->notice[0]){p.rect(p.ctx,(PlzRect){48,656,1180,50},8,plz_theme_color(v->appearance.style,&effective,PLZ_BG));label(&p,48,656,1180,50,18,plz_theme_color(v->appearance.style,&effective,PLZ_TEXT),v->notice);}}
+ else if(v->show_profile_editor)plz_overlay_editor_paint(&v->profile_editing,v->profile_selected,&overlay,v->appearance.style,&effective,v->notice);
  else if(settings_category(v)>=0)settings_shell_paint(v,&p,&effective,settings_category(v));
  else if(v->show_controls)plz_controls_paint(&v->controls_editing,v->controls_selected,&p,v->appearance.style,&effective,v->notice);
  else if(v->search.active)plz_search_panel_paint(&v->search,&v->library_view,plz_session_library(s),&p,v->appearance.style,&effective);
@@ -1428,28 +1634,29 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
    if(state==PLZ_ICON_LOADING||state==PLZ_ICON_QUEUED){int phase=(int)((now/100000000)%3);p.rect(p.ctx,(PlzRect){r.x+7,r.y+r.h-17,30,10},5,0x293345);for(int j=0;j<3;j++)p.rect(p.ctx,(PlzRect){r.x+11+j*8,r.y+r.h-14,4,4},2,j==phase?0xffffff:0x8190a3);}
   }
  }
- if(v->show_profile&&!v->recovery){
+ if(v->show_profile&&!v->recovery&&main_screen(v)){
+  PlzRect box=plz_overlay_bounds(&v->profile);unsigned alpha=plz_overlay_alpha(&v->profile);
   char stats[160];double fps=v->frame_ns?1e9/(double)v->frame_ns:0.0;
 
 #ifdef PLZ_GPU_RENDERER
-  plz_gpu_overlay_rect(gpu,(PlzRect){12,80,470,192},0x152333,128);
+  plz_gpu_overlay_rect(gpu,box,0x152333,alpha);
 #else
-  plz_raster_overlay_rect(&full,(PlzRect){12,80,470,192},0x152333,128);
+  plz_raster_overlay_rect(&full,box,0x152333,alpha);
 #endif
-  snprintf(stats,sizeof stats,"Frame %.1f ms | %.1f FPS",(double)v->frame_ns/1e6,fps);label(&p,22,82,380,29,17,0xffffff,stats);
-  snprintf(stats,sizeof stats,"CPU paint %.2f ms | scan/NS %.2f ms",(double)v->paint_ns/1e6,(double)v->scan_ns/1e6);label(&p,22,110,380,29,16,0xffffff,stats);
+  snprintf(stats,sizeof stats,"Frame %.1f ms | %.1f FPS",(double)v->frame_ns/1e6,fps);profile_line(&overlay,&v->profile,0,stats);
+  snprintf(stats,sizeof stats,"CPU paint %.2f ms | scan/NS %.2f ms",(double)v->paint_ns/1e6,(double)v->scan_ns/1e6);profile_line(&overlay,&v->profile,1,stats);
 
 #ifdef PLZ_GPU_RENDERER
   PlzGpuTiming timing=plz_gpu_window_timing(v->gpu);if(timing.valid)snprintf(stats,sizeof stats,"Present %.2f ms | GPU %.2f ms",(double)v->present_ns/1e6,(double)timing.elapsed_ns/1e6);else snprintf(stats,sizeof stats,"Present %.2f ms | GPU %s",(double)v->present_ns/1e6,timing.supported?"pending":"N/A");
 #else
   snprintf(stats,sizeof stats,"Present %.2f ms | GPU timer N/A",(double)v->present_ns/1e6);
 #endif
- label(&p,22,138,380,29,16,0xffffff,stats);
-  PlzScanStats scan_stats=plz_session_scan_stats(s);snprintf(stats,sizeof stats,"SD visited %" PRIu64 " | metadata hits %" PRIu64,scan_stats.visited,scan_stats.metadata_cache_hits);label(&p,22,166,410,26,15,0xffffff,stats);
+ profile_line(&overlay,&v->profile,2,stats);
+  PlzScanStats scan_stats=plz_session_scan_stats(s);snprintf(stats,sizeof stats,"SD visited %" PRIu64 " | metadata hits %" PRIu64,scan_stats.visited,scan_stats.metadata_cache_hits);profile_line(&overlay,&v->profile,3,stats);
   char soc[20],pcb[20],skin[20],battery_temp[20];plz_status_temperature_text(&v->system_status.temperature[PLZ_TEMP_SOC],soc,sizeof soc);plz_status_temperature_text(&v->system_status.temperature[PLZ_TEMP_PCB],pcb,sizeof pcb);plz_status_temperature_text(&v->system_status.temperature[PLZ_TEMP_SKIN],skin,sizeof skin);plz_status_temperature_text(&v->system_status.temperature[PLZ_TEMP_BATTERY],battery_temp,sizeof battery_temp);
-  snprintf(stats,sizeof stats,"SoC sensor %s | PCB sensor %s",soc,pcb);label(&p,22,192,410,25,15,0xffffff,stats);
-  snprintf(stats,sizeof stats,"Skin %s | Battery %s",skin,battery_temp);label(&p,22,218,410,25,15,0xffffff,stats);
-  PlzCpuMetrics m=plz_cpu_meter_read(v->cpu_meter);char cores[4][20];for(unsigned i=0;i<4;i++){if(m.valid[i])snprintf(cores[i],sizeof cores[i],"%u.%u%%",m.percent_tenths[i]/10,m.percent_tenths[i]%10);else snprintf(cores[i],sizeof cores[i],"N/A");}snprintf(stats,sizeof stats,"System CPU 0:%s 1:%s 2:%s 3:%s",cores[0],cores[1],cores[2],cores[3]);label(&p,22,242,450,25,15,0xffffff,stats);
+  snprintf(stats,sizeof stats,"SoC sensor %s | PCB sensor %s",soc,pcb);profile_line(&overlay,&v->profile,4,stats);
+  snprintf(stats,sizeof stats,"Skin %s | Battery %s",skin,battery_temp);profile_line(&overlay,&v->profile,5,stats);
+  PlzCpuMetrics m=plz_cpu_meter_read(v->cpu_meter);char cores[4][20];for(unsigned i=0;i<4;i++){if(m.valid[i])snprintf(cores[i],sizeof cores[i],"%u.%u%%",m.percent_tenths[i]/10,m.percent_tenths[i]%10);else snprintf(cores[i],sizeof cores[i],"N/A");}snprintf(stats,sizeof stats,"System CPU 0:%s 1:%s 2:%s 3:%s",cores[0],cores[1],cores[2],cores[3]);profile_line(&overlay,&v->profile,6,stats);
  }
 #ifdef PLZ_GPU_RENDERER
  if(v->gpu_stats.glyph_deferred||v->gpu_stats.dropped){char msg[96];snprintf(msg,sizeof msg,"GPU artwork/glyphs pending: %u/%u",v->gpu_stats.dropped,v->gpu_stats.glyph_deferred);overlay.rect(overlay.ctx,(PlzRect){840,660,430,45},5,0x293345);label(&overlay,850,662,410,40,17,0xffffff,msg);}
@@ -1502,6 +1709,8 @@ int main(void){
  plz_layout_defaults(&v->layout);if(dir_ok)(void)plz_layout_load(CONFIG_DIR,&v->layout);if(!recovery)background_reload(v);
  v->accessibility=plz_accessibility_defaults();v->controls=plz_controls_defaults();if(dir_ok){(void)plz_accessibility_load(CONFIG_DIR,&v->accessibility);(void)plz_controls_load(CONFIG_DIR,&v->controls);(void)plz_tutorial_load(CONFIG_DIR,&v->tutorial_pref);if(plz_tutorial_should_offer(&v->tutorial_pref))plz_tutorial_open(&v->tutorial,true);}
  v->audio_pref=v->audio_saved=plz_audio_pref_defaults();if(dir_ok&&plz_audio_pref_load(CONFIG_DIR,&v->audio_pref)==PLZ_AUDIO_PREF_OK)v->audio_saved=v->audio_pref;
+ v->profile=plz_overlay_defaults();if(dir_ok&&!recovery)(void)plz_overlay_load(CONFIG_DIR,&v->profile);v->show_profile=v->profile.enabled;
+ if(v->show_profile){v->cpu_meter=plz_cpu_meter_open();plz_cpu_meter_enable(v->cpu_meter,true);}
  audio_resume(v);plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_STARTUP);
  if(!recovery){plz_system_open(&v->system_device);plz_system_storage(&v->system_device,&v->system_status);}
  if(!recovery){v->icon_worker=icon_worker_open();
@@ -1541,6 +1750,7 @@ int main(void){
   else{if(v->pointer_event.left||v->pointer_event.right||v->pointer_event.wheel)v->nav_pending=false;keys=handle_pointer(v,s,&v->pointer_event);}
   }
   if(handle(v,s,keys,dir_ok))break;
+  if(rom_tick(v,s,dir_ok))break;
   if(v->release_check&&plz_release_transport_tick(v->release_check,&v->updates)){release_stop(v);snprintf(v->notice,sizeof v->notice,"Release check complete; inspect each result");}
 
 #ifdef PLZ_GPU_RENDERER
@@ -1571,7 +1781,7 @@ int main(void){
   if(!ok){result=6;break;}
  }
  cleanup:
- if(v){plz_cpu_meter_close(v->cpu_meter);if(v->fileops)(void)plz_fileops_panel_free(v->fileops);if(v->plugins)(void)plz_plugins_close(v->plugins);plz_raster_worker_close(v->raster_worker);if(v->hot_reload){if(plz_hot_reload_must_exit(plz_hot_reload_poll(v->hot_reload)))__nx_applet_exit_mode=1;plz_hot_reload_close(v->hot_reload);v->hot_reload=NULL;}plz_pointer_device_close(&v->pointer);plz_file_browser_close(v->browser);audio_suspend(v);release_stop(v);icon_worker_close(v->icon_worker);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);background_stop(v);free(v->visual);free(v->entry);free(v->folder_summary);if(v->placement_dirty)(void)placement_save(v);plz_home_placement_free(v->placement);plz_brerun_associations_free(v->brerun_links);free(v);}
+ if(v){plz_runtime_worker_close(v->runtime_worker);plz_rom_screen_close(v->rom_screen);plz_store_view_close(&v->store);stream_close(v);plz_cpu_meter_close(v->cpu_meter);if(v->fileops)(void)plz_fileops_panel_free(v->fileops);if(v->plugins)(void)plz_plugins_close(v->plugins);plz_raster_worker_close(v->raster_worker);if(v->hot_reload){if(plz_hot_reload_must_exit(plz_hot_reload_poll(v->hot_reload)))__nx_applet_exit_mode=1;plz_hot_reload_close(v->hot_reload);v->hot_reload=NULL;}plz_pointer_device_close(&v->pointer);plz_file_browser_close(v->browser);audio_suspend(v);release_stop(v);icon_worker_close(v->icon_worker);plz_installed_ns_close(v->ns);plz_system_close(&v->system_device);plz_icon_cache_free(v->icons);background_stop(v);free(v->visual);free(v->entry);free(v->folder_summary);if(v->placement_dirty)(void)placement_save(v);plz_home_placement_free(v->placement);plz_brerun_associations_free(v->brerun_links);free(v);}
  plz_session_free(s);
 
 #ifdef PLZ_GPU_RENDERER

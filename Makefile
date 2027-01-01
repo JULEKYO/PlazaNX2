@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native $(BUILD)/test_brerun_association $(BUILD)/test_icon_observer $(BUILD)/test_home_toolbar $(BUILD)/test_direct_drag $(BUILD)/test_discovery_r41 $(BUILD)/test_plugins_switch2 $(BUILD)/test_file_ops $(BUILD)/test_file_ops_fat $(BUILD)/test_file_ops_panel $(BUILD)/test_cpu_metrics $(BUILD)/test_cpu_native
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native $(BUILD)/test_brerun_association $(BUILD)/test_icon_observer $(BUILD)/test_home_toolbar $(BUILD)/test_direct_drag $(BUILD)/test_discovery_r41 $(BUILD)/test_plugins_switch2 $(BUILD)/test_file_ops $(BUILD)/test_file_ops_fat $(BUILD)/test_file_ops_panel $(BUILD)/test_cpu_metrics $(BUILD)/test_cpu_native $(BUILD)/test_rom_catalog $(BUILD)/test_rom_view $(BUILD)/test_developer_overlay $(BUILD)/test_pc_runtime $(BUILD)/test_pc_runtime_worker
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -63,13 +63,19 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_direct_drag
 	./$(BUILD)/test_discovery_r41
 	./$(BUILD)/test_plugins_switch2
+	./$(BUILD)/test_rom_catalog
+	./$(BUILD)/test_rom_view
 	./$(BUILD)/test_file_ops
 	./$(BUILD)/test_file_ops_fat
 	./$(BUILD)/test_file_ops_panel
 	./$(BUILD)/test_cpu_metrics
 	./$(BUILD)/test_cpu_native
+	./$(BUILD)/test_developer_overlay
+	./$(BUILD)/test_pc_runtime
+	./$(BUILD)/test_pc_runtime_worker
 	python3 tests/test_audio_timing.py
 	$(MAKE) test-local-player
+	$(MAKE) test-stream-handoff
 	python3 tests/test_installed_ns.py
 	python3 tests/test_native_smoke.py
 	python3 tests/test_native_graphics.py
@@ -409,3 +415,51 @@ $(BUILD)/test_cpu_metrics: src/app/cpu_metrics.c tests/test_cpu_metrics.c
 $(BUILD)/test_cpu_native: src/app/cpu_metrics.c src/platform/cpu_metrics_switch2.c tests/test_cpu_native.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -DPLZ_CPU_NATIVE_TEST -pthread -Itests/cpu_metrics_native_stub -Isrc/app -Isrc/platform $^ -o $@
+
+.PHONY: test-stream-handoff
+STREAM_TEST_SRC := src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/stream_handoff.c
+test-stream-handoff:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery $(STREAM_TEST_SRC) tests/test_stream_handoff.c -o $(BUILD)/test_stream_handoff
+	./$(BUILD)/test_stream_handoff
+	$(CC) $(CFLAGS) $(WARN) -pthread -Itests/native_graphics_stub -Isrc/core -Isrc/discovery -Isrc/app $(STREAM_TEST_SRC) src/platform/stream_worker.c tests/test_stream_worker.c -o $(BUILD)/test_stream_worker
+	./$(BUILD)/test_stream_worker
+	$(CC) $(CFLAGS) $(WARN) -Isrc/platform -Isrc/app -Isrc/core -Isrc/discovery -Isrc/ui $(STREAM_TEST_SRC) src/ui/stream_view.c src/ui/menu_view.c tests/test_stream_view.c -o $(BUILD)/test_stream_view
+	./$(BUILD)/test_stream_view
+	python3 tests/test_ultrahand_status_package.py
+
+# Optional data add-on / official read-only catalog regressions.
+.PHONY: test-store
+test: test-store
+test-store: $(BUILD)/test_addon_package $(BUILD)/test_hpak_catalog $(BUILD)/test_store_view
+	./$(BUILD)/test_addon_package
+	./$(BUILD)/test_hpak_catalog
+	./$(BUILD)/test_store_view
+$(BUILD)/test_addon_package: src/addons/addon_package.c src/addons/addon_package.h src/core/sha256.c tests/test_addon_package.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/addons -Isrc/core src/addons/addon_package.c src/core/sha256.c tests/test_addon_package.c -o $@
+$(BUILD)/test_hpak_catalog: src/addons/hpak_catalog.c src/addons/hpak_catalog.h src/core/sha256.c tests/test_hpak_catalog.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/addons -Isrc/core src/addons/hpak_catalog.c src/core/sha256.c tests/test_hpak_catalog.c -o $@
+$(BUILD)/test_store_view: src/platform/store_worker.c src/platform/store_worker.h src/ui/store_view.c src/ui/store_view.h src/addons/addon_package.c src/addons/addon_package.h src/addons/hpak_catalog.c src/addons/hpak_catalog.h src/core/sha256.c src/ui/menu_view.c tests/test_store_view.c tests/background_worker_thread_stub.h
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_STORE_TEST -D_POSIX_C_SOURCE=200809L -Itests/native_graphics_stub -Itests -Isrc/addons -Isrc/core -Isrc/platform -Isrc/ui src/platform/store_worker.c src/ui/store_view.c src/addons/addon_package.c src/addons/hpak_catalog.c src/core/sha256.c src/ui/menu_view.c tests/test_store_view.c -o $@
+
+$(BUILD)/test_rom_catalog: src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c src/core/config_replace.h tests/test_rom_catalog.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core tests/test_rom_catalog.c src/core/sha256.c -o $@
+$(BUILD)/test_rom_view: src/ui/rom_view.c src/ui/rom_view.h src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c tests/test_rom_view.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Isrc/discovery tests/test_rom_view.c src/ui/rom_view.c src/discovery/rom_catalog.c src/core/sha256.c -o $@
+
+$(BUILD)/test_developer_overlay: src/ui/developer_overlay.c src/ui/menu_view.c tests/test_developer_overlay.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui $^ -Wl,--wrap=rename -o $@
+
+PC_RUNTIME_CORE := src/app/pc_runtime.c src/app/session.c src/app/launch.c src/core/library.c src/core/sha256.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c
+$(BUILD)/test_pc_runtime: $(PC_RUNTIME_CORE) tests/test_pc_runtime.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/core -Isrc/discovery $^ -o $@
+$(BUILD)/test_pc_runtime_worker: $(PC_RUNTIME_CORE) src/platform/pc_runtime_worker.c src/ui/pc_runtime_view.c src/ui/menu_view.c tests/test_pc_runtime_worker.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -pthread -Itests/native_graphics_stub -Itests -Isrc/app -Isrc/core -Isrc/discovery -Isrc/platform -Isrc/ui $^ -o $@

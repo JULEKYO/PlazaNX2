@@ -11,12 +11,12 @@ source=ast.parse((root/'tests/test_native_graphics.py').read_text())
 files=next(ast.literal_eval(n.value) for n in source.body if isinstance(n,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='src' for t in n.targets))
 files=[str((patched/f if (patched/f).exists() else root/f)) for f in files]
 files += [str(lab/'src/ui/gpu_paint.c'),str(lab/'src/ui/gpu_timer.c'),str(lab/'tests/gpu_window_host.c')]
-incs=[patched/'src/ui',lab/'src/ui',lab/'src/platform',*[root/p for p in ['tests/native_graphics_stub','src/app','src/core','src/discovery','src/ui','src/platform','src/audio']]]
+incs=[patched/'src/ui',lab/'src/ui',lab/'src/platform',*[root/p for p in ['tests/native_graphics_stub','src/app','src/core','src/discovery','src/ui','src/platform','src/audio','src/addons']]]
 incs.extend(Path(x) for x in os.environ.get('PLZ_GL_HEADERS','').split(':') if x)
 with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  d=Path(tmp);exe=d/'graphics'
  stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
- subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-o',str(exe)],check=True)
+ subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-o',str(exe)],check=True)
  (d/'sdmc:/switch').mkdir(parents=True)
  nro=d/'sdmc:/switch/test.nro';data=bytearray(128);data[16:20]=b'NRO0';struct.pack_into('<I',data,24,len(data));nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
  cfg=d/'sdmc:/switch/Plaza-NX2/config'
@@ -31,6 +31,16 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  def reset(name):
   for suffix in ('','.bak','.tmp','.corrupt','.bak.tmp'):(cfg/(name+suffix)).unlink(missing_ok=True)
  run('tutorial',0);assert (cfg/'tutorial.v1').exists()
+ # Actual full GPU host rendering path for Store; local synthetic data only.
+ inbox=cfg.parent/"addon-inbox";inbox.mkdir()
+ content=b"synthetic optional package data";digest=hashlib.sha256(content).hexdigest()
+ archive=(f"PLZADDON1\nid sample\nversion 1.0\nname Sample\ndescription Synthetic test\ntarget nx2\nfile {len(content)} {digest} assets/data.txt\nend\n").encode()+content
+ (inbox/"sample.plzaddon").write_bytes(archive)
+ run("store_ui",0)
+ sha=hashlib.sha256(archive).hexdigest();active=cfg.parent/"addons/sample/active"
+ assert active.read_text()==f"PLZSTATE1\ncurrent {sha}\nprevious -\nenabled 1\n"
+ assert (active.parent/"active.bak").read_text()==f"PLZSTATE1\ncurrent -\nprevious {sha}\nenabled 0\n"
+ assert (active.parent/(sha+".pkg")).read_bytes()==archive
  # Full controller path: selected inventory → Options → link picker → confirm.
  # Synthetic NUP metadata and generated shortcut record, never real game bytes.
  (d/"sdmc:/roms").mkdir()
@@ -60,6 +70,19 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run("brerun_unlinked",0)
  assert inv.read_bytes()==raw and short.read_bytes()==sc
  inv.unlink();short.unlink();reset("plz-brerun-links.v1");reset("navigation.v1");reset("plz-library.v1")
+ # Real GLES paint path with same native-recording synthetic ROM UI flow.
+ rom=d/"sdmc:/roms/A Synthetic NES.nes";rom_data=bytearray(16400);rom_data[:4]=b"NES\x1a";rom_data[4]=1;rom.write_bytes(rom_data)
+ prefs=cfg/"rom-preferences.bin";core=d/"sdmc:/retroarch/cores/plz_test_rom_core.nro";core.parent.mkdir(parents=True)
+ core_data=bytearray(512);core_data[16:20]=b"NRO0";struct.pack_into("<I",core_data,24,512);core.write_bytes(core_data)
+ run("rom_missing",0);assert prefs.read_bytes()[76]==3
+ bad_core=core.parent/"fceumm_libretro_libnx.nro";bad_core.write_bytes(core_data)
+ run("rom_bad_hash",0);bad_core.unlink()
+ run("rom_link",0);assert b"host-fixture" in prefs.read_bytes()
+ run("rom_launch",1)
+ core_data[-1]=1;core.write_bytes(core_data);run("rom_changed",0)
+ core_data[-1]=0;core.write_bytes(core_data)
+ assert rom.read_bytes()==rom_data and core.read_bytes()==core_data
+ rom.unlink();core.unlink();reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
  run('tutorial_reopen',0);run('themegrid',0);assert 'columns=6' in (cfg/'layout.v1').read_text()
  reset('plz-appearance.v1');reset('layout.v1');run('lr_pages',0);assert not (cfg/'plz-appearance.v1').exists()
  run('normal',0);reset('plz-appearance.v1');reset('layout.v1')
@@ -82,4 +105,4 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run('launch_rejected',0);assert not (cfg/'navigation.v1').exists();run('launch',1)
  run('search',1)
  for mode in ('browser','diagnostics','access','layout','audio'):run(mode,0)
- print('Full launcher GPU host pbuffer lifecycle: 26 scripted flows PASS, real pixels and ordinary NRO loader recording')
+ print('Full launcher GPU host pbuffer lifecycle: 32 scripted flows PASS, real pixels and ordinary NRO loader recording')

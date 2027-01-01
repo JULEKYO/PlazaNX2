@@ -144,3 +144,47 @@ when EXT_disjoint_timer_query is available; stale/disjoint/unavailable samples
 are not displayed as GPU timings. Real host Mesa query execution and simulated
 native core-counter tests passed. Native GPU timer support, CPU usage, FPS and
 temperatures remain to be measured on the actual device.
+
+## R43 verified optional libraries and service handoffs
+
+The local Emulator catalogue scans safe user ROM directories off the render
+thread, validates supported headers, retains explicit favorites and pinned-ROM
+category preferences, allows search and paging and confirms a compatible
+hash-pinned ordinary RetroArch Switch 2 loader handoff. Real ROMs, emulator
+binaries, BIOS data and saves are not supplied. Ambiguous formats and
+unsupported backends remain inventory only. Main Home-grid individual ROM
+shortcuts, artwork catalogue, and physical game/backend compatibility remain
+pending. See [ROM catalog](ROM-CATALOG.md).
+
+The optional Store uses official HPAK catalog snapshots supplied locally,
+with real filtering, search and pagination. Installed HPAK handoff is allowed
+only after exact known loader and main NRO hash checks and guards against
+automatic startup migrations. The independent Plaza data-only add-on manager
+supports verified local package inspection, staged installation, enable/disable,
+reversible removal and rollback with explicit confirmation; it never
+extracts/executes unknown third-party ZIPs or overwrites save/system files.
+See [Store and add-ons](ADDONS-STORE.md).
+
+Host PC Streaming checks the documented installed Super Moonlight NX2 client,
+presents explicit trusted-source consent, and revalidates the exact NRO before
+ordinary handoff. It does not imply Steam login, local PC execution or a
+verified stream. The optional Ultrahand package is a manual-install read-only
+status script for existing supported Ultrahand, not a replacement for its
+C-button functionality. See [optional services](optional-services.md).
+
+The developer performance overlay has a persistent, scoped editor with
+adjustable size, corner/custom position and opacity (default 50%), and never
+captures input or covers modal Settings navigation. Saved metrics are
+configuration preferences only, not a claim of hardware performance.
+
+
+Local PC runtimes now presents explicit evidence levels and a reviewed ordinary
+NRO handoff for the documented upstream Butterscotch Switch 2 build, with a
+user-owned local data.win marker and fresh executable digest confirmation.
+This is not a general desktop executable layer, and does not establish
+commercial title, chapter or save compatibility. Other candidate ports remain
+informational until their runtime can be verified. An original standalone
+spatial scaling/sharpening shader passed actual synthetic host GLES rendering
+and reference comparisons. It is not applied to external games, is not
+FSR/DLSS, and does not perform frame generation.
+See [PC runtime research](PC-RUNTIME-RESEARCH.md).

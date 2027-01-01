@@ -42,3 +42,11 @@ cc -std=c11 -O2 -Isrc/ui -Isrc/core src/ui/menu_view.c src/ui/raster.c \
   -o preview/render_r41
 ./preview/render_r41 preview
 ```
+
+## R43 optional library and Store
+
+[Source-rendered Store and Emulator screens](r43-store-emulators.jpg) are
+host captures from the tested original module renderers. The catalog capture
+uses the official public HPAK index; the local package and ROMs are synthetic
+test fixtures, not a downloaded commercial game library. These previews are
+not device screenshots.

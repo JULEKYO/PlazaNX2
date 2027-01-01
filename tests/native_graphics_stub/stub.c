@@ -4,6 +4,8 @@
 #include "kaihen.h"
 #include "session.h"
 #include "file_browser.h"
+#include "pc_runtime.h"
+#include <stdatomic.h>
 #include "plugins_switch2.h"
 #include <time.h>
 #include <assert.h>
@@ -15,6 +17,9 @@ static unsigned loops,begins,ends,loads,handoff_attempts,system_launches,storage
 u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls,rescan_requests;static bool home_held,sleep_held;
 static bool card_mode(void);
 static unsigned browser_accepts,browser_backs,plugin_opens;
+static atomic_uint runtime_reads;static atomic_int runtime_last;
+PlzRuntimeResult __real_plz_runtime_review_root(const char*,PlzRuntimeKind,const char*,const char*,PlzRuntimeCancel,void*,PlzRuntimeReview*);
+PlzRuntimeResult __wrap_plz_runtime_review_root(const char*r,PlzRuntimeKind k,const char*n,const char*a,PlzRuntimeCancel c,void*x,PlzRuntimeReview*out){PlzRuntimeResult result=__real_plz_runtime_review_root(r,k,n,a,c,x,out);atomic_store(&runtime_last,(int)result);atomic_fetch_add(&runtime_reads,1);return result;}
 PlzPlugins*__real_plz_plugins_new(const char*);
 PlzPlugins*__wrap_plz_plugins_new(const char*p){assert(!strcmp(p,"sdmc:/kaihen/plugins"));plugin_opens++;return __real_plz_plugins_new(p); }
 PlzBrowserAction __real_plz_file_browser_accept(PlzFileBrowser*);
@@ -27,6 +32,7 @@ static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[6]
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
 bool __real_plz_session_rescan(PlzSession*);
 bool __wrap_plz_session_rescan(PlzSession*s){rescan_requests++;return __real_plz_session_rescan(s);}
+static bool stream_mode(void){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strncmp(p,"stream_",7);}
 static bool hot_mode(void){return mode("hotok")||mode("hotpartial")||mode("hotfail")||mode("hotunsupported")||mode("hotcancel")||mode("hotstuck");}
 Result kaihenGetRoSession(Service*s){if(!hot_mode())return 1;s->session=1;return 0;}
 Result kaihenOpenHomebrewSession(Service*ro,Service*s){assert(ro->session==1);s->session=2;return 0;}
@@ -89,6 +95,9 @@ void framebufferEnd(Framebuffer*f){
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
  if(mode("toolbar_kaihen")||mode("settings_kaihen"))assert(plugin_opens==1);
+ if(mode("runtime_open")||mode("runtime_changed"))assert(atomic_load(&runtime_reads)==2);
+ if(mode("runtime_missing"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_MARKER_MISSING);
+ if(mode("runtime_cancel"))assert(atomic_load(&runtime_reads)==1);
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
  if(card_mode()){
   assert(card_queries>=2);
@@ -97,6 +106,7 @@ void framebufferClose(Framebuffer*f){
   if(mode("card_retry"))assert(card_dialog_frames>=1);
   printf("CARTRIDGE queries=%u dialog_frames=%u system=%u\n",card_queries,card_dialog_frames,system_launches);
  }
+ if(stream_mode()){assert(handoff_attempts==(mode("stream_launch")||mode("stream_rejected")?1u:0u));assert(loads==(mode("stream_launch")?1u:0u));printf("STREAM verified handoff attempts=%u loads=%u\n",handoff_attempts,loads);}
  if(mode("browser"))assert(browser_accepts>=1&&browser_backs>=2&&loads==0&&system_launches==0);
  if(mode("launch_rejected"))assert(handoff_attempts==1&&loads==0);
  if(mode("system"))assert(storage_reads==6&&sd_opens==3&&sd_closes==3&&sd_reads==6&&fs_inits==3&&fs_exits==3);
@@ -120,7 +130,28 @@ void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtons(const PadState*p){if((mode("direct_hold")||mode("direct_cancel")||mode("direct_undo")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))&&p->frame>=7&&p->frame<=10)return HidNpadButton_A;return mode("recovery")&&p->frame==1?HidNpadButton_L|HidNpadButton_R:0;}
 /* One raw key per synthetic frame; '<'/'>' are L/R, l/r are D-pad. */
+static bool rom_mode(void){const char*m=getenv("PLZ_GRAPHICS_TEST");return m&&!strncmp(m,"rom_",4);}
 static const char*script(void){
+ if(mode("overlay_save"))return "PUUADDDArDrDrDlABB";
+ if(mode("overlay_cancel"))return "PUUADDDAXBBB";
+ if(mode("overlay_defaults"))return "PUUADDDAXABB";
+ if(mode("rom_missing")||mode("rom_bad_hash"))return ".......DAUA..........AYzAA...............";
+ if(mode("rom_link"))return ".......DAUA..........AADDA................";
+ if(mode("rom_launch")||mode("rom_changed")||mode("rom_content_changed"))return ".......DAUA..........AAA................";
+ if(mode("rom_cancel"))return ".......DAUA..........AAB................";
+ if(mode("rom_touch_guard")||mode("rom_touch_launch"))return ".......DAUA..........AA................";
+ if(mode("rom_search"))return ".......DAUA..........XA+Yz................";
+ if(mode("rom_toolbar_assign"))return "PDDDDDDDDAAA>DDDA";
+ if(mode("rom_toolbar_open"))return ".......DA..........AYz................";
+
+ if(mode("stream_cancel"))return "PUUAUUUUA...............ABB";
+ if(mode("stream_cancel_verify"))return "PUUAUUUUA...............A..ABB";
+ if(stream_mode())return "PUUAUUUUA...............A..A";
+
+
+ if(mode("runtime_open")||mode("runtime_changed"))return "PUUAUUAAA.......A...........";
+ if(mode("runtime_missing"))return "PUUAUUAAA...............";
+ if(mode("runtime_cancel"))return "PUUAUUAAA.......B...........";
  if(mode("toolbar_assign_kaihen"))return "PDDDDDDDDAAA>DA";
  if(mode("toolbar_kaihen"))return ".......DA";
  if(mode("settings_kaihen"))return "PDDDDDDDA";
@@ -137,6 +168,7 @@ static const char*script(void){
  if(mode("theme_ds_restore"))return "PADDDAB";
  if(mode("themegrid"))return "PADAB";
  if(mode("theme_custom"))return "PAUAB";
+ if(mode("store_ui"))return "PUUAUUUA........>A........A........>YA........PA........BDA";
  if(mode("cancel"))return "PAXrBBBP UUAUA";
  if(mode("background"))return "......PADDAB";
  if(mode("normal"))return "PAXrABBP UUAUA";
@@ -160,7 +192,7 @@ static const char*script(void){
  if(mode("direct_undo"))return "......A.r..AYDDDA";
  if(mode("placement"))return "......YUUUUADDDAA>AABB";
  if(mode("placement_resume"))return ".......A";
- if(mode("diagnostics"))return "PUUAU UAXXBB";
+ if(mode("diagnostics"))return "PUUAUU UUUAXXBB";
  if(mode("audio"))return "PDDDDA DrAB BPUUAUA";
  if(mode("local_player"))return "PDDDDA DDDDA...............A......rA......A...DDDA...BBB";
  if(mode("layout"))return "PDDA rDrABPUUAUA";
@@ -184,10 +216,14 @@ static const char*script(void){
 static u64 key(char k){
  switch(k){case 'A':return HidNpadButton_A;case 'B':return HidNpadButton_B;case 'X':return HidNpadButton_X;case 'Y':return HidNpadButton_Y;
  case 'P':case '+':return HidNpadButton_Plus;case 'M':return HidNpadButton_Minus;case 'U':return HidNpadButton_Up;case 'D':return HidNpadButton_Down;
- case 'l':return HidNpadButton_Left;case 'r':return HidNpadButton_Right;case '<':return HidNpadButton_L;case '>':return HidNpadButton_R;case 'q':return HidNpadButton_ZL;default:return 0;}
+ case 'l':return HidNpadButton_Left;case 'r':return HidNpadButton_Right;case '<':return HidNpadButton_L;case '>':return HidNpadButton_R;case 'q':return HidNpadButton_ZL;case 'z':return HidNpadButton_ZR;default:return 0;}
 }
 static u64 script_key(const char*s,unsigned frame){for(;*s;s++){if(*s==' ')continue;if(!--frame)return key(*s);}return 0;}
 u64 padGetButtonsDown(PadState*p){
+ if(mode("rom_content_changed")&&p->frame==24){FILE*f=fopen("sdmc:/roms/A Synthetic NES.nes","wb");assert(f&&fwrite("BAD",1,3,f)==3&&fclose(f)==0);}
+ if(mode("stream_changed")&&p->frame==27){FILE*f=fopen("sdmc:/switch/moonlight-nx2/moonlight-nx2.nro","r+b");assert(f);fputc(77,f);assert(!fclose(f));}
+
+
  if(hot_mode()){
   if(p->frame<=7)return script_key("PUUADDA",p->frame);
   if(p->frame==8)return mode("hotcancel")?HidNpadButton_B:HidNpadButton_A;
@@ -198,11 +234,18 @@ u64 padGetButtonsDown(PadState*p){
  return script_key(script(),p->frame);
 }
 bool appletMainLoop(void){
- if(mode("local_player")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
+ if(rom_mode()||mode("store_ui")||stream_mode()||mode("local_player")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
+ return ++loops<=(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
-bool envHasNextLoad(void){return mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
+bool envHasNextLoad(void){return mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
+ if(mode("runtime_open")){assert(!strcmp(p,"sdmc:/switch/butterscotch/butterscotch.nro")&&!strcmp(a,"\"sdmc:/switch/butterscotch/butterscotch.nro\""));handoff_attempts++;loads++;return 0;}
+ if(mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")){assert(!strcmp(p,"sdmc:/switch/test.nro")&&!strcmp(a,"\"sdmc:/switch/test.nro\""));handoff_attempts++;loads++;return 0;}
+ if(rom_mode()){assert(mode("rom_launch")||mode("rom_touch_launch"));assert(!strcmp(p,"sdmc:/retroarch/cores/plz_test_rom_core.nro"));assert(!strcmp(a,"\"sdmc:/retroarch/cores/plz_test_rom_core.nro\" \"sdmc:/roms/A Synthetic NES.nes\""));handoff_attempts++;loads++;return 0;}
+ if(stream_mode()){assert(mode("stream_launch")||mode("stream_rejected"));assert(!strcmp(p,"sdmc:/switch/moonlight-nx2/moonlight-nx2.nro")&&!strcmp(a,"\"sdmc:/switch/moonlight-nx2/moonlight-nx2.nro\""));handoff_attempts++;if(mode("stream_rejected"))return 1;loads++;return 0;}
+
+
  if(mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")){assert(!strcmp(p,"sdmc:/switch/test.nro")&&!strcmp(a,"\"sdmc:/switch/test.nro\""));handoff_attempts++;loads++;return 0;}
  if(mode("brerun_launch")){assert(!strcmp(p,"sdmc:/switch/brerun-11111111111111111111111111111111.nro")&&!strcmp(a,"\"sdmc:/switch/brerun-11111111111111111111111111111111.nro\""));handoff_attempts++;loads++;return 0;}
  assert(mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume"));assert(!strcmp(p,(mode("ds_pages")||mode("nav_resume"))?"sdmc:/switch/z08.nro":"sdmc:/switch/test.nro"));
@@ -298,9 +341,9 @@ u32 padPointerGetButtonsDown(const PadPointer*p){return p->buttons_cur&~p->butto
 void padPointerExit(PadPointer*p){(void)p;assert(mode("joymouse"));}
 void hidInitializeMouse(void){assert(!mode("recovery"));}
 size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if(!mode("mouse")||loops<3)return 0;memset(m,0,sizeof*m);m->attributes=HidMouseAttribute_IsConnected;m->sampling_number=loops;if(loops==3){m->delta_x=450;m->delta_y=-225;}if(loops==5||loops==7)m->buttons=1;return 1;}
-Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert((w==1920&&h==1080)||(w==1280&&h==720));return mode("touch")||mode("toolbar_custom_touch")?0:1;}
-void hidInitializeTouchScreen(void){assert(mode("touch")||mode("toolbar_custom_touch"));}
-size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&(mode("touch")||mode("toolbar_custom_touch")));memset(t,0,sizeof*t);t->sampling_number=loops;if(mode("toolbar_custom_touch")){if(loops==8){t->count=1;t->touches[0].x=225;t->touches[0].y=967;}}else if(loops==4||loops==6){t->count=1;t->touches[0].x=1410;t->touches[0].y=315;}return 1;}
+Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert((w==1920&&h==1080)||(w==1280&&h==720));return mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")?0:1;}
+void hidInitializeTouchScreen(void){assert(mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch"));}
+size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&(mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")));memset(t,0,sizeof*t);t->sampling_number=loops;if(mode("rom_touch_guard")||mode("rom_touch_launch")){if(loops==24){t->count=1;t->touches[0].x=mode("rom_touch_guard")?30:525;t->touches[0].y=750;}}else if(mode("toolbar_custom_touch")){if(loops==8){t->count=1;t->touches[0].x=225;t->touches[0].y=967;}}else if(loops==4||loops==6){t->count=1;t->touches[0].x=1410;t->touches[0].y=315;}return 1;}
 
 /* Recording-only stubs. Dedicated plugin adapter test exercises supported API. */
 Result henGetRunningPluginName(Service*h,u32 i,HenPluginName*n){(void)h;(void)i;(void)n;return 1;}

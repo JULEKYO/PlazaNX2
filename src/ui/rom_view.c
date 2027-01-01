@@ -1,0 +1,172 @@
+/* SPDX-License-Identifier: ISC */
+#include "rom_view.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#define RV_ROWS 7u
+#define RV_ALL (-1)
+#define RV_FAV (-2)
+#define RV_PIN (-3)
+#define RV_UNCERTAIN (-4)
+typedef struct {int key;size_t count;} Category;
+typedef struct {const PlzRomEntry*e;bool favourite;} Row;
+struct PlzRomView{
+    PlzRomCatalog*catalog;PlzRomPreferences*prefs;
+    bool folders;
+    Category categories[PLZ_ROM_SYSTEM_COUNT+4];
+    size_t category_count,category_selected,selected,count,capacity;
+    Row*rows;char query[PLZ_ROM_TITLE_CAP],active_id[PLZ_ROM_ID_CAP];
+    int category;PlzRomScanState scan;PlzRomStats progress;char notice[160];
+};
+static unsigned char fold(unsigned char c){return c>='A'&&c<='Z'?(unsigned char)(c+32):c;}
+static int title_cmp(const char*a,const char*b){while(*a&&*b&&fold((unsigned char)*a)==fold((unsigned char)*b)){a++;b++;}return (int)fold((unsigned char)*a)-(int)fold((unsigned char)*b);}
+static bool contains(const char*s,const char*q){if(!*q)return true;for(;*s;s++){const char*a=s,*b=q;while(*a&&*b&&fold((unsigned char)*a)==fold((unsigned char)*b)){a++;b++;}if(!*b)return true;}return false;}
+static int row_cmp(const void*a,const void*b){const Row*x=a,*y=b;if(x->favourite!=y->favourite)return x->favourite?-1:1;int n=title_cmp(x->e->title,y->e->title);return n?n:strcmp(x->e->id,y->e->id);}
+static const char*category_name(int key){switch(key){case RV_ALL:return "All recognized ROMs";case RV_FAV:return "Favorites";case RV_PIN:return "Pinned ROMs";case RV_UNCERTAIN:return "Needs identification";default:return plz_rom_system_name((PlzRomSystem)key);}}
+static const char*status_name(PlzRomStatus s){switch(s){case PLZ_ROM_RECOGNIZED:return "Header recognized";case PLZ_ROM_AMBIGUOUS:return "Unidentified";case PLZ_ROM_MALFORMED:return "Invalid header";default:return "Unreadable";}}
+static bool in_group(const PlzRomView*v,const PlzRomEntry*e,const PlzRomPreference*p){
+    if(v->category==RV_FAV)return p&&p->favourite;
+    if(v->category==RV_PIN)return p&&p->pinned;
+    if(v->category==RV_UNCERTAIN)return e->status!=PLZ_ROM_RECOGNIZED;
+    return (v->category==RV_ALL&&(v->query[0]||e->status==PLZ_ROM_RECOGNIZED))||(e->status==PLZ_ROM_RECOGNIZED&&(int)e->system==v->category);
+}
+PlzRomView*plz_rom_view_new(PlzRomCatalog*c,PlzRomPreferences*p){
+    if(!c||!p)return NULL;
+    PlzRomView*v=calloc(1,sizeof *v);if(!v)return NULL;
+    v->catalog=c;v->prefs=p;v->folders=true;v->category=RV_ALL;
+    if(!plz_rom_view_sync(v,PLZ_ROMSCAN_ACTIVE)){plz_rom_view_free(v);return NULL;}return v;
+}
+void plz_rom_view_free(PlzRomView*v){if(v){free(v->rows);free(v);}}
+bool plz_rom_view_sync(PlzRomView*v,PlzRomScanState state){
+    if(!v)return false;
+    size_t total=plz_rom_catalog_count(v->catalog);
+    if(total>v->capacity){Row*rows=realloc(v->rows,total*sizeof *rows);if(!rows)return false;v->rows=rows;v->capacity=total;}
+    v->scan=state;v->progress=plz_rom_catalog_stats(v->catalog);
+    size_t by_system[PLZ_ROM_SYSTEM_COUNT]={0},fav=0,pin=0,unknown=0;
+    for(size_t i=0;i<total;i++){const PlzRomEntry*e=plz_rom_catalog_at(v->catalog,i);const PlzRomPreference*p=plz_rom_preference(v->prefs,e->id);
+        if(p&&p->favourite)fav++;
+        if(p&&p->pinned)pin++;
+        if(e->status==PLZ_ROM_RECOGNIZED&&e->system>PLZ_ROM_UNKNOWN&&e->system<PLZ_ROM_SYSTEM_COUNT)by_system[e->system]++;else unknown++;
+    }
+    int selected_category=v->category_count?v->categories[v->category_selected].key:RV_ALL;
+    v->category_count=0;v->categories[v->category_count++]=(Category){RV_ALL,total-unknown};v->categories[v->category_count++]=(Category){RV_FAV,fav};
+    v->categories[v->category_count++]=(Category){RV_PIN,pin};
+    for(int i=1;i<PLZ_ROM_SYSTEM_COUNT;i++)if(by_system[i])v->categories[v->category_count++]=(Category){i,by_system[i]};
+    v->categories[v->category_count++]=(Category){RV_UNCERTAIN,unknown};
+    v->category_selected=0;for(size_t i=0;i<v->category_count;i++)if(v->categories[i].key==selected_category)v->category_selected=i;
+    v->count=0;
+    for(size_t i=0;i<total;i++){const PlzRomEntry*e=plz_rom_catalog_at(v->catalog,i);const PlzRomPreference*p=plz_rom_preference(v->prefs,e->id);
+        if(in_group(v,e,p)&&contains(e->title,v->query))v->rows[v->count++]=(Row){e,p&&p->favourite};
+    }
+    if(v->count>1)qsort(v->rows,v->count,sizeof *v->rows,row_cmp);
+    if(v->selected>=v->count)v->selected=v->count?v->count-1:0;
+    if(v->active_id[0])for(size_t i=0;i<v->count;i++)if(!strcmp(v->active_id,v->rows[i].e->id)){v->selected=i;break;}
+    if(v->count)memcpy(v->active_id,v->rows[v->selected].e->id,sizeof v->active_id);else v->active_id[0]=0;
+    return true;
+}
+bool plz_rom_view_rebind(PlzRomView*v,PlzRomCatalog*c,PlzRomPreferences*p,PlzRomScanState state){
+    if(!v||!c||!p)return false;
+    PlzRomCatalog*old=v->catalog;PlzRomPreferences*oldp=v->prefs;v->catalog=c;v->prefs=p;
+    if(!plz_rom_view_sync(v,state)){v->catalog=old;v->prefs=oldp;return false;}return true;
+}
+void plz_rom_view_progress(PlzRomView*v,PlzRomScanState state,PlzRomStats stats){if(v){v->scan=state;v->progress=stats;}}
+void plz_rom_view_notice(PlzRomView*v,const char*s){if(v)snprintf(v->notice,sizeof v->notice,"%s",s?s:"");}
+bool plz_rom_view_query(PlzRomView*v,const char*q){
+    if(!v||!q)return false;
+    size_t n=0;while(n<sizeof v->query&&q[n]){if((unsigned char)q[n]<32)return false;n++;}
+    if(n==sizeof v->query)return false;
+    memcpy(v->query,q,n+1);v->folders=false;v->category=RV_ALL;v->selected=0;v->active_id[0]=0;return plz_rom_view_sync(v,v->scan);
+}
+const PlzRomEntry*plz_rom_view_selected(const PlzRomView*v){return v&&!v->folders&&v->selected<v->count?v->rows[v->selected].e:NULL;}
+size_t plz_rom_view_count(const PlzRomView*v){return v?(v->folders?v->category_count:v->count):0;}
+size_t plz_rom_view_index(const PlzRomView*v){return v?(v->folders?v->category_selected:v->selected):0;}
+static bool has_backend(const PlzRomEntry*e){for(size_t i=0;i<plz_rom_backend_count();i++)if(plz_rom_backend_compatible(plz_rom_backend_at(i),e))return true;return false;}
+static bool choose(PlzRomView*v,size_t index){if(index>=plz_rom_view_count(v))return false;if(v->folders)v->category_selected=index;else{v->selected=index;memcpy(v->active_id,v->rows[index].e->id,sizeof v->active_id);}return true;}
+PlzRomViewAction plz_rom_view_command(PlzRomView*v,PlzRomViewCommand cmd){
+    if(!v)return PLZ_ROM_VIEW_NONE;
+    size_t n=plz_rom_view_count(v),i=plz_rom_view_index(v);
+    switch(cmd){
+    case PLZ_ROM_VIEW_UP:if(i)choose(v,i-1);return PLZ_ROM_VIEW_CHANGED;
+    case PLZ_ROM_VIEW_DOWN:if(i+1<n)choose(v,i+1);return PLZ_ROM_VIEW_CHANGED;
+    case PLZ_ROM_VIEW_PAGE_PREV:if(n)choose(v,i>=RV_ROWS?i-RV_ROWS:0);return PLZ_ROM_VIEW_CHANGED;
+    case PLZ_ROM_VIEW_PAGE_NEXT:if(n)choose(v,i+RV_ROWS<n?i+RV_ROWS:n-1);return PLZ_ROM_VIEW_CHANGED;
+    case PLZ_ROM_VIEW_OPEN:
+        if(!n)return PLZ_ROM_VIEW_NONE;
+        if(!v->folders)return PLZ_ROM_VIEW_ENTRY;
+        v->category=v->categories[i].key;v->folders=false;v->query[0]=0;v->active_id[0]=0;v->selected=0;(void)plz_rom_view_sync(v,v->scan);return PLZ_ROM_VIEW_CHANGED;
+    case PLZ_ROM_VIEW_CANCEL:
+        if(v->folders)return PLZ_ROM_VIEW_BACK;
+        v->folders=true;v->query[0]=0;(void)plz_rom_view_sync(v,v->scan);return PLZ_ROM_VIEW_CHANGED;
+    case PLZ_ROM_VIEW_FIND:return PLZ_ROM_VIEW_SEARCH;
+    case PLZ_ROM_VIEW_RESCAN:return PLZ_ROM_VIEW_REFRESH;
+    case PLZ_ROM_VIEW_LINK:return has_backend(plz_rom_view_selected(v))?PLZ_ROM_VIEW_ASSOCIATE:PLZ_ROM_VIEW_NONE;
+    case PLZ_ROM_VIEW_FAVOURITE:case PLZ_ROM_VIEW_PIN:{
+        const PlzRomEntry*e=plz_rom_view_selected(v);if(!e)return PLZ_ROM_VIEW_NONE;
+        const PlzRomPreference*p=plz_rom_preference(v->prefs,e->id);
+        PlzRomPrefResult r=cmd==PLZ_ROM_VIEW_FAVOURITE?plz_rom_preference_favourite(v->prefs,e->id,!(p&&p->favourite)):plz_rom_preference_pin(v->prefs,e->id,!(p&&p->pinned));
+        if(r!=PLZ_ROM_PREF_OK)return PLZ_ROM_VIEW_NONE;
+        (void)plz_rom_view_sync(v,v->scan);return PLZ_ROM_VIEW_SAVE_REQUIRED;}
+    }
+    return PLZ_ROM_VIEW_NONE;
+}
+static const PlzRect back={28,618,140,48},search={180,618,140,48},refresh={332,618,140,48},prev={487,618,140,48},next={641,618,140,48};
+static const PlzRect favourite={804,458,198,48},pin={1016,458,236,48},link={804,518,448,48};
+static PlzRect row_rect(size_t row){return (PlzRect){28,112+(int)row*68,744,60};}
+static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
+PlzRomViewAction plz_rom_view_touch(PlzRomView*v,int x,int y){
+    if(!v)return PLZ_ROM_VIEW_NONE;
+    if(hit(back,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_CANCEL);
+    if(hit(search,x,y))return PLZ_ROM_VIEW_SEARCH;
+    if(hit(refresh,x,y))return PLZ_ROM_VIEW_REFRESH;
+    if(hit(prev,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_PREV);
+    if(hit(next,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT);
+    if(!v->folders&&plz_rom_view_selected(v)){
+        if(hit(favourite,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE);
+        if(hit(pin,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PIN);
+        if(hit(link,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_LINK);
+    }
+    size_t selected=plz_rom_view_index(v),start=selected/RV_ROWS*RV_ROWS,n=plz_rom_view_count(v);
+    for(size_t i=0;i<RV_ROWS&&start+i<n;i++)if(hit(row_rect(i),x,y)){bool same=selected==start+i;choose(v,start+i);return same?plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN):PLZ_ROM_VIEW_CHANGED;}
+    return PLZ_ROM_VIEW_NONE;
+}
+static void label(const PlzPaint*p,PlzRect r,int font,uint32_t c,const char*s){p->text(p->ctx,r,font,c,PLZ_TEXT_LEFT,s);}
+static void button(const PlzPaint*p,PlzRect r,uint32_t bg,uint32_t fg,const char*s){p->rect(p->ctx,r,12,bg);p->text(p->ctx,r,20,fg,PLZ_TEXT_CENTER,s);}
+void plz_rom_view_paint(const PlzRomView*v,const PlzPaint*p,PlzStyle style,const PlzCustomColors*pal){
+    if(!v||!p||!p->text||!p->rect)return;
+    uint32_t bg=plz_theme_color(style,pal,PLZ_BG),surface=plz_theme_color(style,pal,PLZ_SURFACE),fg=plz_theme_color(style,pal,PLZ_TEXT),accent=plz_theme_color(style,pal,PLZ_ACCENT);
+    p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);label(p,(PlzRect){28,18,1200,52},34,fg,v->folders?"Emulators":v->query[0]?"ROM search results":category_name(v->category));
+    char line[180];size_t n=plz_rom_view_count(v),selected=plz_rom_view_index(v),start=selected/RV_ROWS*RV_ROWS;
+    snprintf(line,sizeof line,"%zu items | Page %zu of %zu",n,n?start/RV_ROWS+1:0,(n+RV_ROWS-1)/RV_ROWS);label(p,(PlzRect){28,76,744,28},20,fg,line);
+    for(size_t i=0;i<RV_ROWS&&start+i<n;i++){
+        PlzRect r=row_rect(i);p->rect(p->ctx,r,11,start+i==selected?accent:surface);
+        if(start+i==selected)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},9,surface);
+        if(v->folders){Category c=v->categories[start+i];label(p,(PlzRect){r.x+20,r.y+5,590,r.h-10},25,fg,category_name(c.key));snprintf(line,sizeof line,"%zu",c.count);}
+        else{const Row*row=&v->rows[start+i];label(p,(PlzRect){r.x+20,r.y+4,470,31},22,fg,row->e->title);
+            label(p,(PlzRect){r.x+20,r.y+35,620,22},17,fg,status_name(row->e->status));const char*ext=strrchr(row->e->path,'.');
+            snprintf(line,sizeof line,"%s%s",row->favourite?"★ ":"",ext?ext+1:"");}
+        p->text(p->ctx,(PlzRect){r.x+630,r.y+5,94,r.h-10},21,fg,PLZ_TEXT_RIGHT,line);
+    }
+    if(!n)label(p,(PlzRect){45,270,710,60},24,fg,v->scan==PLZ_ROMSCAN_ACTIVE?"Discovering local ROMs…":"No matching ROMs.");
+    p->rect(p->ctx,(PlzRect){794,112,458,482},15,surface);
+    const PlzRomEntry*e=plz_rom_view_selected(v);
+    if(e){const PlzRomPreference*pref=plz_rom_preference(v->prefs,e->id);
+        label(p,(PlzRect){814,128,418,45},26,fg,e->title);label(p,(PlzRect){814,184,418,36},23,fg,plz_rom_system_name(e->system));
+        label(p,(PlzRect){814,226,418,35},19,fg,status_name(e->status));if(e->container!=PLZ_ROM_CONTAINER_NONE)snprintf(line,sizeof line,"%llu bytes | %u members",(unsigned long long)e->bytes,e->member_count);else snprintf(line,sizeof line,"%llu bytes",(unsigned long long)e->bytes);label(p,(PlzRect){814,267,418,35},19,fg,line);
+        label(p,(PlzRect){814,314,418,36},21,fg,pref&&pref->backend_id[0]?"Backend preference retained":"No selected backend");
+        label(p,(PlzRect){814,353,418,32},18,fg,pref&&pref->backend_id[0]?pref->backend_id:has_backend(e)?"Associate a compatible local backend":"Direct handoff not supported");
+        const char*filename=strrchr(e->path,'/');label(p,(PlzRect){814,385,418,30},17,fg,filename?filename+1:e->path);
+        label(p,(PlzRect){814,420,418,32},18,fg,"Launch requires fresh verification.");
+        button(p,favourite,surface,fg,pref&&pref->favourite?"★ Favorite":"☆ Favorite");button(p,pin,surface,fg,pref&&pref->pinned?"Pinned":"Pin ROM");
+        button(p,link,has_backend(e)?accent:surface,fg,has_backend(e)?"Backend association":"No direct backend");
+    }else{
+        PlzRomStats stats=v->progress;
+        label(p,(PlzRect){814,132,418,44},26,fg,"Local library");
+        snprintf(line,sizeof line,"%llu files visited",(unsigned long long)stats.visited);label(p,(PlzRect){814,200,418,35},22,fg,line);
+        snprintf(line,sizeof line,"%llu recognized",(unsigned long long)stats.recognized);label(p,(PlzRect){814,243,418,35},22,fg,line);
+        label(p,(PlzRect){814,286,418,35},20,fg,v->scan==PLZ_ROMSCAN_ACTIVE?"Scanning…":v->scan==PLZ_ROMSCAN_PARTIAL?"Partial results; review diagnostics":v->scan==PLZ_ROMSCAN_CANCELLED?"Scan cancelled":"Scan complete");
+        label(p,(PlzRect){814,350,418,35},18,fg,"ROM data remains on your SD card.");
+    }
+    if(v->notice[0])label(p,(PlzRect){814,570,418,23},15,fg,v->notice);
+    button(p,back,surface,fg,"Back");button(p,search,surface,fg,"Search");button(p,refresh,surface,fg,"Refresh");button(p,prev,surface,fg,start?"< Previous":"First page");button(p,next,surface,fg,start+RV_ROWS<n?"Next >":"Last page");
+    p->text(p->ctx,(PlzRect){28,676,1224,30},18,fg,PLZ_TEXT_CENTER,"A Open / details   B Back   L/R Page   X Search   Y Favorite   ZR Pin   - Backend");
+}

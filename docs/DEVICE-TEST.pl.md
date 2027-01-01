@@ -25,7 +25,7 @@ i NIE zamiennik hbmenu.nro na tym etapie.
   uruchom Plaza ponownie i sprawdź, czy ustawienie pozostało.
 - [ ] Wyjdź i uruchom ponownie jeszcze raz (stary launcher miał problem z wyjściem).
 - [ ] Opcjonalnie otwórz jedno nieszkodliwe, działające wcześniej NRO przez A.
-  Nie używaj na razie do testu gry z ważnym zapisem Ocarina of Time.
+  Nie używaj na razie do testu gry z ważnym zapisem.
 - [ ] Dopiero po zaliczeniu poprzednich punktów, bez aktywnej gry lub ważnego zapisu, otwórz Settings → Reload kaiHEN → A. Najpierw sprawdź B (anuluj). Następnie, tylko na działającym kaiHEN 1.0.0, potwierdź A. HEN powinien się przeładować, a Plaza wrócić do HOME. Nie jest to automatyczna aktualizacja. Jeżeli wynik nie jest potwierdzony, nie ponawiaj bez diagnozy; może być potrzebny zwykły restart.
 - [ ] Wyjdź i uruchom Plaza, trzymając L+R. Powinien pojawić się napis RECOVERY.
   To sesja tymczasowa bez muzyki, customów, gier i zmian konfiguracji.
@@ -54,7 +54,7 @@ potrzebna będzie kopia oryginalnego hbmenu.nro i osobna instrukcja recovery.
 - [ ] Muzyka i efekty nie przerywają podczas szybkiego przewijania i zmiany stron; okładki pojawiają się bez zatrzymania nawigacji.
 - [ ] Zmień głośność, motyw oraz ulubione kilka razy i uruchom Plaza ponownie: ostatni stan musi zostać odtworzony.
 - [ ] Na Home widać aplikacje i ikony folderów. Gry pojawiają się we właściwych folderach, rozpoznane NUP-y w Games lub Unknown games, a przypięta gra jest dostępna na Home.
-- [ ] Nie testuj jeszcze uruchomienia gry z ważnym zapisem Ocarina of Time; Plaza nie modyfikuje zapisów i nie potwierdza zgodności przed rzeczywistym testem sprawdzonego backendu.
+- [ ] Nie testuj jeszcze uruchomienia gry z ważnym zapisem; Plaza nie modyfikuje zapisów i nie potwierdza zgodności przed rzeczywistym testem sprawdzonego backendu.
 
 ## R36: UX i dostępność
 - [ ] Pierwszy start: pomiń samouczek; uruchom ponownie i otwórz go z Settings → About.
@@ -63,7 +63,7 @@ potrzebna będzie kopia oryginalnego hbmenu.nro i osobna instrukcja recovery.
 - [ ] Na Home otwórz folder, wróć na poprzednią pozycję, przenieś kilka aplikacji naraz. Usuń tylko wirtualny folder testowy; pliki na SD mają pozostać bez zmian.
 - [ ] Settings → Accessibility: większy tekst, mocny kontur, wysoki kontrast, reduced motion; Settings → Controls: zmień przypisanie, zapisz, uruchom ponownie.
 - [ ] Settings → Advanced → Developer performance overlay: obserwuj stabilność frame/present/scan/paint podczas szybkiej nawigacji z muzyką. GPU N/A oznacza brak dostępnego pomiaru GPU, nie zero.
-- [ ] Nie testuj ważnego zapisu Ocarina na podstawie samego wykrycia pliku; uruchamiaj przez znany działający BreRun i zachowaj zapisy.
+- [ ] Nie testuj ważnego zapisu na podstawie samego wykrycia pliku; uruchamiaj przez znany działający BreRun i zachowaj zapisy.
 
 ### R41 — dodatkowe próby
 

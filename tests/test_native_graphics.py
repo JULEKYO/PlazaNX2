@@ -3,14 +3,14 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/rom_screen_switch2.c","src/discovery/rom_catalog.c","src/ui/rom_view.c","src/platform/store_worker.c","src/ui/store_view.c","src/addons/addon_package.c","src/addons/hpak_catalog.c","src/platform/switch2_graphics.c","src/app/pc_runtime.c","src/platform/pc_runtime_worker.c","src/ui/pc_runtime_view.c","src/app/session.c","src/app/launch.c","src/app/stream_handoff.c","src/platform/stream_worker.c","src/ui/stream_view.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c","src/ui/home_toolbar.c",
-     "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
+     "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/developer_overlay.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
-      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-o",str(exe)],check=True)
+      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons"]],
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -48,6 +48,31 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial",0,"begins=14 ends=14 loads=0")
     tutorial=config.parent/"tutorial.v1"
     assert tutorial.read_bytes().startswith(b"PLZTUT01") and tutorial.read_bytes()[8]==1
+    overlay=config.parent/"developer-overlay.v1"
+    run("overlay_save",0,"loads=0 system=0")
+    ov=overlay.read_bytes()
+    assert ov[:8]==b"PLZOVR01" and zlib.crc32(ov[:-4])==struct.unpack_from("<I",ov,len(ov)-4)[0]
+    assert struct.unpack_from("<6H",ov,8)==(1,1,125,40,0,10)
+    run("overlay_cancel",0,"loads=0 system=0")
+    assert overlay.read_bytes()==ov, "cancel changed saved overlay"
+    run("overlay_defaults",0,"loads=0 system=0")
+    assert struct.unpack_from("<6H",overlay.read_bytes(),8)==(0,0,100,50,0,10)
+    reset("developer-overlay.v1")
+    # Full entry point: Advanced -> Store -> inbox preview -> confirmed install,
+    # reversible remove and rollback using background thread. No game launch.
+    inbox=config.parent.parent/"addon-inbox";inbox.mkdir()
+    content=b"synthetic optional package data"
+    digest=hashlib.sha256(content).hexdigest()
+    archive=(f"PLZADDON1\nid sample\nversion 1.0\nname Sample\ndescription Synthetic test\ntarget nx2\nfile {len(content)} {digest} assets/data.txt\nend\n").encode()+content
+    (inbox/"sample.plzaddon").write_bytes(archive)
+    run("store_ui",0)
+    active=config.parent.parent/"addons/sample/active"
+    assert active.is_file(), "native UI install did not write state"
+    sha=hashlib.sha256(archive).hexdigest()
+    assert active.read_text()==f"PLZSTATE1\ncurrent {sha}\nprevious -\nenabled 1\n",active.read_text()
+    assert (active.parent/"active.bak").read_text()==f"PLZSTATE1\ncurrent -\nprevious {sha}\nenabled 0\n", "native UI rollback did not preserve remove state"
+    assert (active.parent/(sha+".pkg")).read_bytes()==archive
+    assert (inbox/"sample.plzaddon").read_bytes()==archive
     # Full controller path: selected inventory → Options → link picker → confirm.
     # Synthetic NUP metadata and generated shortcut record, never real game bytes.
     (d/"sdmc:/roms").mkdir()
@@ -77,6 +102,39 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("brerun_unlinked",0,"loads=0 system=0")
     assert inv.read_bytes()==raw and short.read_bytes()==sc
     inv.unlink();short.unlink();reset("plz-brerun-links.v1");reset("navigation.v1");reset("plz-library.v1")
+    # Native ROM UI through actual Library toolbar + Emulators. Header blobs
+    # are synthetic; host-only core has exact fixture SHA; never compiled into
+    # Switch 2 release. No physical emulator or game execution.
+    rom=d/"sdmc:/roms/A Synthetic NES.nes";rom_data=bytearray(16400);rom_data[:4]=b"NES\x1a";rom_data[4]=1;rom.write_bytes(rom_data)
+    prefs=config.parent/"rom-preferences.bin"
+    core=d/"sdmc:/retroarch/cores/plz_test_rom_core.nro";core.parent.mkdir(parents=True)
+    core_data=bytearray(512);core_data[16:20]=b"NRO0";struct.pack_into("<I",core_data,24,512);core.write_bytes(core_data)
+    run("rom_missing",0,"loads=0 system=0")
+    assert prefs.exists(),"favorite/pin not saved by ROM screen"
+    pref=prefs.read_bytes();assert pref[:8]==b"PLZROM01" and pref[76]==3 and hashlib.sha256(pref[:-32]).digest()==pref[-32:]
+    assert b"host-fixture" not in pref
+    bad_core=core.parent/"fceumm_libretro_libnx.nro";bad_core.write_bytes(core_data)
+    run("rom_bad_hash",0,"loads=0 system=0")
+    bad_core.unlink()
+    run("rom_link",0,"loads=0 system=0")
+    pref=prefs.read_bytes();assert b"host-fixture" in pref and b"sdmc:/retroarch/cores/plz_test_rom_core.nro" in pref,"explicit verified link not saved"
+    run("rom_cancel",0,"loads=0 system=0")
+    run("rom_launch",0,"loads=1 system=0")
+    run("rom_touch_guard",0,"loads=0 system=0")
+    run("rom_touch_launch",0,"loads=1 system=0")
+    core_data[-1]=1;core.write_bytes(core_data);run("rom_changed",0,"loads=0 system=0")
+    core_data[-1]=0;core.write_bytes(core_data)
+    run("rom_content_changed",0,"loads=0 system=0");assert rom.read_bytes()==b"BAD";rom.write_bytes(rom_data)
+    run("rom_search",0,"loads=0 system=0")
+    assert prefs.read_bytes()[76]==3,"search selection failed to persist favorite/pin"
+    run("rom_toolbar_assign",0,"loads=0 system=0")
+    tb=(config.parent/"toolbar.v1").read_bytes()
+    record=12+5*(4+8*(3+1024))+4;assert tb[record:record+3]==bytes([0,11,27]),"Emulators toolbar feature not assigned"
+    run("rom_toolbar_open",0,"loads=0 system=0")
+    assert prefs.read_bytes()[76]==0,"toolbar did not open actual pinned/favorite ROM view"
+    reset("toolbar.v1")
+    assert rom.read_bytes()==rom_data and core.read_bytes()==core_data
+    rom.unlink();core.unlink();reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
     # Customization through actual Settings, and exact persisted action after restart.
     toolbar=config.parent/"toolbar.v1"
     run("toolbar_assign_kaihen",0,"loads=0 system=0")
@@ -97,6 +155,18 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("toolbar_custom_touch",0,"loads=1 system=0")
     reset("layout.v1")
     reset("toolbar.v1");reset("navigation.v1")
+    # Actual Advanced -> Runtime -> inspect -> explicit Open; synthetic files.
+    runtime=d/"sdmc:/switch/butterscotch";runtime.mkdir();native=runtime/"butterscotch.nro";marker=runtime/"data.win"
+    fake=bytearray(128);fake[16:20]=b"NRO0";struct.pack_into("<I",fake,24,128);native.write_bytes(fake)
+    run("runtime_missing",0,"loads=0 system=0")
+    marker.write_bytes(b"Synthetic marker only")
+    run("runtime_cancel",0,"loads=0 system=0")
+    assert native.read_bytes()==fake and marker.read_bytes()==b"Synthetic marker only"
+    run("runtime_open",0,"loads=1 system=0")
+    assert native.read_bytes()==fake and marker.read_bytes()==b"Synthetic marker only"
+    run("runtime_changed",0,"loads=0 system=0")
+    assert native.read_bytes()[60]==77 and marker.read_bytes()==b"Synthetic marker only"
+    native.unlink();marker.unlink();runtime.rmdir();reset("navigation.v1");reset("plz-library.v1")
     run("tutorial_reopen",0,"begins=14 ends=14 loads=0")
     assert tutorial.read_bytes()[8]==1
     run("fullscreen",0,"begins=14 ends=14 loads=0")
@@ -359,6 +429,26 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("hotunsupported",0,"HOT_RELOAD requests=0 home_exit=0")
     run("hotcancel",0,"HOT_RELOAD requests=0 home_exit=0")
     run("hotstuck",0,"HOT_RELOAD requests=1 home_exit=1")
+    # Optional streaming tool: synthetic NRO only, ordinary loader route.
+    stream_path=d/"sdmc:/switch/moonlight-nx2/moonlight-nx2.nro";stream_path.parent.mkdir(exist_ok=True)
+    stream=bytearray(128+56+0x4000);stream[16:20]=b"NRO0";struct.pack_into("<I",stream,24,128)
+    stream[128:132]=b"ASET";struct.pack_into("<QQQQQQ",stream,136,0,0,56,0x4000,0,0)
+    off=184;title=b"Super Moonlight NX2";pub=b"Azkali / UnderwaterOverground / David Kalil Braga"
+    stream[off:off+len(title)]=title;stream[off+0x200:off+0x200+len(pub)]=pub;stream[off+0x3060:off+0x3065]=b"1.0.0"
+    reset("navigation.v1")
+    run("stream_missing",0,"STREAM verified handoff attempts=0 loads=0")
+    stream_path.write_bytes(stream)
+    for mode in ("stream_cancel","stream_cancel_verify","stream_no_loader"):
+        run(mode,0,"STREAM verified handoff attempts=0 loads=0")
+        assert not nav.exists() and stream_path.read_bytes()==stream
+    run("stream_changed",0,"STREAM verified handoff attempts=0 loads=0")
+    assert not nav.exists() and stream_path.read_bytes()[0]==77
+    stream_path.write_bytes(stream)
+    run("stream_rejected",0,"STREAM verified handoff attempts=1 loads=0")
+    assert not nav.exists() and stream_path.read_bytes()==stream
+    run("stream_launch",0,"STREAM verified handoff attempts=1 loads=1")
+    assert stream_path.read_bytes()==stream
+    stream_path.unlink();stream_path.parent.rmdir();reset("navigation.v1");reset("plz-library.v1")
     if os.environ.get("PLZ_PREVIEW_DIR"):
         for i,name in enumerate(("File Manager","Audio Studio","Workshop","Clock","Retro Library","System Tools","Puzzle Lab","Photo Gallery","Network Tools","Calculator")):
             demo=bytearray(nro.read_bytes());at=128+56+len(jpeg);demo[at:at+0x200]=bytes(0x200);demo[at:at+len(name)]=name.encode();(nro.parent/f"preview-{i}.nro").write_bytes(demo)
