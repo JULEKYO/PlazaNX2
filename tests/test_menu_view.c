@@ -3,7 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)color;(void)radius;assert(r.w>0&&r.h>0&&r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);(*(unsigned*)ctx)++;}
-static void text(void*ctx,PlzRect r,int font,uint32_t c,PlzTextAlign a,const char*t){(void)c;(void)a;assert(font>0&&t);rect(ctx,r,0,c);}
+static void text(void*ctx,PlzRect r,int font,uint32_t c,PlzTextAlign a,const char*t){(void)c;(void)a;assert(font>0&&t);assert(strcmp(t,"Wii")&&strcmp(t,"Nintendo DS")&&strcmp(t,"Nintendo 3DS")&&strcmp(t,"Wii U")&&strcmp(t,"Nintendo Switch")&&strcmp(t,"Nintendo Switch 2"));rect(ctx,r,0,c);}
 int main(void){
  const unsigned caps[]={12,4,18,15,5,6};
  PlzCustomColors color={0};

@@ -18,6 +18,10 @@ make test-sanitize
 
 This tests the new C core only. There is no compiled NRO or physical Switch 2 acceptance yet. Final root hbmenu.nro replacement is intended after separately launched physical stability testing and a verified original backup; underlying loader remains unchanged.
 
+## Switch game integration
+
+See [verified scope and compatibility boundaries](docs/SWITCH-GAME-INTEGRATION.md). Both generations belong to the same library. A format alone never proves a game can run.
+
 ## Next milestones
 
 1. Integrate the tested versioned config and read-only scanner into the new launcher; physical save-protection checks remain outstanding.

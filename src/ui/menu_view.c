@@ -99,7 +99,7 @@ void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisua
   T(p,412,551,456,51,43,txt,PLZ_TEXT_CENTER,"--:--");
   T(p,430,606,420,25,19,muted,PLZ_TEXT_CENTER,"DATE N/A");
   T(p,410,639,460,35,22,txt,PLZ_TEXT_CENTER,title);
-  R(p,54,575,116,116,58,line);R(p,59,580,106,106,53,card);T(p,59,580,106,106,24,accent,PLZ_TEXT_CENTER,"Wii");
+  R(p,54,575,116,116,58,line);R(p,59,580,106,106,53,card);T(p,59,580,106,106,24,accent,PLZ_TEXT_CENTER,"Plaza");
   R(p,1110,575,116,116,58,line);R(p,1115,580,106,106,53,card);T(p,1115,580,106,106,20,accent,PLZ_TEXT_CENTER,"Menu");
   chip(p,200,613,176,"L   Settings",bg,txt,21);chip(p,904,613,176,"R   Library",bg,txt,21);
  }else if(s==PLZ_DS){
@@ -115,7 +115,7 @@ void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisua
   T(p,290,286,279,32,19,muted,PLZ_TEXT_CENTER,"DATE N/A");
   R(p,292,326,270,62,3,bg);T(p,302,326,250,62,17,txt,PLZ_TEXT_CENTER,page);
   T(p,91,421,488,39,24,txt,PLZ_TEXT_CENTER,title);T(p,91,465,488,32,18,muted,PLZ_TEXT_CENTER,sel?sel->kind:"Library empty");
-  chip(p,82,593,170,"L  SETUP",card,txt,0);chip(p,270,593,170,"R  LIBRARY",card,txt,0);T(p,480,593,320,42,18,txt,PLZ_TEXT_CENTER,"DUAL-SCREEN MENU");chip(p,822,593,170,"Y  OPTIONS",card,txt,0);chip(p,1010,593,170,"A  OPEN",accent,card,0);
+  chip(p,82,593,170,"L  SETUP",card,txt,0);chip(p,270,593,170,"R  LIBRARY",card,txt,0);T(p,480,593,320,42,18,txt,PLZ_TEXT_CENTER,"Plaza-NX2");chip(p,822,593,170,"Y  OPTIONS",card,txt,0);chip(p,1010,593,170,"A  OPEN",accent,card,0);
  }else if(s==PLZ_3DS){
   R(p,30,18,1220,170,22,card);R(p,47,37,278,132,15,bg);
   chip(p,63,45,245,"Theme settings",card,txt,11);chip(p,63,99,245,"Virtual folders",card,txt,11);
