@@ -21,6 +21,7 @@
 #include "system_switch2.h"
 #include "system_view.h"
 #include "icon_cache.h"
+#include "icon_override.h"
 #include "audio_view.h"
 #include "preferences.h"
 #include "layout_config.h"
@@ -332,6 +333,7 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
    PlzOrganization*o=&v->organization;
    if(o->stage==PLZ_ORG_NAME){for(size_t i=0;i<plz_org_key_count();i++)if(in_rect(x,y,65+145*(int)(i%8),211+67*(int)(i/8),135,58)){o->selected=i;return HidNpadButton_A;}}
    else if(o->stage==PLZ_ORG_CONFIRM){if(in_rect(x,y,65,240,1150,55)){o->selected=0;return HidNpadButton_A;}if(in_rect(x,y,65,309,1150,55)){o->selected=1;return HidNpadButton_A;}}
+   else if(o->stage==PLZ_ORG_INFO)return HidNpadButton_A;
    else {size_t n=o->stage==PLZ_ORG_ACTIONS?o->count:o->stage==PLZ_ORG_COLOR?plz_org_color_count():plz_folder_count(plz_session_library(s))+1,first=o->selected/8*8;for(size_t i=first;i<n&&i<first+8;i++)if(in_rect(x,y,65,98+61*(int)(i-first),1150,55)){o->selected=i;return HidNpadButton_A;}}
   }
   return 0;
@@ -355,6 +357,7 @@ static bool read_icon(void*context,const PlzEntry*e,unsigned char*out,size_t cap
  if(e->kind==PLZ_INSTALLED_TITLE&&plz_installed_fresh(&v->installed,e->path)){uint64_t id=0;return plz_installed_id(e->path,&id)&&plz_installed_ns_icon(v->ns,id,out,cap,n);}
  return false;
 }
+static bool custom_icon(void*context,const PlzEntry*e,unsigned char*out,size_t cap,size_t*n){(void)context;return plz_icon_override_read(CONFIG_ROOT,e,out,cap,n);}
 static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  PlzRaster full,menu;PlzMenuLayout layout;
  if(!plz_raster_init(&full,pixels,stride,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT))return false;
@@ -372,7 +375,7 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  else if(v->show_editor)plz_color_editor_paint(&v->editing,&v->editor,&p);
  else if(plz_menu_layout_config(v->appearance.style,v->count,v->selected,&v->layout,&layout)){
   layout.background_rgba=v->background.rgba;layout.background_w=v->background.w;layout.background_h=v->background.h;
-  plz_icon_cache_page(v->icons,&layout,v->entry,v->visual,v->count,read_icon,v);
+  plz_icon_cache_page_with_override(v->icons,&layout,v->entry,v->visual,v->count,read_icon,custom_icon,v);
   plz_menu_paint_status(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p,time,date,battery);
  }
  label(&overlay,12,2,900,40,16,0xf4f7ff,v->show_layout?"Layout | Left/Right Adjust | A Save | B Cancel":v->show_audio?"Audio | Left/Right Adjust | A Save | X Reload | B Back":v->show_system?"System information | X Refresh | B Back":v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?

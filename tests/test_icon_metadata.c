@@ -1,6 +1,8 @@
 #define _POSIX_C_SOURCE 200809L
 #include "nro_metadata.h"
 #include "icon_cache.h"
+#include "icon_override.h"
+#include <sys/stat.h>
 #include "raster.h"
 #include "icon_fixtures.h"
 #include <assert.h>
@@ -10,6 +12,8 @@
 #include <unistd.h>
 static void le(unsigned char*p,uint64_t x,unsigned n){for(unsigned i=0;i<n;i++)p[i]=(unsigned char)(x>>(i*8));}
 static bool reader(void*c,const PlzEntry*e,unsigned char*out,size_t cap,size_t*n){(void)e;unsigned*k=c;(*k)++;assert(cap>=sizeof jpeg);memcpy(out,jpeg,sizeof jpeg);*n=sizeof jpeg;return true;}
+static const char*override_root;
+static bool read_override(void*c,const PlzEntry*e,unsigned char*out,size_t cap,size_t*n){(void)c;return plz_icon_override_read(override_root,e,out,cap,n);}
 int main(void){
  char file[]="/tmp/plaza-nro-icon-XXXXXX";int fd=mkstemp(file);assert(fd>=0);
  size_t n=128+56+sizeof jpeg+0x4000;unsigned char*raw=calloc(1,n);assert(raw);
@@ -32,6 +36,18 @@ int main(void){
  uint8_t*pixels=malloc(1280*720*4);assert(pixels);PlzRaster r;assert(plz_raster_init(&r,pixels,1280*4,1280,720));plz_raster_clear(&r,0x001122);
  PlzPaint paint=plz_raster_paint(&r);paint.image(paint.ctx,(PlzRect){100,100,100,100},12,v[0].icon_rgba,v[0].icon_w,v[0].icon_h);
  assert(pixels[(150*1280+150)*4]>220); /* wide thumbnail fitted, not stretched */
- assert(pixels[(110*1280+150)*4]==0&&pixels[(110*1280+150)*4+1]==0x11);free(pixels);plz_icon_cache_free(c);free(icon);
+ assert(pixels[(110*1280+150)*4]==0&&pixels[(110*1280+150)*4+1]==0x11);free(pixels);
+ char dir[]="/tmp/plz-icon-XXXXXX";assert(mkdtemp(dir));override_root=dir;char sub[256],local[256];
+ snprintf(sub,sizeof sub,"%s/icons",dir);assert(!mkdir(sub,0700));char key[65],upper[65];assert(plz_icon_key(e[0].path,key)&&plz_icon_key("SDMC:/SWITCH/A.NRO",upper)&&!strcmp(key,upper));
+ snprintf(local,sizeof local,"%s/icons/%s.png",dir,key);f=fopen(local,"wb");assert(f&&fwrite(png,1,sizeof png,f)==sizeof png&&!fclose(f));
+ e[0].icon_available=false;plz_icon_cache_clear(c);reads=0;
+ plz_icon_cache_page_with_override(c,&layout,entries,v,2,reader,read_override,&reads);
+ assert(reads==0&&v[0].icon_w==7&&v[0].icon_h==21);
+ plz_icon_cache_page_with_override(c,&layout,entries,v,2,reader,read_override,&reads);assert(reads==1&&v[1].icon_w==16);
+ assert(plz_icon_override_read(dir,&e[0],buf,sizeof buf,&bytes)&&bytes==sizeof png&&!memcmp(buf,png,bytes));
+ f=fopen(local,"wb");assert(f&&fwrite("BAD",1,3,f)==3&&!fclose(f));e[0].icon_available=true;
+ plz_icon_cache_clear(c);reads=0;plz_icon_cache_page_with_override(c,&layout,entries,v,2,reader,read_override,&reads);
+ assert(reads==1&&v[0].icon_w==16);assert(!unlink(local));assert(!symlink("/dev/zero",local));assert(!plz_icon_override_read(dir,&e[0],buf,sizeof buf,&bytes));assert(!unlink(local)&&!rmdir(sub)&&!rmdir(dir));
+ plz_icon_cache_free(c);free(icon);
  puts("PASS actual NRO ASET metadata and icon bytes, JPEG/PNG decode, corrupt offsets rejected, one visible decode/frame, aspect-fit pixel rendering");
 }

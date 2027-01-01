@@ -8,7 +8,7 @@
 #include <string.h>
 static NWindow win;
 static unsigned loops,begins,ends,loads,system_launches,storage_reads;
-static bool background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero;
+static bool custom_icon_drawn,background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero;
 static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[3];
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
 NWindow*nwindowGetDefault(void){return mode("windowfail")?NULL:&win;}
@@ -31,6 +31,7 @@ void framebufferEnd(Framebuffer*f){
  unsigned char*p=f->pixels;
  if(mode("icon")&&!icon_drawn){for(u32 yy=0;yy<f->height&&!icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>220&&q[1]<115&&q[2]<100){icon_drawn=true;break;}}}
  if(mode("background")){unsigned char*q=p+(size_t)130*f->stride+640*4;if(ends==1){assert(q[2]>150&&q[2]>q[0]+50);background_drawn=true;}if(ends==2){assert(!(q[2]>150&&q[2]>q[0]+50));background_changed=true;}}
+ if(mode("customicon")&&!custom_icon_drawn){for(u32 yy=0;yy<f->height&&!custom_icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>245&&q[1]<10&&q[2]>245){custom_icon_drawn=true;break;}}}
  assert(p[3]==255);
  for(u32 y=0;y<f->height;y++)for(u32 x=f->width*4;x<f->stride;x++)assert(p[(size_t)y*f->stride+x]==0x5a);
 }
@@ -41,6 +42,7 @@ void framebufferClose(Framebuffer*f){
  if(mode("audio"))assert(audio_started&&audio_stopped&&audio_nonzero&&audio_submitted>=3);
  if(mode("icon"))assert(icon_drawn);
  if(mode("background"))assert(background_drawn&&background_changed);
+ if(mode("customicon"))assert(custom_icon_drawn);
  free(f->pixels);f->ready=false;
 }
 void padConfigureInput(unsigned n,unsigned styles){assert(n==1&&styles==HidNpadStyleSet_NpadStandard);}
@@ -49,7 +51,7 @@ void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtonsDown(PadState*p){
  if(mode("background"))return p->frame==2?HidNpadButton_R:0;
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
- if(mode("mouse")||mode("touch"))return 0;
+ if(mode("mouse")||mode("touch")||mode("customicon"))return 0;
  if(mode("joymouse"))return p->frame==5||p->frame==7?HidNpadButton_L:0;
  if(mode("system")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=5)return HidNpadButton_Down;if(p->frame==6)return HidNpadButton_A;if(p->frame==7)return HidNpadButton_X;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==10)return HidNpadButton_Plus;if(p->frame==11)return HidNpadButton_Up;if(p->frame==12)return HidNpadButton_A;return 0;}
  if(mode("layout")){if(p->frame==1||p->frame==10)return HidNpadButton_Plus;if(p->frame==2||p->frame==3||p->frame==11)return HidNpadButton_Up;if(p->frame==4||p->frame==8||p->frame==12)return HidNpadButton_A;if(p->frame==5||p->frame==7)return HidNpadButton_Right;if(p->frame==6)return HidNpadButton_Down;return 0;}

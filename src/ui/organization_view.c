@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "organization_view.h"
 #include <stdio.h>
+#include "icon_override.h"
 static void rect(const PlzPaint*p,int x,int y,int w,int h,int r,uint32_t c){p->rect(p->ctx,(PlzRect){x,y,w,h},r,c);}
 static void txt(const PlzPaint*p,int x,int y,int w,int h,int sz,uint32_t c,const char*s){p->text(p->ctx,(PlzRect){x,y,w,h},sz,c,PLZ_TEXT_LEFT,s);}
 static void row(const PlzPaint*p,int y,const char*s,bool active,uint32_t accent,uint32_t surface,uint32_t text){
@@ -27,6 +28,21 @@ void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,P
   rect(p,65,128,1150,58,14,surface);txt(p,80,132,1120,50,24,text,*o->name?o->name:"Enter a name");
   for(size_t i=0;i<plz_org_key_count();i++){int x=65+(int)(i%8)*145,y=211+(int)(i/8)*67;rect(p,x,y,135,58,12,i==o->selected?accent:surface);txt(p,x+10,y+5,115,48,20,text,plz_org_key(i));}
   help="D-pad  Select    A  Type    X  Backspace    +  Save    B  Cancel";
+ }else if(o->stage==PLZ_ORG_INFO){
+  const PlzEntry*e=plz_entry_find(l,o->identity);
+  if(e){char key[PLZ_ICON_KEY_CAP]={0};plz_icon_key(e->path,key);
+   txt(p,65,90,1150,40,25,text,plz_entry_display_name(e));
+   txt(p,65,135,1150,30,18,text,e->name);
+   txt(p,65,173,1150,32,18,text,e->publisher[0]?e->publisher:"Publisher unavailable");
+   txt(p,65,209,1150,32,18,text,e->version[0]?e->version:"Version unavailable");
+   txt(p,65,245,1150,38,18,text,e->path);
+   rect(p,65,309,1150,230,14,surface);
+   txt(p,80,320,1120,38,21,text,"Custom icon: put your PNG or JPEG under Plaza-NX2/icons/");
+   txt(p,80,365,1120,36,19,text,key);
+   txt(p,80,408,1120,32,19,text,"Add .png or .jpg to this filename; up to 256 KiB / 1024 px.");
+   txt(p,80,448,1120,40,18,text,"Refresh library to load it; remove the file to restore the original.");
+  }
+  help="A / B  Back";
  }else if(o->stage==PLZ_ORG_CONFIRM){
   txt(p,65,100,1150,62,28,text,"Delete this virtual folder?");
   txt(p,65,167,1150,45,20,text,"Its applications and games remain on the SD card.");

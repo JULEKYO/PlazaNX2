@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile persisted manual/category/recent request ordering and v4 migration.
+# Compile local icon overrides, metadata information and reserved resource exclusions.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """Host recording-stub lifecycle tests; no native GPU or loader verification."""
 from pathlib import Path
-import tempfile,subprocess,os,struct,hashlib,re,wave
+import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
 src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c",
-     "src/ui/appearance.c","src/ui/raster.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","tests/native_graphics_stub/stub.c"]
+     "src/ui/appearance.c","src/ui/raster.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread","-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
@@ -41,6 +41,17 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     bg.unlink()
     run("normal",0,"begins=11 ends=11 loads=0")
     run("icon",0,"begins=11 ends=11 loads=0")
+    icons=config.parent.parent/"icons"
+    icons.mkdir()
+    def chunk(kind,data):
+        return struct.pack(">I",len(data))+kind+data+struct.pack(">I",zlib.crc32(kind+data)&0xffffffff)
+    magenta=b"\x89PNG\r\n\x1a\n"+chunk(b"IHDR",struct.pack(">IIBBBBB",8,8,8,6,0,0,0))+chunk(b"IDAT",zlib.compress((b"\0"+bytes((255,0,255,255))*8)*8))+chunk(b"IEND",b"")
+    custom=icons/(hashlib.sha256(b"sdmc:/switch/test.nro").hexdigest()+".png")
+    custom.write_bytes(magenta)
+    run("customicon",0,"begins=14 ends=14 loads=0")
+    assert custom.read_bytes()==magenta
+    custom.unlink()
+
     run("updates",0,"begins=11 ends=11 loads=0")
     assert config.exists()
     saved=config.read_bytes();assert saved.startswith(b"PLZPA001") and struct.unpack_from("<I",saved,8)[0]==1

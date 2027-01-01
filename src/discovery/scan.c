@@ -94,7 +94,7 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
 /* Private profile roots are never traversed, even if they contain files
    with a game-like suffix; only the backend's known ordinary NRO is probed. */
 static bool backend_root(const char*r){return equals(r,"switch/nx2-brerun")||equals(r,"switch/nx2-brerun-test")||equals(r,"iz2s/modules/nx2-brerun")||equals(r,"iz2s/modules/nx2-brerun-test");}
-static bool reserved(const char*r){return prefix(r,"Nintendo")||suffix(r,".nxbrerun")||prefix(r,"BreRun")||prefix(r,"switch/Plaza-NX2/config")||prefix(r,"config/plazanx2")||prefix(r,"config/plazanx2-rewrite")||backend_root(r);}
+static bool reserved(const char*r){return prefix(r,"Nintendo")||suffix(r,".nxbrerun")||prefix(r,"BreRun")||prefix(r,"switch/Plaza-NX2/config")||prefix(r,"switch/Plaza-NX2/themes")||prefix(r,"switch/Plaza-NX2/icons")||prefix(r,"switch/Plaza-NX2/sfx")||prefix(r,"switch/Plaza-NX2/cache")||prefix(r,"switch/Plaza-NX2/backups")||prefix(r,"switch/Plaza-NX2/logs")||prefix(r,"config/plazanx2")||prefix(r,"config/plazanx2-rewrite")||backend_root(r);}
 PlzScan *plz_scan_new(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context){
  if(!root||!*root||strlen(root)>=ROOT_CAP)return NULL;
  PlzScan*s=calloc(1,sizeof*s);if(!s)return NULL;strcpy(s->root,root);
@@ -146,7 +146,8 @@ bool plz_scan_revalidate_nro(const char*root,const char*canonical){
  /* Only ordinary /switch NRO and exact documented backend NRO paths under legacy roots. */
  if(!prefix(rel,"switch")&&!equals(rel,"iz2s/modules/nx2-brerun/nx2-brerun.nro")&&!equals(rel,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro"))return false;
  if(!*rel||strchr(rel,'\\')||strchr(rel,':')||strchr(rel,'"'))return false;
- char path[ROOT_CAP+PLZ_PATH_CAP];struct stat st;
+ bool backend=equals(rel,"switch/nx2-brerun/nx2-brerun.nro")||equals(rel,"switch/nx2-brerun-test/nx2-brerun.nro")||equals(rel,"iz2s/modules/nx2-brerun/nx2-brerun.nro")||equals(rel,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro");
+ char path[ROOT_CAP+PLZ_PATH_CAP],prefix_path[PLZ_PATH_CAP];struct stat st;
  if(lstat(root,&st)||!S_ISDIR(st.st_mode))return false;
  int n=snprintf(path,sizeof path,"%s%s",root,root[strlen(root)-1]=='/'?"":"/");
  if(n<=0||(size_t)n>=sizeof path)return false;
@@ -155,6 +156,7 @@ bool plz_scan_revalidate_nro(const char*root,const char*canonical){
  while(*p){
   const char*slash=strchr(p,'/');size_t part=slash?(size_t)(slash-p):strlen(p);
   if(!part||(part==1&&p[0]=='.')||(part==2&&p[0]=='.'&&p[1]=='.')||full+part+2>sizeof path)return false;
+  size_t plen=(size_t)(p-rel)+part;if(plen>=sizeof prefix_path)return false;memcpy(prefix_path,rel,plen);prefix_path[plen]=0;if(reserved(prefix_path)&&!(backend&&backend_root(prefix_path)))return false;
   memcpy(path+full,p,part);full+=part;path[full]=0;
   if(lstat(path,&st)||S_ISLNK(st.st_mode))return false;
   if(!slash){if(!S_ISREG(st.st_mode))return false;break;}

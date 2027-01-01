@@ -27,9 +27,12 @@ static void rmdir_rel(const char*r,const char*n){char p[2048];assert(snprintf(p,
 int main(void){
  char root[]="/tmp/plz-discover-XXXXXX";assert(mkdtemp(root));
  mkdir_rel(root,"switch");mkdir_rel(root,"Games");mkdir_rel(root,"Games/deep");mkdir_rel(root,"switch/nx2-brerun");mkdir_rel(root,"switch/nx2-brerun/saves");
+ mkdir_rel(root,"switch/Plaza-NX2");mkdir_rel(root,"switch/Plaza-NX2/icons");mkdir_rel(root,"switch/Plaza-NX2/themes");
  unsigned char nro[128]={0};memcpy(nro+16,"NRO0",4);put(nro,24,sizeof nro,4);
  unsigned char nup[160]={0};memcpy(nup,"NUP\1",4);put(nup,4,128,2);put(nup,6,1,2);put(nup,8,128,8);put(nup,16,16,8);put(nup,56,144,8);put(nup,64,160,8);put(nup,72,1,4);
  file_rel(root,"switch/Tools.NRO",nro,sizeof nro);
+ file_rel(root,"switch/Plaza-NX2/icons/not-an-app.nro",nro,sizeof nro);file_rel(root,"switch/Plaza-NX2/themes/not-a-game.nup",nup,sizeof nup);
+ assert(!plz_scan_revalidate_nro(root,"sdmc:/switch/Plaza-NX2/icons/not-an-app.nro"));
  file_rel(root,"switch/nx2-brerun/nx2-brerun.nro",nro,sizeof nro);
  file_rel(root,"Games/deep/valid.NUP",nup,sizeof nup);
  file_rel(root,"switch/nx2-brerun/saves/secret.nup",nup,sizeof nup);
@@ -40,7 +43,7 @@ int main(void){
  assert(plz_scan_step(s,0)==PLZ_SCAN_ACTIVE);assert(!plz_scan_stats(s).visited);
  PlzScanState st;unsigned ticks=0;do{st=plz_scan_step(s,1);assert(++ticks<100);}while(st==PLZ_SCAN_ACTIVE);
  assert(st==PLZ_SCAN_DONE&&c.n==5&&c.nro==2&&c.nup==1&&c.bad==1&&c.unsupported==1&&c.backend==1);
- PlzScanStats stats=plz_scan_stats(s);assert(stats.excluded==1&&stats.symlinks==1&&stats.candidates==5);
+ PlzScanStats stats=plz_scan_stats(s);assert(stats.excluded==3&&stats.symlinks==1&&stats.candidates==5);
  assert(plz_entry_count(c.library)==3);assert(plz_entry_find(c.library,"sdmc:/Games/deep/valid.NUP")->kind==PLZ_NUP_INVENTORY);assert(!plz_entry_find(c.library,"sdmc:/switch/nx2-brerun/saves/secret.nup"));plz_library_free(c.library);
  plz_scan_free(s);puts("PASS: header-only mixed NRO/NUP scan, nested path, case-insensitive extensions, backend save exclusion, safe shortcut probe, symlink skip");
  s=plz_scan_new(root,1,0,NULL,NULL);do{st=plz_scan_step(s,16);}while(st==PLZ_SCAN_ACTIVE);assert(st==PLZ_SCAN_PARTIAL&&plz_scan_stats(s).depth_skipped);plz_scan_free(s);
@@ -48,6 +51,7 @@ int main(void){
  s=plz_scan_new(root,0,0,NULL,NULL);plz_scan_cancel(s);assert(plz_scan_step(s,16)==PLZ_SCAN_CANCELLED);plz_scan_free(s);
  s=plz_scan_new("/definitely/nonexistent-plaza-root",0,0,NULL,NULL);assert(plz_scan_step(s,16)==PLZ_SCAN_PARTIAL);plz_scan_free(s);
  puts("PASS: limits, partial root errors and cancellation");
+ remove_rel(root,"switch/Plaza-NX2/icons/not-an-app.nro");remove_rel(root,"switch/Plaza-NX2/themes/not-a-game.nup");rmdir_rel(root,"switch/Plaza-NX2/icons");rmdir_rel(root,"switch/Plaza-NX2/themes");rmdir_rel(root,"switch/Plaza-NX2");
  remove_rel(root,"switch/Tools.NRO");remove_rel(root,"switch/nx2-brerun/nx2-brerun.nro");remove_rel(root,"switch/nx2-brerun/saves/secret.nup");remove_rel(root,"Games/deep/valid.NUP");remove_rel(root,"Games/bad.nup");remove_rel(root,"Games/future.nup");remove_rel(root,"Games/link.nup");
  rmdir_rel(root,"switch/nx2-brerun/saves");rmdir_rel(root,"switch/nx2-brerun");rmdir_rel(root,"switch");rmdir_rel(root,"Games/deep");rmdir_rel(root,"Games");assert(!rmdir(root));
 }

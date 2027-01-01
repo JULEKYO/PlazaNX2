@@ -63,18 +63,18 @@ $(BUILD)/test_game_library: src/core/library.c src/discovery/scan.c src/discover
 $(BUILD)/test_update_center: src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/ui/update_view.c src/ui/menu_view.c tests/test_update_center.c src/app/update_center.h src/ui/update_view.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/ui src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/ui/update_view.c src/ui/menu_view.c tests/test_update_center.c -o $@
-$(BUILD)/test_organization: src/core/library.c src/app/library_view.c src/app/organization.c src/ui/menu_view.c src/ui/organization_view.c tests/test_organization.c src/app/organization.h src/ui/organization_view.h
+$(BUILD)/test_organization: src/core/library.c src/app/library_view.c src/app/organization.c src/ui/menu_view.c src/ui/organization_view.c src/ui/icon_override.c src/core/sha256.c tests/test_organization.c src/app/organization.h src/ui/organization_view.h
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/app/organization.c src/ui/menu_view.c src/ui/organization_view.c tests/test_organization.c -o $@
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/app/organization.c src/ui/menu_view.c src/ui/organization_view.c src/ui/icon_override.c src/core/sha256.c tests/test_organization.c -o $@
 $(BUILD)/test_installed_titles: src/core/library.c src/app/installed_titles.c tests/test_installed_titles.c src/app/installed_titles.h src/core/library.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app src/core/library.c src/app/installed_titles.c tests/test_installed_titles.c -o $@
 $(BUILD)/test_system_status: src/app/system_status.c src/ui/system_view.c src/ui/menu_view.c tests/test_system_status.c src/app/system_status.h src/ui/system_view.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/ui src/app/system_status.c src/ui/system_view.c src/ui/menu_view.c tests/test_system_status.c -o $@
-$(BUILD)/test_icon_metadata: src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c third_party/stb/stb_image.h tests/icon_fixtures.h
+$(BUILD)/test_icon_metadata: src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/icon_override.c src/core/sha256.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c third_party/stb/stb_image.h tests/icon_fixtures.h
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/ui src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c -o $@
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/ui src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/icon_override.c src/core/sha256.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c -o $@
 $(BUILD)/test_audio_preferences: src/audio/preferences.c src/ui/audio_view.c src/ui/menu_view.c tests/test_audio_preferences.c src/audio/preferences.h src/audio/device.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/audio -Isrc/ui src/audio/preferences.c src/ui/audio_view.c src/ui/menu_view.c tests/test_audio_preferences.c -o $@
@@ -113,13 +113,13 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_game_library_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/app -Isrc/ui src/app/update_center.c src/app/release_check.c src/app/release_transport.c src/ui/update_view.c src/ui/menu_view.c tests/test_update_center.c -o $(BUILD)/test_update_center_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_update_center_sanitize
-	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/app/organization.c src/ui/menu_view.c src/ui/organization_view.c tests/test_organization.c -o $(BUILD)/test_organization_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/app/organization.c src/ui/menu_view.c src/ui/organization_view.c src/ui/icon_override.c src/core/sha256.c tests/test_organization.c -o $(BUILD)/test_organization_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_organization_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app src/core/library.c src/app/installed_titles.c tests/test_installed_titles.c -o $(BUILD)/test_installed_titles_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_installed_titles_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/app -Isrc/ui src/app/system_status.c src/ui/system_view.c src/ui/menu_view.c tests/test_system_status.c -o $(BUILD)/test_system_status_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_system_status_sanitize
-	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/ui src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c -o $(BUILD)/test_icon_metadata_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/ui src/core/library.c src/discovery/nro_metadata.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/icon_override.c src/core/sha256.c src/ui/menu_view.c src/ui/raster.c tests/test_icon_metadata.c -o $(BUILD)/test_icon_metadata_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_icon_metadata_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/audio -Isrc/ui src/audio/preferences.c src/ui/audio_view.c src/ui/menu_view.c tests/test_audio_preferences.c -o $(BUILD)/test_audio_preferences_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_audio_preferences_sanitize
