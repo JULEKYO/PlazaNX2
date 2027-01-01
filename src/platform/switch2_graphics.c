@@ -17,6 +17,7 @@
 #include "update_view.h"
 #include "release_transport.h"
 #include "organization_view.h"
+#include "installed_ns.h"
 #ifndef PLZ_FRAME_WIDTH
 #define PLZ_FRAME_WIDTH 1280
 #define PLZ_FRAME_HEIGHT 720
@@ -28,6 +29,9 @@ typedef struct {
  const PlzEntry **entry;
  size_t count,selected;
  uint64_t last_candidates;
+ size_t last_installed_revision;
+ PlzInstalledCatalog installed;
+ PlzInstalledNs*ns;
  PlzLibraryView library_view;
  PlzAppearance appearance,editing;
  PlzColorEditor editor;
@@ -50,7 +54,7 @@ static const char*view_name(PlzViewKind k){
 static void entries(View*v,PlzSession*s){
  PlzLibrary*l=plz_session_library(s);
  if(!plz_library_view_rebuild(&v->library_view,l))plz_library_view_select(&v->library_view,l,PLZ_VIEW_ALL,0);
- v->count=v->library_view.count;v->selected=v->library_view.selected;v->last_candidates=plz_session_scan_stats(s).candidates;
+ v->count=v->library_view.count;v->selected=v->library_view.selected;v->last_candidates=plz_session_scan_stats(s).candidates;v->last_installed_revision=v->installed.revision;
  for(size_t i=0;i<v->count;i++){
   const PlzEntry*e=plz_library_view_entry(&v->library_view,l,i);
   const PlzFolder*f=plz_library_view_folder(&v->library_view,l,i);
@@ -58,7 +62,7 @@ static void entries(View*v,PlzSession*s){
   if(f){v->visual[i]=(PlzVisualEntry){f->name,"Virtual folder",f->color?f->color:0xb38b42,"F",false};continue;}
   if(!e){v->visual[i]=(PlzVisualEntry){"Unavailable","Unknown",0x555555,"?",false};continue;}
   bool hb=e->kind==PLZ_HOME_BREW;
-  const char*kind=hb?"Homebrew NRO":e->kind==PLZ_INSTALLED_TITLE?"Installed title (inventory)":e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 inventory":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory":"Game inventory - unknown";
+  const char*kind=hb?"Homebrew NRO":e->kind==PLZ_INSTALLED_TITLE?(plz_installed_fresh(&v->installed,e->path)?(e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 system title":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 system title":"System title"):"Cached system record"):e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 inventory":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory":"Game inventory - unknown";
   v->visual[i]=(PlzVisualEntry){e->name,kind,hb?0x4879bb:0x556b78,hb?"HB":"G",e->favourite};
  }
 }
@@ -136,7 +140,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   if(keys&HidNpadButton_A){
    v->show_settings=false;
    if(v->settings_selected==1)v->show_updates=true;
-   else if(v->settings_selected==2){(void)plz_session_rescan(s);v->library_view.selected=0;entries(v,s);}
+   else if(v->settings_selected==2){(void)plz_session_rescan(s);PlzInstalledProvider provider=v->installed.provider;plz_installed_init(&v->installed,&provider);v->library_view.selected=0;entries(v,s);}
    else if(v->settings_selected==3)return true;
    else{v->editing=v->appearance;plz_color_editor_start(&v->editor);v->show_editor=true;}
   }
@@ -181,6 +185,12 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  if((keys&HidNpadButton_A)&&v->count){
   const PlzFolder*f=plz_library_view_folder(&v->library_view,l,v->selected);
   if(f){plz_library_view_select(&v->library_view,l,PLZ_VIEW_FOLDER,f->id);entries(v,s);return false;}
+  if(v->entry[v->selected]&&v->entry[v->selected]->kind==PLZ_INSTALLED_TITLE){
+   PlzSystemLaunchResult r=plz_installed_launch(&v->installed,l,v->entry[v->selected]->path);
+   if(r==PLZ_SYSTEM_LAUNCH_REQUESTED)return true;
+   snprintf(v->notice,sizeof v->notice,"%s",r==PLZ_SYSTEM_LAUNCH_NOT_FRESH?"System record no longer verified":r==PLZ_SYSTEM_LAUNCH_UNAVAILABLE?"System launch unavailable":"System rejected launch");
+   return false;
+  }
   if(!v->entry[v->selected]||v->entry[v->selected]->kind!=PLZ_HOME_BREW){snprintf(v->notice,sizeof v->notice,"Inventory only - open existing BreRun for supported games");return false;}
   const PlzLoader loader={loader_available,loader_set_next,NULL};
   PlzLaunchResult r=plz_launch_homebrew(s,v->entry[v->selected]->path,&loader);
@@ -228,13 +238,15 @@ int main(void){
  if(!v||!v->visual||!v->entry||!s){result=4;goto cleanup;}
  plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);plz_update_init(&v->updates);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
+ PlzInstalledProvider provider={0};v->ns=plz_installed_ns_open(&provider);plz_installed_init(&v->installed,v->ns?&provider:NULL);
  entries(v,s);
  PadState pad;padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);
  while(appletMainLoop()){
   padUpdate(&pad);u64 keys=padGetButtonsDown(&pad);
   
   if(plz_session_scan_state(s)==PLZ_SCAN_ACTIVE)plz_session_tick(s,4);
-  if(v->last_candidates!=plz_session_scan_stats(s).candidates)entries(v,s);
+  plz_installed_tick(&v->installed,plz_session_library(s));
+  if(v->last_candidates!=plz_session_scan_stats(s).candidates||v->last_installed_revision!=v->installed.revision)entries(v,s);
   if(handle(v,s,keys,dir_ok))break;
   if(v->release_check&&plz_release_transport_tick(v->release_check,&v->updates)){release_stop(v);snprintf(v->notice,sizeof v->notice,"Release check complete; inspect each result");}
   uint32_t stride=0;void*pix=framebufferBegin(&framebuffer,&stride);
@@ -244,7 +256,7 @@ int main(void){
   if(!ok){result=6;break;}
  }
  cleanup:
- if(v){release_stop(v);free(v->visual);free(v->entry);free(v);}
+ if(v){release_stop(v);plz_installed_ns_close(v->ns);free(v->visual);free(v->entry);free(v);}
  plz_session_free(s);
  framebufferClose(&framebuffer);
  return result;

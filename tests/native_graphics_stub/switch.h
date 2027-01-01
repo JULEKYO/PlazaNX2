@@ -3,7 +3,9 @@
 #define PLZ_GRAPHICS_STUB_H
 #include <stdbool.h>
 #include <stdint.h>
+#include <stddef.h>
 typedef uint32_t Result;
+typedef int32_t s32;
 typedef uint32_t u32;
 typedef uint64_t u64;
 #define R_FAILED(x) ((x)!=0)
@@ -43,4 +45,18 @@ u64 padGetButtonsDown(PadState*);
 bool appletMainLoop(void);
 bool envHasNextLoad(void);
 Result envSetNextLoad(const char*,const char*);
+typedef struct {u64 application_id; uint8_t last_event,attributes,reserved[6];u64 last_updated;} NsApplicationRecord;
+typedef struct {char name[0x200],author[0x100];} NacpLanguageEntry;
+typedef struct {union {NacpLanguageEntry lang[16];} lang_data;char display_version[16];uint8_t titles_data_format,apparent_platform;} NacpStruct;
+typedef struct {NacpStruct nacp;uint8_t icon[0x20000];} NsApplicationControlData;
+typedef enum {NsApplicationControlSource_Storage=1} NsApplicationControlSource;
+typedef enum {AppletType_Application=0,AppletType_SystemApplet=1,AppletType_LibraryApplet=2,AppletType_OverlayApplet=3,AppletType_SystemApplication=4} AppletType;
+typedef struct {int unused;} AppletStorage;
+Result nsInitialize(void);
+void nsExit(void);
+Result nsListApplicationRecord(NsApplicationRecord*,s32,s32,s32*);
+Result nsGetApplicationControlData(NsApplicationControlSource,u64,NsApplicationControlData*,size_t,u64*);
+Result nsGetApplicationDesiredLanguage(NacpStruct*,NacpLanguageEntry**);
+AppletType appletGetAppletType(void);
+Result appletRequestLaunchApplication(u64,AppletStorage*);
 #endif

@@ -5,7 +5,7 @@
 #include <stdlib.h>
 #include <string.h>
 static NWindow win;
-static unsigned loops,begins,ends,loads;
+static unsigned loops,begins,ends,loads,system_launches;
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
 NWindow*nwindowGetDefault(void){return mode("windowfail")?NULL:&win;}
 Result framebufferCreate(Framebuffer*f,NWindow*w,u32 width,u32 height,u32 format,u32 n){
@@ -30,7 +30,7 @@ void framebufferEnd(Framebuffer*f){
 }
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
- printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u\n",begins,ends,loads);
+ printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
  free(f->pixels);f->ready=false;
 }
 void padConfigureInput(unsigned n,unsigned styles){assert(n==1&&styles==HidNpadStyleSet_NpadStandard);}
@@ -38,6 +38,7 @@ void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtonsDown(PadState*p){
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
+ if(mode("installed")){if(p->frame>=5&&p->frame<=7)return HidNpadButton_B;return p->frame==8?HidNpadButton_A:0;}
  if(mode("org")){
   if(p->frame==7)return HidNpadButton_Minus;
   if(p->frame==8||p->frame==9)return HidNpadButton_A;
@@ -76,3 +77,22 @@ Result envSetNextLoad(const char*p,const char*a){
  assert(mode("launch"));assert(!strcmp(p,"sdmc:/switch/test.nro"));
  assert(!strcmp(a,"\"sdmc:/switch/test.nro\""));loads++;return 0;
 }
+
+/* Recording OS metadata/launch API doubles; real code uses libounce. */
+Result nsInitialize(void){return mode("installed")?0:1;}
+void nsExit(void){assert(mode("installed"));}
+Result nsListApplicationRecord(NsApplicationRecord*r,s32 cap,s32 offset,s32*out){
+ assert(mode("installed")&&cap==16&&offset>=0);*out=0;
+ if(offset==0){r[0].application_id=0x111;r[1].application_id=0x222;*out=2;}
+ return 0;
+}
+Result nsGetApplicationControlData(NsApplicationControlSource source,u64 id,NsApplicationControlData*d,size_t size,u64*actual){
+ assert(mode("installed")&&source==NsApplicationControlSource_Storage&&size==sizeof*d);
+ if(id==0x111){strcpy(d->nacp.lang_data.lang[0].name,"Alpha system game");strcpy(d->nacp.lang_data.lang[0].author,"Publisher");d->nacp.apparent_platform=0;}
+ else if(id==0x222){d->nacp.titles_data_format=1;d->nacp.apparent_platform=1;}
+ else return 1;
+ strcpy(d->nacp.display_version,"1.0");d->icon[0]=255;d->icon[1]=216;d->icon[2]=255;*actual=sizeof(NacpStruct)+3;return 0;
+}
+Result nsGetApplicationDesiredLanguage(NacpStruct*n,NacpLanguageEntry**e){assert(n->titles_data_format==0);*e=&n->lang_data.lang[0];return 0;}
+AppletType appletGetAppletType(void){return AppletType_Application;}
+Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert(mode("installed")&&id==0x111&&!s);system_launches++;return 0;}

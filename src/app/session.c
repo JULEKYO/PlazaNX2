@@ -64,7 +64,7 @@ bool plz_session_homebrew_path(PlzSession*s,const char*selected,char*out,size_t 
 bool plz_session_rescan(PlzSession*s){
  if(!s||!s->fresh)return false;
  plz_session_stop_scan(s);memset(s->fresh,0,s->capacity);
- for(size_t i=0;i<plz_entry_count(s->library);i++){const PlzEntry*e=plz_entry_at(s->library,i);if(e->kind!=PLZ_HOME_BREW)(void)plz_entry_game_platform(s->library,e->path,PLZ_PLATFORM_UNKNOWN);}
+ for(size_t i=0;i<plz_entry_count(s->library);i++){const PlzEntry*e=plz_entry_at(s->library,i);if(e->kind!=PLZ_HOME_BREW){(void)plz_entry_game_platform(s->library,e->path,PLZ_PLATFORM_UNKNOWN);(void)plz_entry_metadata(s->library,e->path,"","",false);}}
  s->scan_stats=(PlzScanStats){0};s->scan=plz_scan_new(s->root,0,0,on_discover,s);
  s->scan_state=s->scan?PLZ_SCAN_ACTIVE:PLZ_SCAN_PARTIAL;return s->scan!=NULL;
 }

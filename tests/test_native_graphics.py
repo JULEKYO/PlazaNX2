@@ -3,13 +3,13 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/ui/menu_view.c",
      "src/ui/appearance.c","src/ui/raster.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-D__SWITCH2__","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
-      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui"]],
+      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform"]],
       *[str(root/p) for p in src],"-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
@@ -38,5 +38,6 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     data=lib.read_bytes()
     assert struct.unpack_from("<I",data,12)[0]==1, "virtual folder saved through controller"
     run("launch",0,"begins=7 ends=7 loads=1")
+    run("installed",0,"begins=7 ends=7 loads=0 system=1")
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected
-    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update screen and clean return, fresh NRO request then cleanup")
+    print("PASS host graphics binding: create/linear/begin failure exits, paired frames, color cancel/save, library browsing/favourite and virtual folder save, actual settings/update screen and clean return, fresh NRO and separately revalidated system title request then cleanup")

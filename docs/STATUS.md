@@ -12,7 +12,7 @@ production readiness.
 | Directory/config | Dedicated guarded config and backup, read-only discovery | Final packaging and safe migration of Plaza preferences |
 | Audio | Bounded stream PCM WAV mixer with fades, independent gains and SFX | Native playback, local track selection, live reload |
 | Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools | Folder icons/colors/styles, manual/recent sort, custom entry aliases, touch controls |
-| Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, unknown/known categories | Split sets, real metadata/icons, installed title provider and confirmed platform classification |
+| Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, system NS provider and returned control metadata; recorded system title request | Native service verification, split sets, compressed titles, real icons, archive platform metadata |
 | BreRun | Documented ordinary NRO shortcut handoff and original backend UI as an option | Exact supported native game launch and return validation, same profile/mode/slot |
 | Overlay & exit | Explicit normal NRO cleanup and return; backend overlay limitation documented | Supported backend session tests and accepted runtime overlay/return capability |
 | Status & storage | Placeholder rather than fabricated values | Actual time, battery, storage and relevant measured runtime information |

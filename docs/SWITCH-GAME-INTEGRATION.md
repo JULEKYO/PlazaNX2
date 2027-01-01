@@ -63,3 +63,31 @@ console testing. Metadata remains session-local, reset on rescan; favourite and
 folder membership persist by source identity. The old v1 config records remain
 readable; a new record kind uses a v2 header within the same Plaza-owned file
 with the same verified backup boundary. No game save format changes.
+
+
+## R16: native system title provider
+The clean graphics adapter now opens the documented libounce NS service and
+enumerates application records in batches of 16, up to 512 records. It uses
+read-only control metadata, including a bounded title/publisher when the
+language table is uncompressed, display version, and whether a JPEG header is
+present. It does not interpret compressed strings as text. The apparent-platform
+field classifies only the returned NACP ([NACP format](https://switchbrew.org/wiki/NACP_Format));
+alternate Switch 2 Edition control data remains unclassified beyond the
+returned record. An inaccessible or incomplete record stays Unknown. A cached
+identity is not a fresh system record. No archive platform is guessed.
+
+A selected fresh system title is re-enumerated before a single ordinary
+`appletRequestLaunchApplication(id, NULL)` request. The OS decides availability,
+rights and user selection. Unsupported applet types or errors refuse the
+action. This route is separate from ordinary NRO handoff and BreRun. It never
+supplies account overrides, save paths or special launch arguments.
+
+Reviewed [NS API](https://github.com/ouncebrew/libounce/blob/00c83479fa023404d71736eaa9afe95fbfc303e8/nx/include/switch/services/ns.h)
+and [applet API](https://github.com/ouncebrew/libounce/blob/00c83479fa023404d71736eaa9afe95fbfc303e8/nx/include/switch/services/applet.h).
+Host recording stubs exercised the actual adapter, category navigation,
+separate system launch request, normal cleanup and failure fallback. The
+portable catalog has strict/sanitizer tests for duplicate records, bounded
+UTF-8, unavailable metadata and stale launch rejection. This does not establish
+device service permissions, actual installed status, native compilation,
+compressed-title parsing, icon rendering or real launch performance. NS calls
+are bounded per update but their device latency still needs profiling.
