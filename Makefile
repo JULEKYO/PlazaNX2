@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -29,6 +29,18 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_sd_fallback
 	./$(BUILD)/test_home_view
 	./$(BUILD)/test_config_fat_replace
+	./$(BUILD)/test_menu_r36
+	./$(BUILD)/test_raster_sampling
+	./$(BUILD)/test_accessibility
+	./$(BUILD)/test_controls_tutorial
+	./$(BUILD)/test_search
+	./$(BUILD)/test_virtual_folders
+	./$(BUILD)/test_artwork_cache
+	./$(BUILD)/test_background_worker
+	./$(BUILD)/test_background_worker_real
+	./$(BUILD)/test_async_scan
+	./$(BUILD)/test_navigation_state
+	./$(BUILD)/test_raster_glyph_cache
 	python3 tests/test_audio_timing.py
 	python3 tests/test_installed_ns.py
 	python3 tests/test_native_smoke.py
@@ -147,6 +159,30 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_audio_timing.py
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/organization.c tests/test_home_view.c -o $(BUILD)/test_home_view_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_home_view_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c tests/test_menu_r36.c  -o $(BUILD)/test_menu_r36_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_menu_r36_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/raster.c tests/test_raster_sampling.c  -o $(BUILD)/test_raster_sampling_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_sampling_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/accessibility.c src/ui/menu_view.c tests/test_accessibility.c -Wl,--wrap=rename -o $(BUILD)/test_accessibility_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_accessibility_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/controls.c src/ui/tutorial.c src/ui/menu_view.c src/ui/accessibility.c tests/test_controls_tutorial.c -Wl,--wrap=rename -o $(BUILD)/test_controls_tutorial_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_controls_tutorial_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/ui/search_view.c src/ui/menu_view.c src/ui/raster.c tests/test_search.c  -o $(BUILD)/test_search_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_search_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/organization.c tests/test_virtual_folders.c  -o $(BUILD)/test_virtual_folders_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_virtual_folders_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/ui -Itests src/core/library.c src/core/sha256.c src/ui/icon_override.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/artwork_cache.c tests/test_artwork_cache.c  -o $(BUILD)/test_artwork_cache_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_artwork_cache_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -Itests/native_graphics_stub -Isrc/platform -Isrc/ui -Itests src/platform/background_worker.c tests/test_background_worker.c  -o $(BUILD)/test_background_worker_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_background_worker_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -Itests/native_graphics_stub -Isrc/platform -Isrc/ui -Itests src/platform/background_worker.c src/ui/background.c src/ui/icon_decode.c tests/test_background_worker_real.c  -o $(BUILD)/test_background_worker_real_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_background_worker_real_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -DPLZ_ASYNC_SCAN_HOST_TEST -Itests/native_graphics_stub -Isrc/core -Isrc/discovery -Isrc/app -Isrc/ui src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/ui/artwork_cache.c src/ui/icon_override.c tests/test_async_scan.c -Wl,--wrap=opendir,--wrap=fdopendir,--wrap=plz_nro_metadata_read -o $(BUILD)/test_async_scan_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_async_scan_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/navigation_state.c tests/test_navigation_state.c -Wl,--wrap=rename -o $(BUILD)/test_navigation_state_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_navigation_state_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -Isrc/ui src/ui/raster.c tests/test_raster_glyph_cache.c -o $(BUILD)/test_raster_glyph_cache_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_glyph_cache_sanitize
 $(BUILD)/test_background: src/ui/background.c src/ui/icon_decode.c src/ui/raster.c src/ui/menu_view.c tests/test_background.c tests/icon_fixtures.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/background.c src/ui/icon_decode.c src/ui/raster.c src/ui/menu_view.c tests/test_background.c -o $@
@@ -162,5 +198,41 @@ $(BUILD)/test_config_fat_replace: src/core/config_replace.h src/core/library.c s
 $(BUILD)/test_home_view: src/core/library.c src/app/library_view.c src/app/organization.c tests/test_home_view.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/organization.c tests/test_home_view.c -o $@
+$(BUILD)/test_menu_r36: src/ui/menu_view.c tests/test_menu_r36.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c tests/test_menu_r36.c  -o $@
+$(BUILD)/test_raster_sampling: src/ui/raster.c tests/test_raster_sampling.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/raster.c tests/test_raster_sampling.c  -o $@
+$(BUILD)/test_accessibility: src/ui/accessibility.c src/ui/menu_view.c tests/test_accessibility.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/accessibility.c src/ui/menu_view.c tests/test_accessibility.c -Wl,--wrap=rename -o $@
+$(BUILD)/test_controls_tutorial: src/ui/controls.c src/ui/tutorial.c src/ui/menu_view.c src/ui/accessibility.c tests/test_controls_tutorial.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/controls.c src/ui/tutorial.c src/ui/menu_view.c src/ui/accessibility.c tests/test_controls_tutorial.c -Wl,--wrap=rename -o $@
+$(BUILD)/test_search: src/core/library.c src/app/library_view.c src/ui/search_view.c src/ui/menu_view.c src/ui/raster.c tests/test_search.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/ui/search_view.c src/ui/menu_view.c src/ui/raster.c tests/test_search.c  -o $@
+$(BUILD)/test_virtual_folders: src/core/library.c src/app/library_view.c src/app/organization.c tests/test_virtual_folders.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/organization.c tests/test_virtual_folders.c  -o $@
+$(BUILD)/test_artwork_cache: src/core/library.c src/core/sha256.c src/ui/icon_override.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/artwork_cache.c tests/test_artwork_cache.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Itests src/core/library.c src/core/sha256.c src/ui/icon_override.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/artwork_cache.c tests/test_artwork_cache.c  -o $@
+$(BUILD)/test_background_worker: src/platform/background_worker.c tests/test_background_worker.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -Itests/native_graphics_stub -Isrc/platform -Isrc/ui -Itests src/platform/background_worker.c tests/test_background_worker.c  -o $@
+$(BUILD)/test_background_worker_real: src/platform/background_worker.c src/ui/background.c src/ui/icon_decode.c tests/test_background_worker_real.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -Itests/native_graphics_stub -Isrc/platform -Isrc/ui -Itests src/platform/background_worker.c src/ui/background.c src/ui/icon_decode.c tests/test_background_worker_real.c  -o $@
+$(BUILD)/test_async_scan: src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/ui/artwork_cache.c src/ui/icon_override.c tests/test_async_scan.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_ASYNC_SCAN_HOST_TEST -Itests/native_graphics_stub -Isrc/core -Isrc/discovery -Isrc/app -Isrc/ui src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/ui/artwork_cache.c src/ui/icon_override.c tests/test_async_scan.c -Wl,--wrap=opendir,--wrap=fdopendir,--wrap=plz_nro_metadata_read -o $@
+$(BUILD)/test_navigation_state: src/core/library.c src/app/library_view.c src/app/navigation_state.c tests/test_navigation_state.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/navigation_state.c tests/test_navigation_state.c -Wl,--wrap=rename -o $@
+$(BUILD)/test_raster_glyph_cache: src/ui/raster.c tests/test_raster_glyph_cache.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -Isrc/ui src/ui/raster.c tests/test_raster_glyph_cache.c -o $@
 clean:
 	rm -rf $(BUILD)

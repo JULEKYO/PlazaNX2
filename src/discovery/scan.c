@@ -16,7 +16,7 @@
 #define ENTRY_CAP 100000u
 #define STEP_CAP 128u
 typedef struct { DIR *dir; char relative[PLZ_PATH_CAP-6]; } Level;
-struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found; void *context;bool recovery,switch_first; };
+struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found; void *context;PlzScanMetadataLookup metadata_lookup;void *metadata_context;bool recovery,switch_first; };
 static unsigned char lower(unsigned char x){return x>='A'&&x<='Z'?(unsigned char)(x+32):x;}
 static bool prefix(const char *s,const char *p){while(*p){if(!*s||lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;}return *s==0||*s=='/';}
 static bool equals(const char *s,const char *p){while(*s&&*p)if(lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;return !*s&&!*p;}
@@ -120,14 +120,17 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
  item.status=header(local,kind,&item.bytes);
  if(!s->recovery&&item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW)item.hbmenu_favourite=marker_for_nro(rel,local);
  PlzNroMetadata meta={0};
- if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW&&plz_nro_metadata_read(local,&meta,NULL,0,NULL)){
-  if(*meta.name)item.display_name=meta.name;
-  item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;
+ if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW){
+  bool cached=s->metadata_lookup&&s->metadata_lookup(s->metadata_context,canonical,&meta);if(cached)s->stats.metadata_cache_hits++;
+  if(cached||plz_nro_metadata_read(local,&meta,NULL,0,NULL)){
+   if(*meta.name)item.display_name=meta.name;
+   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;
+  }
  }
  else if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_NUP_INVENTORY){
   bool base=false;if(plz_nup_metadata_read(local,&meta,NULL,0,NULL,&base)){
    if(*meta.name)item.display_name=meta.name;
-   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;item.content_only=!base;
+   item.publisher=meta.publisher;item.version=meta.version;item.icon_available=meta.icon_available;item.content_only=!base;item.platform=meta.platform;
   }
  }
  s->stats.candidates++;if(s->found)s->found(&item,s->context);
@@ -164,6 +167,7 @@ PlzScan *plz_scan_new_mode(const char*root,unsigned max_depth,uint64_t max_entri
  return s;
 }
 PlzScan *plz_scan_new(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context){return plz_scan_new_mode(root,max_depth,max_entries,found,context,false);}
+void plz_scan_set_metadata_lookup(PlzScan*s,PlzScanMetadataLookup lookup,void*context){if(s&&!s->recovery){s->metadata_lookup=lookup;s->metadata_context=context;}}
 PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
  if(!s)return PLZ_SCAN_PARTIAL;
  if(budget>STEP_CAP)budget=STEP_CAP;

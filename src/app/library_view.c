@@ -5,10 +5,48 @@ static int folded_compare(const char*a,const char*b){
  while(*a&&*b){unsigned char x=(unsigned char)*a++,y=(unsigned char)*b++;if(x>='A'&&x<='Z')x+=32;if(y>='A'&&y<='Z')y+=32;if(x!=y)return x<y?-1:1;}
  return (*a!=0)-(*b!=0);
 }
+/* Small UTF-8 fold for Latin names: case- and accent-insensitive matching.
+   Polish Ł/ą/etc and composed/decomposed common Latin accents agree;
+   other scripts compare as their original Unicode codepoints. */
+static uint32_t next_fold(const unsigned char**p){
+ const unsigned char*s=*p;unsigned char c=*s;if(!c)return 0;uint32_t x=c;unsigned need=0;
+ if(c>=0xc2&&c<=0xdf){need=1;x=c&31u;}else if(c>=0xe0&&c<=0xef){need=2;x=c&15u;}else if(c>=0xf0&&c<=0xf4){need=3;x=c&7u;}
+ if(need){unsigned i;for(i=1;i<=need;i++){if((s[i]&0xc0u)!=0x80u)break;x=(x<<6)|(s[i]&63u);}if(i<=need){*p=s+1;return 0xfffdu;}}
+ else if(c>=128)x=0xfffdu;
+ *p=s+need+1;
+ if(x>=0x300u&&x<=0x36fu)return next_fold(p);
+ if(x>='A'&&x<='Z')return x+32;
+ switch(x){
+ case 0x104:case 0x105:case 0xc0:case 0xc1:case 0xc2:case 0xc3:case 0xc4:case 0xc5:case 0xe0:case 0xe1:case 0xe2:case 0xe3:case 0xe4:case 0xe5:return 'a';
+ case 0x106:case 0x107:case 0xc7:case 0xe7:return 'c';
+ case 0x118:case 0x119:case 0xc8:case 0xc9:case 0xca:case 0xcb:case 0xe8:case 0xe9:case 0xea:case 0xeb:return 'e';
+ case 0xcc:case 0xcd:case 0xce:case 0xcf:case 0xec:case 0xed:case 0xee:case 0xef:return 'i';
+ case 0x141:case 0x142:return 'l';
+ case 0x143:case 0x144:case 0xd1:case 0xf1:return 'n';
+ case 0xd2:case 0xd3:case 0xd4:case 0xd5:case 0xd6:case 0xd8:case 0xf2:case 0xf3:case 0xf4:case 0xf5:case 0xf6:case 0xf8:return 'o';
+ case 0x15a:case 0x15b:case 0x160:case 0x161:return 's';
+ case 0xd9:case 0xda:case 0xdb:case 0xdc:case 0xf9:case 0xfa:case 0xfb:case 0xfc:return 'u';
+ case 0xdd:case 0xfd:case 0xff:return 'y';
+ case 0x179:case 0x17a:case 0x17b:case 0x17c:case 0x17d:case 0x17e:return 'z';
+ default:return x;
+ }
+}
+static int search_compare(const char*a,const char*b){const unsigned char*p=(const unsigned char*)a,*q=(const unsigned char*)b;for(;;){uint32_t x=next_fold(&p),y=next_fold(&q);if(x!=y)return x<y?-1:1;if(!x)return 0;}}
+bool plz_search_matches(const char*name,const char*query){
+ if(!name||!query)return false;
+ const unsigned char*n=(const unsigned char*)name,*q=(const unsigned char*)query;
+ if(!next_fold(&q))return true;
+ while(*n){const unsigned char*a=n,*b=(const unsigned char*)query;uint32_t x,y;
+  do{y=next_fold(&b);if(!y)return true;x=next_fold(&a);}while(x&&x==y);
+  (void)next_fold(&n);
+ }
+ return false;
+}
+const char*plz_search_filter_name(PlzSearchFilter f){static const char*const names[]={"All","Homebrew","Games","Favourites","Recent activity","Recently added","Folders","Hidden"};return (unsigned)f<PLZ_SEARCH_FILTER_COUNT?names[f]:"All";}
 static bool folder_exists(const PlzLibrary*l,uint32_t id){for(size_t i=0;i<plz_folder_count(l);i++)if(plz_folder_at(l,i)->id==id)return true;return false;}
-#define AUTO_SW1 UINT32_MAX
-#define AUTO_SW2 (UINT32_MAX-1u)
-#define AUTO_UNKNOWN (UINT32_MAX-2u)
+#define AUTO_SW1 PLZ_FOLDER_AUTO_SWITCH1
+#define AUTO_SW2 PLZ_FOLDER_AUTO_SWITCH2
+#define AUTO_UNKNOWN PLZ_FOLDER_AUTO_UNKNOWN
 #define AUTO_INDEX1 ((size_t)PLZ_FOLDER_MAX)
 #define AUTO_INDEX2 ((size_t)PLZ_FOLDER_MAX+1u)
 #define AUTO_INDEX_UNKNOWN ((size_t)PLZ_FOLDER_MAX+2u)
@@ -40,15 +78,34 @@ void plz_library_view_init(PlzLibraryView*v){if(v){memset(v,0,sizeof*v);v->kind=
 const PlzEntry *plz_library_view_entry(const PlzLibraryView*v,const PlzLibrary*l,size_t row){return v&&l&&v->kind!=PLZ_VIEW_FOLDERS&&row<v->count&&v->index[row]<PLZ_LIBRARY_MAX?plz_entry_at(l,v->index[row]):NULL;}
 const PlzFolder *plz_library_view_folder(const PlzLibraryView*v,const PlzLibrary*l,size_t row){if(!v||!l||row>=v->count)return NULL;
  if(v->kind==PLZ_VIEW_FOLDERS)return folder_at_index(l,v->index[row]);
- return v->kind==PLZ_VIEW_HOME&&v->index[row]>=HOME_FOLDER_BASE?folder_at_index(l,v->index[row]-HOME_FOLDER_BASE):NULL;}
+ return (v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_SEARCH||v->kind==PLZ_VIEW_HIDDEN)&&v->index[row]>=HOME_FOLDER_BASE?folder_at_index(l,v->index[row]-HOME_FOLDER_BASE):NULL;}
+static bool search_entry_visible(const PlzEntry*e,PlzSearchFilter f){
+ if(!e)return false;
+ if((e->kind==PLZ_NUP_INVENTORY||e->kind==PLZ_ARCHIVE_INVENTORY)&&!plz_inventory_path_allowed(e->path))return false;
+ if(f==PLZ_SEARCH_HIDDEN)return e->hidden;
+ if(e->hidden)return false;
+ switch(f){case PLZ_SEARCH_ALL:case PLZ_SEARCH_ADDED:return true;case PLZ_SEARCH_HOMEBREW:return e->kind==PLZ_HOME_BREW;case PLZ_SEARCH_GAMES:return e->kind!=PLZ_HOME_BREW;case PLZ_SEARCH_FAVOURITES:return e->favourite;case PLZ_SEARCH_RECENT:return e->play_age_known||e->last_used!=0;default:return false;}
+}
+static bool search_has_folders(PlzSearchFilter f){return f==PLZ_SEARCH_ALL||f==PLZ_SEARCH_FOLDERS||f==PLZ_SEARCH_HIDDEN;}
+static const char*search_name(const PlzLibrary*l,size_t i){if(i>=HOME_FOLDER_BASE){const PlzFolder*f=folder_at_index(l,i-HOME_FOLDER_BASE);return f?f->name:"";}const PlzEntry*e=plz_entry_at(l,i);return e?plz_entry_display_name(e):"";}
+static int compare_search(const PlzLibraryView*v,const PlzLibrary*l,size_t a,size_t b){
+ if(v->search_filter==PLZ_SEARCH_ADDED)return (a<b)-(a>b); /* immutable append/index order, not file timestamp */
+ if(v->search_filter==PLZ_SEARCH_RECENT){const PlzEntry*pa=plz_entry_at(l,a),*pb=plz_entry_at(l,b);
+  if(pa->play_age_known!=pb->play_age_known)return pa->play_age_known?-1:1;
+  if(pa->play_age_known&&pa->play_age_minutes!=pb->play_age_minutes)return pa->play_age_minutes<pb->play_age_minutes?-1:1;
+  if(!pa->play_age_known&&pa->last_used!=pb->last_used)return pa->last_used>pb->last_used?-1:1;
+ }
+ int c=search_compare(search_name(l,a),search_name(l,b));return c?c:(a>b)-(a<b);
+}
 static int compare(const PlzLibraryView*v,const PlzLibrary*l,size_t a,size_t b){
  int order;
- if(v->kind==PLZ_VIEW_HOME){
+ if(v->kind==PLZ_VIEW_SEARCH)return compare_search(v,l,a,b);
+ if(v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_HIDDEN){
   bool af=a>=HOME_FOLDER_BASE,bf=b>=HOME_FOLDER_BASE;if(af!=bf)return af?-1:1;
   if(af){
    size_t ai=a-HOME_FOLDER_BASE,bi=b-HOME_FOLDER_BASE;
    if(ai>=AUTO_INDEX1||bi>=AUTO_INDEX1){if(ai>=AUTO_INDEX1&&bi>=AUTO_INDEX1)return (ai>bi)-(ai<bi);return ai>=AUTO_INDEX1?-1:1;}
-   const PlzFolder*pa=folder_at_index(l,ai),*pb=folder_at_index(l,bi);order=folded_compare(pa->name,pb->name);
+   const PlzFolder*pa=folder_at_index(l,ai),*pb=folder_at_index(l,bi);order=(pa->manual_order>pb->manual_order)-(pa->manual_order<pb->manual_order);
   }else{
    const PlzEntry*pa=plz_entry_at(l,a),*pb=plz_entry_at(l,b);
    bool ah=pa->kind==PLZ_HOME_BREW,bh=pb->kind==PLZ_HOME_BREW;if(ah!=bh)return ah?-1:1;
@@ -90,7 +147,23 @@ bool plz_library_view_rebuild(PlzLibraryView*v,const PlzLibrary*l){
  size_t prior=v->selected,prior_index=SIZE_MAX;
  if(prior<v->count)prior_index=v->index[prior];
  v->count=0;
- if(v->kind==PLZ_VIEW_FOLDERS||v->kind==PLZ_VIEW_HOME){
+ if(v->kind==PLZ_VIEW_SEARCH){
+  v->search_total=v->search_apps=v->search_folders=0;bool sw1=false,sw2=false,unknown=false;
+  for(size_t i=0;i<plz_entry_count(l);i++){const PlzEntry*e=plz_entry_at(l,i);
+   if(search_entry_visible(e,PLZ_SEARCH_ALL)){if(e->kind!=PLZ_HOME_BREW){sw1|=e->platform==PLZ_PLATFORM_SWITCH1;sw2|=e->platform==PLZ_PLATFORM_SWITCH2;unknown|=e->platform==PLZ_PLATFORM_UNKNOWN;}}
+   if(!search_entry_visible(e,v->search_filter))continue;
+   v->search_total++;
+   if(plz_search_matches(e->name,v->query)||plz_search_matches(plz_entry_display_name(e),v->query)){v->index[v->count++]=i;v->search_apps++;}
+  }
+  if(search_has_folders(v->search_filter)){
+   size_t folders[PLZ_FOLDER_MAX+3],n=0;bool hidden=v->search_filter==PLZ_SEARCH_HIDDEN;
+   for(size_t i=0;i<plz_folder_count(l);i++)if(plz_folder_at(l,i)->hidden==hidden)folders[n++]=i;
+   if(!hidden&&sw1&&!folder_exists(l,AUTO_SW1))folders[n++]=AUTO_INDEX1;
+   if(!hidden&&sw2&&!folder_exists(l,AUTO_SW2))folders[n++]=AUTO_INDEX2;
+   if(!hidden&&unknown&&!folder_exists(l,AUTO_UNKNOWN))folders[n++]=AUTO_INDEX_UNKNOWN;
+   v->search_total+=n;for(size_t i=0;i<n;i++){const PlzFolder*f=folder_at_index(l,folders[i]);if(f&&plz_search_matches(f->name,v->query)){v->index[v->count++]=HOME_FOLDER_BASE+folders[i];v->search_folders++;}}
+  }
+ }else if(v->kind==PLZ_VIEW_FOLDERS||v->kind==PLZ_VIEW_HOME){
   bool sw1=false,sw2=false,unknown=false;size_t base=v->kind==PLZ_VIEW_HOME?HOME_FOLDER_BASE:0;for(size_t i=0;i<plz_entry_count(l);i++){
    const PlzEntry*e=plz_entry_at(l,i);if(!e||e->hidden||e->kind==PLZ_HOME_BREW)continue;
    if((e->kind==PLZ_ARCHIVE_INVENTORY||e->kind==PLZ_NUP_INVENTORY)&&!plz_inventory_path_allowed(e->path))continue;
@@ -99,9 +172,10 @@ bool plz_library_view_rebuild(PlzLibraryView*v,const PlzLibrary*l){
   if(sw1&&!folder_exists(l,AUTO_SW1))v->index[v->count++]=base+AUTO_INDEX1;
   if(sw2&&!folder_exists(l,AUTO_SW2))v->index[v->count++]=base+AUTO_INDEX2;
   if(base&&unknown&&!folder_exists(l,AUTO_UNKNOWN))v->index[v->count++]=base+AUTO_INDEX_UNKNOWN;
-  for(size_t i=0;i<plz_folder_count(l);i++)v->index[v->count++]=base+i;
+  for(size_t i=0;i<plz_folder_count(l);i++)if(!base||!plz_folder_at(l,i)->hidden)v->index[v->count++]=base+i;
  }
- if(v->kind!=PLZ_VIEW_FOLDERS)for(size_t i=0;i<plz_entry_count(l);i++)if(include(v,plz_entry_at(l,i)))v->index[v->count++]=i;
+ if(v->kind==PLZ_VIEW_HIDDEN)for(size_t i=0;i<plz_folder_count(l);i++)if(plz_folder_at(l,i)->hidden)v->index[v->count++]=HOME_FOLDER_BASE+i;
+ if(v->kind!=PLZ_VIEW_FOLDERS&&v->kind!=PLZ_VIEW_SEARCH)for(size_t i=0;i<plz_entry_count(l);i++)if(include(v,plz_entry_at(l,i)))v->index[v->count++]=i;
  {size_t temp[PLZ_VIEW_MAX];merge_sort(v,l,0,v->count,temp);}
  v->selected=v->count?(prior<v->count?prior:v->count-1):0;
  for(size_t i=0;i<v->count;i++)if(v->index[i]==prior_index){v->selected=i;break;}
@@ -125,10 +199,24 @@ bool plz_library_view_open_folder(PlzLibraryView*v,const PlzLibrary*l,uint32_t i
  if(!plz_library_view_select(v,l,id==AUTO_SW1?PLZ_VIEW_SWITCH1:id==AUTO_SW2?PLZ_VIEW_SWITCH2:PLZ_VIEW_UNKNOWN_GAMES,0))return false;
  v->generated_folder=true;v->home_origin=from_home;return true;
 }
-bool plz_library_view_sort(PlzLibraryView*v,const PlzLibrary*l,PlzSortMode s){if(!v||!l||(unsigned)s>=PLZ_SORT_COUNT)return false;if(v->kind==PLZ_VIEW_HOME)return false;v->sort=s;if(v->kind==PLZ_VIEW_HOMEBREW){v->homebrew_sort_known=true;v->homebrew_sort=s;}return plz_library_view_rebuild(v,l);}
+bool plz_library_view_sort(PlzLibraryView*v,const PlzLibrary*l,PlzSortMode s){if(!v||!l||(unsigned)s>=PLZ_SORT_COUNT)return false;if((v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_SEARCH))return false;v->sort=s;if(v->kind==PLZ_VIEW_HOMEBREW){v->homebrew_sort_known=true;v->homebrew_sort=s;}return plz_library_view_rebuild(v,l);}
+bool plz_library_view_search(PlzLibraryView*v,const PlzLibrary*l,const char*query,PlzSearchFilter filter){
+ if(!v||!l||!query||(unsigned)filter>=PLZ_SEARCH_FILTER_COUNT)return false;
+ size_t n=0;while(n<PLZ_SEARCH_QUERY_CAP&&query[n])n++;if(n>=PLZ_SEARCH_QUERY_CAP)return false;
+ char clean[PLZ_SEARCH_QUERY_CAP];plz_display_text(clean,sizeof clean,query,n);
+ if(v->kind!=PLZ_VIEW_SEARCH){if(v->scoped_sort)v->sort=v->restore_sort;v->scoped_sort=false;v->kind=PLZ_VIEW_SEARCH;v->folder=0;v->generated_folder=false;v->home_origin=false;v->selected=v->count=0;}
+ if(strcmp(v->query,clean)||v->search_filter!=filter)v->selected=v->count=0;
+ strcpy(v->query,clean);v->search_filter=filter;return plz_library_view_rebuild(v,l);
+}
+bool plz_library_view_jump(PlzLibraryView*v,const PlzLibrary*l,char letter){
+ if(!v||!l||!v->count)return false;
+ unsigned char x=(unsigned char)letter;if(x>='A'&&x<='Z')x=(unsigned char)(x+32);if(x!='#'&&(x<'a'||x>'z'))return false;
+ for(size_t i=0;i<v->count;i++){const char*n=v->kind==PLZ_VIEW_SEARCH?search_name(l,v->index[i]):plz_library_view_entry(v,l,i)?plz_entry_display_name(plz_library_view_entry(v,l,i)):plz_library_view_folder(v,l,i)?plz_library_view_folder(v,l,i)->name:"";const unsigned char*p=(const unsigned char*)n;uint32_t ch=next_fold(&p);if((x=='#'&&(ch<'a'||ch>'z'))||ch==x){v->selected=i;return true;}}
+ return false;
+}
 bool plz_library_view_choose(PlzLibraryView*v,size_t row){if(!v||row>=v->count)return false;v->selected=row;return true;}
 PlzResult plz_library_view_reorder(PlzLibraryView*v,PlzLibrary*l,int d){
- if(!v||!l||v->kind==PLZ_VIEW_HOME||v->sort!=PLZ_SORT_DISCOVERY||!v->count||!d||v->selected>=v->count)return PLZ_INVALID;
+ if(!v||!l||(v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_SEARCH||v->kind==PLZ_VIEW_HIDDEN)||v->sort!=PLZ_SORT_DISCOVERY||!v->count||!d||v->selected>=v->count)return PLZ_INVALID;
  size_t a=v->selected;if((d<0&&!a)||(d>0&&a+1>=v->count))return PLZ_INVALID;
  size_t b=d<0?a-1:a+1;PlzResult r;
  if(v->kind==PLZ_VIEW_FOLDERS){if(v->index[a]>=AUTO_INDEX1||v->index[b]>=AUTO_INDEX1)return PLZ_INVALID;r=plz_folder_swap_order(l,plz_library_view_folder(v,l,a)->id,plz_library_view_folder(v,l,b)->id);}
@@ -141,10 +229,13 @@ PlzResult plz_library_view_toggle_favourite(PlzLibraryView*v,PlzLibrary*l){
  PlzResult r=plz_entry_favourite(l,e->path,!e->favourite);if(r==PLZ_OK)plz_library_view_rebuild(v,l);return r;
 }
 PlzResult plz_library_view_toggle_hidden(PlzLibraryView*v,PlzLibrary*l){
- const PlzEntry*e=v?plz_library_view_entry(v,l,v->selected):NULL;if(!e)return PLZ_NOT_FOUND;
- PlzResult r=plz_entry_hidden(l,e->path,!e->hidden);if(r==PLZ_OK)plz_library_view_rebuild(v,l);return r;
+ const PlzEntry*e=v?plz_library_view_entry(v,l,v->selected):NULL;
+ const PlzFolder*f=v?plz_library_view_folder(v,l,v->selected):NULL;
+ PlzResult r=e?plz_entry_hidden(l,e->path,!e->hidden):f?plz_folder_hidden(l,f->id,!f->hidden):PLZ_NOT_FOUND;
+ if(r==PLZ_OK)plz_library_view_rebuild(v,l);
+ return r;
 }
 PlzResult plz_library_view_move_to_folder(PlzLibraryView*v,PlzLibrary*l,uint32_t folder){
  const PlzEntry*e=v?plz_library_view_entry(v,l,v->selected):NULL;if(!e)return PLZ_NOT_FOUND;
- PlzResult r=plz_entry_folder(l,e->path,folder);if(r==PLZ_OK)plz_library_view_rebuild(v,l);return r;
+ const char*ids[]={e->path};PlzResult r=plz_entries_move_to_folder(l,ids,1,folder);if(r==PLZ_OK)plz_library_view_rebuild(v,l);return r;
 }

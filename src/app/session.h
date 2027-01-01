@@ -7,6 +7,8 @@ typedef struct PlzSession PlzSession;
 /* Only the dedicated config directory is used; startup never writes. */
 PlzSession *plz_session_new_mode(const char*sd_root,const char*config_dir,size_t capacity,bool recovery);
 PlzSession *plz_session_new(const char *sd_root,const char *config_dir,size_t capacity);
+/* Native ordinary sessions consume bounded immutable scanner results only.
+ * Recovery and portable builds retain the synchronous read-only path. */
 void plz_session_tick(PlzSession *session,unsigned budget);
 PlzLibrary *plz_session_library(PlzSession *session);
 PlzScanState plz_session_scan_state(const PlzSession *session);
@@ -17,7 +19,9 @@ PlzConfigResult plz_session_save(PlzSession *session);
 /* Return a fresh recognized ordinary homebrew path only, not a launch.
    Platform code must revalidate before a documented loader call. */
 bool plz_session_homebrew_path(PlzSession *session,const char *selected,char *out,size_t cap);
+/* Native rescan invalidates queued generation without waiting on SD I/O. */
 bool plz_session_rescan(PlzSession *session);
+/* Cancel and join worker; call before loader handoff / Hot Reload / exit. */
 void plz_session_stop_scan(PlzSession *session);
 /* Cleanup never implicitly saves or changes discovered files. */
 void plz_session_free(PlzSession *session);

@@ -11,9 +11,9 @@ void plz_settings_paint(unsigned selected,const PlzPaint*p,PlzStyle st,const Plz
  if(!p||!p->rect||!p->text)return;
  heading(p,st,pal,"Plaza-NX2  /  Settings");
  uint32_t surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- const char*names[]={"Themes & colors","Updates","Music & audio","Refresh library","System information","Layout editor","Reload kaiHEN","Exit Plaza"};
- const char*details[]={"Original +, Original Grid + and console-inspired layouts","Plaza-NX2, NX2 BreRun and kaiHEN","Local music and sound effects","Refresh SD inventory without altering files","Clock, battery and storage","Custom geometry and icon dimensions","Direct Hot Reload without reboot (kaiHEN 1.0.0+)","Return normally to the existing HBMenu, not HOME"};
- for(unsigned i=0;i<8;i++){int y=96+65*(int)i;rect(p,65,y,1150,60,14,i==selected?accent:surface);rect(p,69,y+3,1142,54,11,surface);txt(p,92,y+4,1096,28,21,text,names[i]);txt(p,92,y+32,1096,24,16,text,details[i]);}
+ const char*names[]={"Appearance","Themes","Layout","Library","Audio","Accessibility","Controls","Storage","Advanced","About"};
+ const char*details[]={"Six menu styles and colors","Custom assets, wallpaper and palettes","Density and icon geometry","Categories, search and folder organization","Music and sound effects","Text, contrast, motion and input","Controller assignments and navigation","SD and device information","Updates, reload, diagnostics and exit","Project information"};
+ for(unsigned i=0;i<10;i++){int y=92+52*(int)i;rect(p,65,y,1150,47,12,i==selected?accent:surface);rect(p,69,y+3,1142,41,9,surface);txt(p,90,y+4,350,38,21,text,names[i]);txt(p,443,y+4,745,38,17,text,details[i]);}
  txt(p,65,635,1150,40,20,text,"Up / Down  Select     A  Open     B  Back");
 }
 void plz_update_paint(const PlzUpdateCenter*c,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){

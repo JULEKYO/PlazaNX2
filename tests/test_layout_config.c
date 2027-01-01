@@ -18,15 +18,15 @@ int main(void){
  }
  assert(plz_menu_move_config(PLZ_SWITCH_2,80,23,0,1,0,&s)==29);
  PlzLayoutSpec bad=s;bad.info=bad.grid;assert(!plz_layout_valid(&bad)&&!plz_menu_layout_config(PLZ_SWITCH_2,80,0,&bad,&l));
- s.enabled=false;s.ds3_cols=8;s.ds3_rows=3;assert(plz_menu_layout_config(PLZ_3DS,30,0,&s,&l)&&!l.custom&&l.capacity==24);
+ s.enabled=false;s.ds3_cols=8;s.ds3_rows=3;assert(s.ds_cols==2&&s.ds_rows==2);assert(plz_layout_adjust(&s,26,1)&&plz_layout_adjust(&s,27,1)&&s.ds_cols==3&&s.ds_rows==3);assert(plz_menu_layout_config(PLZ_DS,500,499,&s,&l)&&!l.custom&&l.capacity==9&&l.visible==5);assert(plz_menu_layout_config(PLZ_3DS,30,0,&s,&l)&&!l.custom&&l.capacity==24);
  char root[]="/tmp/plaza-layout-XXXXXX";assert(mkdtemp(root));char p[256],custom[256];snprintf(p,sizeof p,"%s/layout.v1",root);snprintf(custom,sizeof custom,"%s/layout.cfg",root);
  PlzLayoutSpec q;plz_layout_defaults(&q);assert(plz_layout_load(root,&q)==PLZ_LAYOUT_MISSING&&plz_layout_save(root,&s)==PLZ_LAYOUT_OK);
- assert(plz_layout_load(root,&q)==PLZ_LAYOUT_OK&&q.ds3_cols==8&&!q.enabled);
+ assert(plz_layout_load(root,&q)==PLZ_LAYOUT_OK&&q.ds3_cols==8&&q.ds_cols==3&&q.ds_rows==3&&!q.enabled);
  write_file(custom,"version=1\nenabled=1\ncolumns=4\nrows=2\nicon_percent=75\n");
- assert(plz_layout_read(custom,&q)==PLZ_LAYOUT_OK&&q.enabled&&q.cols==4&&q.rows==2&&q.icon_scale==75);
+ assert(plz_layout_read(custom,&q)==PLZ_LAYOUT_OK&&q.enabled&&q.cols==4&&q.rows==2&&q.icon_scale==75&&q.ds_cols==2&&q.ds_rows==2);
  write_file(custom,"version=1\ncolumns=4\ncolumns=5\n");assert(plz_layout_read(custom,&q)==PLZ_LAYOUT_INVALID&&q.cols==4);
  write_file(custom,"version=1\ngrid_y=20\n");assert(plz_layout_read(custom,&q)==PLZ_LAYOUT_INVALID&&q.cols==4);
  write_file(p,"corrupt");assert(plz_layout_save(root,&s)==PLZ_LAYOUT_INVALID);
  Bounds b={0};PlzPaint paint={r,t,&b,NULL};for(size_t i=0;i<plz_layout_field_count();i++){b.n=0;plz_layout_editor_paint(&q,i,true,&paint,PLZ_SWITCH_2,NULL);}
- unlink(p);unlink(custom);rmdir(root);puts("PASS declarative custom layouts, overlap rejection, adjustable 3DS density, scaled input and bounded saved layout editor");
+ unlink(p);unlink(custom);rmdir(root);puts("PASS declarative custom layouts, overlap rejection, adjustable DS/3DS density and legacy defaults, scaled input and bounded saved layout editor");
 }

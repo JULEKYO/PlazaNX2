@@ -10,7 +10,9 @@
 
 Plaza-NX2 aims to make your homebrew library feel like your own console dashboard: familiar layouts, personal themes, organized applications and a unified library of supported games.
 
-*The dashboard is being revised following the first physical device test.*
+<img src="docs/media/r36-six-styles.jpg" alt="Six Plaza-NX2 desktop source-rendered style previews plus high-contrast example" width="100%">
+
+*Actual desktop software-raster output with 500 synthetic entries; not physical Switch 2 screenshots.*
 
 </div>
 
@@ -42,6 +44,8 @@ Hold L+R while opening Plaza to enter a read-only recovery session: default visu
 Existing compatible HBMenu `.filename.nro.star` files are imported for newly discovered ordinary NROs. Library → Import HBMenu favourites explicitly imports existing markers into Plaza. Removing a Plaza favourite does not remove a marker from HBMenu, and a normal rescan respects Plaza’s choice. See the [upstream marker convention](https://github.com/switchbrew/nx-hbmenu/blob/master/common/menu-entry.c#L574-L581).
 
 Audio → Music source supports Default / theme and Homebrew Channel. Add your own `menu.opus` or `music.wav` and optional `homebrew-channel.opus` or `homebrew-channel.wav` to `switch/Plaza-NX2/`. Audio content is not bundled.
+
+Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. Developer performance overlay reports measured CPU paint, scan/NS and present intervals, not a purported GPU timer.
 
 ## Project status
 
@@ -83,7 +87,7 @@ make -f Makefile.graphics-switch2
 
 Expected output: `build/switch2-graphics/PlazaNX2-graphics-smoke.nro`. See [toolchain and smoke testing](docs/SWITCH2-SMOKE.md) and [graphics diagnostic controls](docs/GRAPHICS-SMOKE.md).
 
-If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. The first physical test exposed regressions; the revised candidate still needs acceptance.
+If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. R34 was positively received for its updated visuals; R35 corrected several device regressions. R36 still requires physical acceptance of the full UX, playback and discovery path.
 
 ## Documentation
 

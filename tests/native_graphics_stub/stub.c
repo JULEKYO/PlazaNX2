@@ -2,17 +2,20 @@
 #define _POSIX_C_SOURCE 200809L
 #include "switch.h"
 #include "kaihen.h"
+#include "session.h"
 #include <time.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 static NWindow win;
-static unsigned loops,begins,ends,loads,system_launches,storage_reads,sd_opens,sd_closes,sd_reads,fs_inits,fs_exits;
-u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls;static bool home_held,sleep_held;
+static unsigned loops,begins,ends,loads,handoff_attempts,system_launches,storage_reads,sd_opens,sd_closes,sd_reads,fs_inits,fs_exits;
+u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls,rescan_requests;static bool home_held,sleep_held;
 static bool custom_icon_drawn,background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero;
 static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[6];
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
+bool __real_plz_session_rescan(PlzSession*);
+bool __wrap_plz_session_rescan(PlzSession*s){rescan_requests++;return __real_plz_session_rescan(s);}
 static bool hot_mode(void){return mode("hotok")||mode("hotpartial")||mode("hotfail")||mode("hotunsupported")||mode("hotcancel")||mode("hotstuck");}
 Result kaihenGetRoSession(Service*s){assert(hot_mode());s->session=1;return 0;}
 Result kaihenOpenHomebrewSession(Service*ro,Service*s){assert(ro->session==1);s->session=2;return 0;}
@@ -49,7 +52,13 @@ void framebufferEnd(Framebuffer*f){
  assert(f->in_frame);f->in_frame=false;ends++;
  unsigned char*p=f->pixels;
  if(mode("icon")&&!icon_drawn){for(u32 yy=0;yy<f->height&&!icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>220&&q[1]<115&&q[2]<100){icon_drawn=true;break;}}}
- if(mode("background")){unsigned char*q=p+(size_t)(f->height/8)*f->stride+(f->width/2)*4;if(ends==1){assert(q[2]>150&&q[2]>q[0]+50);background_drawn=true;}if(ends==2){assert(!(q[2]>150&&q[2]>q[0]+50));background_changed=true;}}
+ if(mode("background")){
+  /* Portrait fixture is fitted in the centre; sample clear points away
+     from changing headers. Wait for worker publication, not frame one. */
+  bool blue=false;for(unsigned y=80;y<165;y+=5){unsigned char*q=p+(size_t)(y*f->height/720)*f->stride+(f->width/2)*4;if(q[2]>150&&q[2]>q[0]+50&&q[1]>75&&q[1]<180){blue=true;break;}}
+  if(ends<=6&&blue)background_drawn=true;
+  if(ends>=12&&!blue)background_changed=true;
+ }
  if(mode("customicon")&&!custom_icon_drawn){for(u32 yy=0;yy<f->height&&!custom_icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>245&&q[1]<10&&q[2]>245){custom_icon_drawn=true;break;}}}
  if(mode("fullscreen")||mode("fallback")){assert(!(p[0]==0x14&&p[1]==0x1d&&p[2]==0x2a));assert(f->width==(mode("fallback")?1280u:1920u));}
  if(mode("dock")&&(ends==5||ends==6)){
@@ -62,6 +71,7 @@ void framebufferEnd(Framebuffer*f){
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
+ if(mode("launch_rejected"))assert(handoff_attempts==1&&loads==0);
  if(mode("system"))assert(storage_reads==6&&sd_opens==3&&sd_closes==3&&sd_reads==6&&fs_inits==3&&fs_exits==3);
  if(mode("audio"))assert(audio_started&&audio_stopped&&audio_nonzero&&audio_submitted>=3);
  if(hot_mode()){
@@ -73,6 +83,7 @@ void framebufferClose(Framebuffer*f){
  }
  if(mode("icon"))assert(icon_drawn);
  if(mode("background"))assert(background_drawn&&background_changed);
+ if(mode("background")||mode("themegrid")||mode("theme_custom")||mode("lr_pages")||mode("updates"))assert(rescan_requests==0);
  if(mode("customicon"))assert(custom_icon_drawn);
  free(f->pixels);f->ready=false;
 }
@@ -80,70 +91,71 @@ void padConfigureInput(unsigned n,unsigned styles){assert(n==1&&styles==HidNpadS
 void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtons(const PadState*p){return mode("recovery")&&p->frame==1?HidNpadButton_L|HidNpadButton_R:0;}
-u64 padGetButtonsDown(PadState*p){
- if(hot_mode()){if(p->frame==1)return HidNpadButton_Plus;if(p->frame==2||p->frame==3)return HidNpadButton_Up;if(p->frame==4)return HidNpadButton_A;if(p->frame==8)return mode("hotcancel")?HidNpadButton_B:HidNpadButton_A;if(p->frame==22&&!mode("hotcancel"))return HidNpadButton_A;return 0;}
- if(mode("themegrid")||mode("theme_custom")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame==2||p->frame==4)return HidNpadButton_A;if(p->frame==3)return mode("themegrid")?HidNpadButton_Down:HidNpadButton_Up;if(p->frame==5)return HidNpadButton_B;return 0;}
-
- if(mode("recovery"))return p->frame==9?HidNpadButton_Plus:0;
- if(mode("background"))return p->frame==2?HidNpadButton_R:0;
- if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
- if(mode("mouse")||mode("touch")||mode("customicon")||mode("icon"))return 0;
- if(mode("joymouse"))return p->frame==5||p->frame==7?HidNpadButton_L:0;
- if(mode("system")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=5)return HidNpadButton_Down;if(p->frame==6)return HidNpadButton_A;if(p->frame==7)return HidNpadButton_X;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==10)return HidNpadButton_Plus;if(p->frame==11)return HidNpadButton_Up;if(p->frame==12)return HidNpadButton_A;return 0;}
- if(mode("layout")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=6)return HidNpadButton_Down;if(p->frame==7||p->frame==11)return HidNpadButton_A;if(p->frame==8||p->frame==10)return HidNpadButton_Right;if(p->frame==9)return HidNpadButton_Down;if(p->frame==12)return HidNpadButton_B;if(p->frame==13)return HidNpadButton_Plus;if(p->frame==14)return HidNpadButton_Up;if(p->frame==15)return HidNpadButton_A;return 0;}
- if(mode("fullscreen")||mode("fallback")||mode("beginfail"))return 0;
- if(mode("dock")){if(p->frame==4)return HidNpadButton_Down;if(p->frame==5)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_Down;if(p->frame==7)return HidNpadButton_A;if(p->frame==8||p->frame==9)return HidNpadButton_B;return 0;}
- if(mode("audio")){if(p->frame==1||p->frame==10)return HidNpadButton_Plus;if(p->frame==2||p->frame==3||p->frame==5)return HidNpadButton_Down;if(p->frame==4||p->frame==7||p->frame==12)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_Right;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==11)return HidNpadButton_Up;return 0;}
- if(mode("installed")){if(p->frame==7||p->frame==8)return HidNpadButton_Up;return p->frame==9||p->frame==10?HidNpadButton_A:0;}
- if(mode("org")){
-  if(p->frame==7)return HidNpadButton_Minus;
-  if(p->frame==8||p->frame==9)return HidNpadButton_A;
-  if(p->frame==10||p->frame==11)return HidNpadButton_Plus;
-  if(p->frame==12)return HidNpadButton_Up;
-  if(p->frame==13)return HidNpadButton_A;
-  return 0;
- }
- if(p->frame==10)return HidNpadButton_Plus;
- if(p->frame==11)return HidNpadButton_Up;
- if(p->frame==12)return HidNpadButton_A;
- if(mode("updates")){
-  if(p->frame==1)return HidNpadButton_Plus;
-  if(p->frame==2||p->frame==4)return HidNpadButton_Down;
-  if(p->frame==3)return HidNpadButton_A;
-  if(p->frame==5)return HidNpadButton_X;
-  if(p->frame==6||p->frame==7)return HidNpadButton_B;
-  return 0;
- }
- if(mode("library")){
-  if(p->frame==7||p->frame==9)return HidNpadButton_B;
-  if(p->frame==8)return HidNpadButton_X;
-  return 0;
- }
- if(p->frame==1)return HidNpadButton_R;
- if(p->frame==2)return HidNpadButton_Plus;
- if(p->frame==3)return HidNpadButton_A;
- if(p->frame==4)return HidNpadButton_Right;
- if(p->frame==5)return mode("cancel")?HidNpadButton_B:HidNpadButton_A;
- if(p->frame==6)return HidNpadButton_B;
- return 0;
+/* One raw key per synthetic frame; '<'/'>' are L/R, l/r are D-pad. */
+static const char*script(void){
+ if(mode("tutorial"))return "B";
+ if(mode("tutorial_reopen"))return "PUAAX";
+ if(mode("themegrid"))return "PADAB";
+ if(mode("theme_custom"))return "PAUAB";
+ if(mode("cancel"))return "PAXrBBBP UUAUA";
+ if(mode("background"))return "......PADDAB";
+ if(mode("normal"))return "PAXrABBP UUAUA";
+ if(mode("updates"))return "PADDDABPUUAADXB UA";
+ if(mode("library"))return "......X";
+ if(mode("org"))return "......YAA+YDA DA";
+ if(mode("folder_back"))return "......ABAA";
+ if(mode("multi_move"))return "......DYUAArAYDA";
+ if(mode("launch")||mode("launch_rejected")||mode("folder_resume")||mode("search_resume")||mode("nav_resume")||mode("installed_resume"))return ".......A";
+ if(mode("installed"))return "......UAA";
+ if(mode("system"))return "PUUUA XBBPUUAUA";
+ if(mode("audio"))return "PDDDDA DrAB BPUUAUA";
+ if(mode("layout"))return "PDDA rDrABPUUAUA";
+ if(mode("access")||mode("access_restart"))return "PDDDDDA rAB";
+ if(mode("controls"))return "PDDDDDDA rAB";
+ if(mode("controls_restart"))return "......Aq";
+ if(mode("search"))return "......MDDrrrrrAYA";
+ if(mode("lr_pages"))return "......><";
+ if(mode("ds_pages"))return "......>>A";
+ if(mode("dock"))return "...DADABB";
+ if(mode("recovery"))return "........P";
+ return "";
 }
-bool appletMainLoop(void){if(mode("audio")||hot_mode())svcSleepThread(8000000);return ++loops<=(hot_mode()?30u:mode("layout")?16u:14u);}
-bool envHasNextLoad(void){return mode("launch")||mode("mouse")||mode("joymouse")||mode("touch");}
+static u64 key(char k){
+ switch(k){case 'A':return HidNpadButton_A;case 'B':return HidNpadButton_B;case 'X':return HidNpadButton_X;case 'Y':return HidNpadButton_Y;
+ case 'P':case '+':return HidNpadButton_Plus;case 'M':return HidNpadButton_Minus;case 'U':return HidNpadButton_Up;case 'D':return HidNpadButton_Down;
+ case 'l':return HidNpadButton_Left;case 'r':return HidNpadButton_Right;case '<':return HidNpadButton_L;case '>':return HidNpadButton_R;case 'q':return HidNpadButton_ZL;default:return 0;}
+}
+static u64 script_key(const char*s,unsigned frame){for(;*s;s++){if(*s==' ')continue;if(!--frame)return key(*s);}return 0;}
+u64 padGetButtonsDown(PadState*p){
+ if(hot_mode()){
+  if(p->frame<=7)return script_key("PUUADDA",p->frame);
+  if(p->frame==8)return mode("hotcancel")?HidNpadButton_B:HidNpadButton_A;
+  if(p->frame==22&&!mode("hotcancel"))return HidNpadButton_A;
+  return 0;
+ }
+ if(mode("joymouse"))return p->frame==5||p->frame==7?HidNpadButton_L:0;
+ return script_key(script(),p->frame);
+}
+bool appletMainLoop(void){
+ if(mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
+ return ++loops<=(hot_mode()?30u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")?22u:14u);
+}
+bool envHasNextLoad(void){return mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
- assert(mode("launch")||mode("mouse")||mode("joymouse")||mode("touch"));assert(!strcmp(p,"sdmc:/switch/test.nro"));
- assert(!strcmp(a,"\"sdmc:/switch/test.nro\""));loads++;return 0;
+ assert(mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume"));assert(!strcmp(p,(mode("ds_pages")||mode("nav_resume"))?"sdmc:/switch/z08.nro":"sdmc:/switch/test.nro"));
+ assert(!strcmp(a,(mode("ds_pages")||mode("nav_resume"))?"\"sdmc:/switch/z08.nro\"":"\"sdmc:/switch/test.nro\""));handoff_attempts++;if(mode("launch_rejected"))return 1;loads++;return 0;
 }
 
 /* Recording OS metadata/launch API doubles; real code uses libounce. */
-Result nsInitialize(void){assert(!mode("recovery"));return mode("installed")||mode("system")?0:1;}
-void nsExit(void){assert(mode("installed")||mode("system"));}
+Result nsInitialize(void){assert(!mode("recovery"));return mode("installed")||mode("installed_resume")||mode("system")?0:1;}
+void nsExit(void){assert(mode("installed")||mode("installed_resume")||mode("system"));}
 Result nsListApplicationRecord(NsApplicationRecord*r,s32 cap,s32 offset,s32*out){
- assert((mode("installed")||mode("system"))&&cap==16&&offset>=0);*out=0;if(mode("system"))return 0;
+ assert((mode("installed")||mode("installed_resume")||mode("system"))&&cap==16&&offset>=0);*out=0;if(mode("system"))return 0;
  if(offset==0){r[0].application_id=0x111;r[1].application_id=0x222;*out=2;}
  return 0;
 }
 Result nsGetApplicationControlData(NsApplicationControlSource source,u64 id,NsApplicationControlData*d,size_t size,u64*actual){
- assert(mode("installed")&&(source==NsApplicationControlSource_Storage||source==NsApplicationControlSource_StorageOnly)&&size==sizeof*d);
+ assert((mode("installed")||mode("installed_resume"))&&(source==NsApplicationControlSource_Storage||source==NsApplicationControlSource_StorageOnly)&&size==sizeof*d);
  if(id==0x111){strcpy(d->nacp.lang_data.lang[0].name,"Alpha system game");strcpy(d->nacp.lang_data.lang[0].author,"Publisher");d->nacp.apparent_platform=0;}
  else if(id==0x222){d->nacp.titles_data_format=1;d->nacp.apparent_platform=1;}
  else return 1;
@@ -151,10 +163,10 @@ Result nsGetApplicationControlData(NsApplicationControlSource source,u64 id,NsAp
 }
 Result nsGetApplicationControlData2(NsApplicationControlSource source,u64 id,NsApplicationControlData*d,size_t size,uint8_t flag,uint8_t idx,u64*actual,u32*unk){assert(flag<=1&&idx<=1);*unk=0;return nsGetApplicationControlData(source,id,d,size,actual);}
 Result nsGetApplicationDesiredLanguage(NacpStruct*n,NacpLanguageEntry**e){assert(n->titles_data_format==0);*e=&n->lang_data.lang[0];return 0;}
-Result pdmqryInitialize(void){return mode("installed")?0:1;}void pdmqryExit(void){assert(mode("installed"));}
+Result pdmqryInitialize(void){return mode("installed")||mode("installed_resume")?0:1;}void pdmqryExit(void){assert(mode("installed")||mode("installed_resume"));}
 Result pdmqryQueryLastPlayTime(bool flag,PdmLastPlayTime*p,const u64*id,s32 count,s32*n){assert(!flag&&count==1);*n=1;*p=(PdmLastPlayTime){.application_id=*id,.last_played_minutes=20,.flag=1};return 0;}
 AppletType appletGetAppletType(void){return AppletType_Application;}
-Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert(mode("installed")&&id==0x111&&!s);system_launches++;return 0;}
+Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert((mode("installed")||mode("installed_resume"))&&id==0x111&&!s);system_launches++;return 0;}
 
 /* Synthetic system service readings used only to verify adapter paths. */
 Result timeInitialize(void){return mode("system")?0:1;}void timeExit(void){assert(mode("system"));}

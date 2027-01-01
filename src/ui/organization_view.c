@@ -17,7 +17,8 @@ void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,P
   size_t start=(o->selected/8)*8;
   for(size_t j=start;j<n&&j<start+8;j++){
    const PlzFolder*f=o->stage==PLZ_ORG_FOLDER_PICK&&j?plz_folder_at(l,j-1):NULL;
-   const char*s=o->stage==PLZ_ORG_ACTIONS?plz_org_action_name(o->actions[j]):o->stage==PLZ_ORG_COLOR?plz_org_color_name(j):o->stage==PLZ_ORG_ICONS?plz_org_folder_icon_name((unsigned)j):o->stage==PLZ_ORG_FOLDER_STYLE_PICK?(j?"Rounded plaza panel":"Classic handheld folder"):f?f->name:"No folder";
+   const char*s=o->stage==PLZ_ORG_ACTIONS?plz_org_action_name(o->actions[j]):o->stage==PLZ_ORG_COLOR?plz_org_color_name(j):o->stage==PLZ_ORG_ICONS?plz_org_folder_icon_name((unsigned)j):o->stage==PLZ_ORG_FOLDER_STYLE_PICK?(j?"Rounded plaza panel":"Classic handheld folder"):f?f->name:"Home (remove from folder)";
+   char hidden_label[PLZ_NAME_CAP+20];if(f&&f->hidden){snprintf(hidden_label,sizeof hidden_label,"%s (hidden)",f->name);s=hidden_label;}
    int y=98+(int)(j-start)*61;
    if(o->stage==PLZ_ORG_COLOR){rect(p,65,y,1150,55,12,j==o->selected?accent:surface);rect(p,69,y+4,1142,47,9,surface);txt(p,88,y+6,998,43,22,text,s);rect(p,1110,y+10,78,35,7,plz_org_color(j));}
    else row(p,y,s,j==o->selected,accent,surface,text);

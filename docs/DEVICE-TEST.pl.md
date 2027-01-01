@@ -55,3 +55,12 @@ potrzebna będzie kopia oryginalnego hbmenu.nro i osobna instrukcja recovery.
 - [ ] Zmień głośność, motyw oraz ulubione kilka razy i uruchom Plaza ponownie: ostatni stan musi zostać odtworzony.
 - [ ] Na Home widać aplikacje i ikony folderów. Gry pojawiają się we właściwych folderach, rozpoznane NUP-y w Games lub Unknown games, a przypięta gra jest dostępna na Home.
 - [ ] Nie testuj jeszcze uruchomienia gry z ważnym zapisem Ocarina of Time; Plaza nie modyfikuje zapisów i nie potwierdza zgodności przed rzeczywistym testem sprawdzonego backendu.
+
+## R36: UX i dostępność
+- [ ] Pierwszy start: pomiń samouczek; uruchom ponownie i otwórz go z Settings → About.
+- [ ] L/R zmieniają strony (nie styl); DS: przejrzyj więcej niż cztery wpisy, sprawdź obie strzałki i wskaźnik stron.
+- [ ] MINUS: wyszukaj fragment nazwy, użyj klawiatury, filtrów i przewijania. B wraca; A otwiera wybrany wynik.
+- [ ] Na Home otwórz folder, wróć na poprzednią pozycję, przenieś kilka aplikacji naraz. Usuń tylko wirtualny folder testowy; pliki na SD mają pozostać bez zmian.
+- [ ] Settings → Accessibility: większy tekst, mocny kontur, wysoki kontrast, reduced motion; Settings → Controls: zmień przypisanie, zapisz, uruchom ponownie.
+- [ ] Settings → Advanced → Developer performance overlay: obserwuj stabilność frame/present/scan/paint podczas szybkiej nawigacji z muzyką. GPU N/A oznacza brak dostępnego pomiaru GPU, nie zero.
+- [ ] Nie testuj ważnego zapisu Ocarina na podstawie samego wykrycia pliku; uruchamiaj przez znany działający BreRun i zachowaj zapisy.

@@ -9,12 +9,17 @@
 #define PLZ_LIBRARY_MAX 4096
 #define PLZ_FOLDER_MAX 128
 #define PLZ_FOLDER_ICON_COUNT 8u
+#define PLZ_FOLDER_AUTO_SWITCH1 UINT32_MAX
+#define PLZ_FOLDER_AUTO_SWITCH2 (UINT32_MAX-1u)
+#define PLZ_FOLDER_AUTO_UNKNOWN (UINT32_MAX-2u)
+#define PLZ_FOLDER_PREVIEW_MAX 4u
 typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PLZ_INSTALLED_TITLE=4 } PlzEntryKind;
 typedef enum { PLZ_PLATFORM_UNKNOWN, PLZ_PLATFORM_SWITCH1, PLZ_PLATFORM_SWITCH2 } PlzGamePlatform;
 typedef enum { PLZ_SORT_DISCOVERY,PLZ_SORT_NAME_ASC,PLZ_SORT_NAME_DESC,PLZ_SORT_FAVOURITES,PLZ_SORT_CATEGORY,PLZ_SORT_RECENT,PLZ_SORT_COUNT } PlzSortMode;
 typedef enum { PLZ_OK, PLZ_INVALID, PLZ_EXISTS, PLZ_NOT_FOUND, PLZ_LIMIT, PLZ_NO_MEMORY } PlzResult;
 typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden,on_home; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available,content_only;char alias[PLZ_NAME_CAP];uint32_t manual_order,last_used;bool play_age_known;uint32_t play_age_minutes; } PlzEntry;
-typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color,manual_order;unsigned icon; } PlzFolder;
+typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color,manual_order;unsigned icon;bool hidden; } PlzFolder;
+typedef struct {size_t visible_count,hidden_count,preview_count;size_t preview[PLZ_FOLDER_PREVIEW_MAX];} PlzFolderSummary;
 typedef struct PlzLibrary PlzLibrary;
 /* Inventory visibility only; does not remove legacy config rows. */
 bool plz_inventory_reserved_relative(const char*relative);
@@ -45,12 +50,17 @@ PlzResult plz_folder_icon(PlzLibrary*library,uint32_t id,unsigned icon);
 PlzResult plz_folder_color(PlzLibrary*library,uint32_t id,uint32_t color);
 PlzSortMode plz_library_sort_mode(const PlzLibrary*library);
 PlzResult plz_library_set_sort(PlzLibrary*library,PlzSortMode mode);
+PlzResult plz_folder_hidden(PlzLibrary*library,uint32_t id,bool hidden);
+PlzResult plz_folder_move_order(PlzLibrary*library,uint32_t id,int direction,bool include_hidden);
+bool plz_folder_summary(const PlzLibrary*library,uint32_t id,PlzFolderSummary*out);
 PlzResult plz_folder_swap_order(PlzLibrary*library,uint32_t a,uint32_t b);
 PlzResult plz_entry_swap_order(PlzLibrary*library,const char*a,const char*b);
 /* Current-session OS play history; not serialized. */
 PlzResult plz_entry_play_age(PlzLibrary*library,const char*identity,bool known,uint32_t minutes);
 PlzResult plz_entry_record_launch(PlzLibrary*library,const char*identity);
 PlzResult plz_folder_delete(PlzLibrary *library,uint32_t id);
+/* Explicit atomic user move. Folder 0 returns eligible games to Home too. */
+PlzResult plz_entries_move_to_folder(PlzLibrary*library,const char*const*identities,size_t count,uint32_t folder);
 PlzResult plz_entry_folder(PlzLibrary *library,const char *path,uint32_t folder);
 PlzResult plz_entry_favourite(PlzLibrary *library,const char *path,bool favourite);
 const char *plz_entry_display_name(const PlzEntry*entry);

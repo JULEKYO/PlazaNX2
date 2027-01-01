@@ -13,7 +13,7 @@ static const Geometry geometry[PLZ_STYLE_COUNT]={
  {5,1,{56,175,1168,260},{72,108,1136,54},{286,505,708,140}},
  {6,1,{42,190,1196,205},{70,115,1140,52},{240,484,800,125}}
 };
-unsigned plz_dock_count(PlzStyle s){static const unsigned n[]={2,3,2,5,5,7};return (unsigned)s<PLZ_STYLE_COUNT?n[s]:0;}
+unsigned plz_dock_count(PlzStyle s){static const unsigned n[]={2,3,3,5,5,7};return (unsigned)s<PLZ_STYLE_COUNT?n[s]:0;}
 const char*plz_dock_name(PlzDockAction a){static const char*n[]={"Library","Folders","Themes","Audio","Settings","Games","Favourites","Options"};return (unsigned)a<sizeof n/sizeof n[0]?n[a]:"";}
 bool plz_dock_item(PlzStyle s,unsigned i,PlzRect*r,PlzDockAction*a){
  if(!r||!a||i>=plz_dock_count(s))return false;
@@ -22,7 +22,7 @@ bool plz_dock_item(PlzStyle s,unsigned i,PlzRect*r,PlzDockAction*a){
  else if(s==PLZ_WII_U){static const PlzDockAction v[]={PLZ_DOCK_SETTINGS,PLZ_DOCK_LIBRARY,PLZ_DOCK_FOLDERS,PLZ_DOCK_FAVOURITES,PLZ_DOCK_TOOLS};*a=v[i];*r=(PlzRect){217+(int)i*180,575,150,108};}
  else if(s==PLZ_WII){*a=i?PLZ_DOCK_LIBRARY:PLZ_DOCK_SETTINGS;*r=(PlzRect){i?904:200,613,176,42};}
  else if(s==PLZ_DS){static const PlzDockAction v[]={PLZ_DOCK_SETTINGS,PLZ_DOCK_LIBRARY,PLZ_DOCK_TOOLS};static const int x[]={82,270,822};*a=v[i];*r=(PlzRect){x[i],593,170,42};}
- else if(s==PLZ_3DS){*a=i?PLZ_DOCK_FOLDERS:PLZ_DOCK_THEMES;*r=(PlzRect){63,45+(int)i*54,245,42};}
+ else if(s==PLZ_3DS){static const PlzDockAction v[]={PLZ_DOCK_LIBRARY,PLZ_DOCK_THEMES,PLZ_DOCK_FOLDERS};*a=v[i];*r=(PlzRect){63,42+(int)i*42,245,38};}
  else return false;
  return true;
 }
@@ -50,15 +50,34 @@ static PlzRect cell(PlzRect grid,unsigned cols,unsigned rows,unsigned i,int gap)
  int cw=grid.w/(int)cols,ch=grid.h/(int)rows;
  return (PlzRect){grid.x+(int)(i%cols)*cw+gap,grid.y+(int)(i/cols)*ch+gap,cw-2*gap,ch-2*gap};
 }
+static PlzRect column_cell(PlzRect grid,unsigned cols,unsigned rows,unsigned i,int gap){return cell(grid,cols,rows,(i%rows)*cols+i/rows,gap);}
+static void page_geometry(PlzMenuLayout*l){
+ if(l->original_grid){l->page_prev=(PlzRect){349,79,56,34};l->page_next=(PlzRect){875,79,56,34};l->page_label=(PlzRect){420,76,440,29};l->page_track=(PlzRect){462,106,356,6};l->page_hint=(PlzRect){45,79,286,34};return;}
+ if(l->custom){PlzRect a=l->actions;int button=a.h<54?a.h:54;int y=a.y+(a.h-button)/2;
+  int available=a.w-2*button-16,mid=available>330?330:available;
+  l->page_prev=(PlzRect){a.x+4,y,button,button};l->page_label=(PlzRect){a.x+button+8,y,mid-4,button-12};
+  l->page_track=(PlzRect){l->page_label.x,y+button-10,mid-4,6};l->page_next=(PlzRect){a.x+button+mid+8,y,button,button};
+  l->page_hint=(PlzRect){l->page_next.x+button+4,y,a.x+a.w-l->page_next.x-button-8,button};return;
+ }
+ switch(l->style){
+ case PLZ_WII:l->page_prev=(PlzRect){20,234,64,68};l->page_next=(PlzRect){1196,234,64,68};l->page_label=(PlzRect){476,2,328,30};l->page_track=(PlzRect){824,14,230,9};l->page_hint=(PlzRect){112,2,340,30};break;
+ case PLZ_DS:l->page_prev=(PlzRect){675,25,60,55};l->page_next=(PlzRect){1153,25,60,55};l->page_label=(PlzRect){744,23,400,32};l->page_track=(PlzRect){799,61,290,8};l->page_hint=(PlzRect){65,76,540,25};break;
+ case PLZ_3DS:l->page_prev=(PlzRect){51,366,76,66};l->page_next=(PlzRect){1153,366,76,66};l->page_label=(PlzRect){930,94,294,34};l->page_track=(PlzRect){952,137,242,10};l->page_hint=(PlzRect){350,688,580,26};break;
+ case PLZ_WII_U:l->page_prev=(PlzRect){52,272,70,70};l->page_next=(PlzRect){1158,272,70,70};l->page_label=(PlzRect){935,21,305,34};l->page_track=(PlzRect){957,64,260,8};l->page_hint=(PlzRect){35,76,315,22};break;
+ case PLZ_SWITCH:l->page_prev=(PlzRect){349,450,56,44};l->page_next=(PlzRect){875,450,56,44};l->page_label=(PlzRect){420,441,440,34};l->page_track=(PlzRect){462,478,356,7};l->page_hint=(PlzRect){45,454,286,38};break;
+ case PLZ_SWITCH_2:l->page_prev=(PlzRect){349,421,56,48};l->page_next=(PlzRect){875,421,56,48};l->page_label=(PlzRect){420,413,440,34};l->page_track=(PlzRect){462,454,356,8};l->page_hint=(PlzRect){45,420,286,42};break;
+ default:break;
+ }
+}
 static bool bounds(PlzRect r,int mw,int mh){
  return r.x>=0&&r.y>=0&&r.w>=mw&&r.h>=mh&&r.x<=PLZ_VIEW_W&&r.y<=PLZ_VIEW_H&&r.w<=PLZ_VIEW_W-r.x&&r.h<=PLZ_VIEW_H-r.y;
 }
 static bool separate(PlzRect a,PlzRect b){return a.x>=b.x+b.w||b.x>=a.x+a.w||a.y>=b.y+b.h||b.y>=a.y+a.h;}
-void plz_layout_defaults(PlzLayoutSpec*s){if(s)*s=(PlzLayoutSpec){false,5,3,8,90,18,14,4,6,3,{65,168,1150,405},{65,72,1150,78},{65,15,1150,44},{65,600,1150,90}};}
+void plz_layout_defaults(PlzLayoutSpec*s){if(s)*s=(PlzLayoutSpec){false,5,3,8,90,18,14,4,6,3,{65,168,1150,405},{65,72,1150,78},{65,15,1150,44},{65,600,1150,90},2,2};}
 void plz_layout_original_grid(PlzLayoutSpec*s){if(!s)return;plz_layout_defaults(s);s->enabled=true;s->cols=6;s->rows=2;s->grid=(PlzRect){42,174,1196,292};s->info=(PlzRect){50,107,1180,55};s->status=(PlzRect){40,20,1200,56};s->actions=(PlzRect){240,486,800,124};}
 bool plz_layout_is_original_grid(const PlzLayoutSpec*s){return s&&s->enabled&&s->cols==6&&s->rows==2&&s->grid.x==42&&s->grid.y==174&&s->grid.w==1196&&s->grid.h==292&&s->actions.y==486;}
 bool plz_layout_valid(const PlzLayoutSpec*s){
- if(!s||s->cols<1||s->cols>8||s->rows<1||s->rows>4||s->cols*s->rows>PLZ_VIEW_TILES||s->gap>24||s->icon_scale<30||s->icon_scale>100||s->title_px<12||s->title_px>30||s->corner>35||s->border<1||s->border>8||s->ds3_cols<3||s->ds3_cols>8||s->ds3_rows<2||s->ds3_rows>4||s->ds3_cols*s->ds3_rows>PLZ_VIEW_TILES)return false;
+ if(!s||s->cols<1||s->cols>8||s->rows<1||s->rows>4||s->cols*s->rows>PLZ_VIEW_TILES||s->gap>24||s->icon_scale<30||s->icon_scale>100||s->title_px<12||s->title_px>30||s->corner>35||s->border<1||s->border>8||s->ds3_cols<3||s->ds3_cols>8||s->ds3_rows<2||s->ds3_rows>4||s->ds3_cols*s->ds3_rows>PLZ_VIEW_TILES||s->ds_cols<1||s->ds_cols>4||s->ds_rows<1||s->ds_rows>4)return false;
  if(!bounds(s->grid,200,120)||!bounds(s->info,300,55)||!bounds(s->status,300,36)||!bounds(s->actions,300,44))return false;
  PlzRect all[]={s->grid,s->info,s->status,s->actions};for(unsigned i=0;i<4;i++)for(unsigned j=0;j<i;j++)if(!separate(all[i],all[j]))return false;
  int cw=s->grid.w/(int)s->cols-2*(int)s->gap,ch=s->grid.h/(int)s->rows-2*(int)s->gap;
@@ -69,12 +88,22 @@ bool plz_menu_layout_config(PlzStyle s,size_t count,size_t selected,const PlzLay
  const Geometry*g=&geometry[s];memset(l,0,sizeof*l);l->style=s;l->cols=g->cols;l->rows=g->rows;l->grid=g->grid;l->info=g->info;l->actions=g->actions;
  if(spec&&spec->enabled){l->original_grid=s==PLZ_SWITCH_2&&plz_layout_is_original_grid(spec);l->custom=!l->original_grid;l->cols=spec->cols;l->rows=spec->rows;l->grid=spec->grid;l->info=spec->info;l->actions=spec->actions;l->status=spec->status;l->icon_scale=spec->icon_scale;l->title_px=spec->title_px;l->corner=spec->corner;l->border=spec->border;}
  else if(spec&&s==PLZ_3DS){l->cols=spec->ds3_cols;l->rows=spec->ds3_rows;}
- l->capacity=l->cols*l->rows;
- l->selected=count?(selected<count?selected:count-1):0;l->start=(l->selected/l->capacity)*l->capacity;
- l->visible=(unsigned)((count-l->start)<l->capacity?count-l->start:l->capacity);l->page=(unsigned)(l->start/l->capacity);l->pages=count?(unsigned)((count-1)/l->capacity+1):1;
- if(s==PLZ_DS&&!l->custom){
+ else if(spec&&s==PLZ_DS){l->cols=spec->ds_cols;l->rows=spec->ds_rows;}
+ l->ds_asymmetric=s==PLZ_DS&&!l->custom&&l->cols==2&&l->rows==2;
+ l->capacity=l->cols*l->rows;l->count=count;l->text_pct=l->ui_pct=l->access_icon_pct=l->touch_pct=100;l->show_hints=true;l->motion_permille=1000;
+ l->selected=count?(selected<count?selected:count-1):0;
+ l->scrolling=!l->custom&&(s==PLZ_3DS||s==PLZ_SWITCH);l->column_major=l->scrolling&&s==PLZ_3DS;
+ if(l->scrolling){
+  unsigned step=l->column_major?l->rows:1;size_t columns=(count+step-1)/step;
+  size_t col=l->selected/step,half=l->cols/2,first=col>half?col-half:0,max=columns>l->cols?columns-l->cols:0;
+  if(first>max)first=max;
+  l->start=first*step;
+ }else l->start=(l->selected/l->capacity)*l->capacity;
+ l->visible=(unsigned)((count-l->start)<l->capacity?count-l->start:l->capacity);l->page=(unsigned)(l->selected/l->capacity);l->pages=count?(unsigned)((count-1)/l->capacity+1):1;
+ page_geometry(l);
+ if(l->ds_asymmetric){
   l->tiles[0]=(PlzRect){693,159,500,110};l->tiles[1]=(PlzRect){693,280,245,129};l->tiles[2]=(PlzRect){948,280,245,129};l->tiles[3]=(PlzRect){693,420,500,103};
- }else for(unsigned i=0;i<l->capacity;i++)l->tiles[i]=cell(l->grid,l->cols,l->rows,i,l->custom?(int)spec->gap:s==PLZ_3DS||s==PLZ_SWITCH||s==PLZ_SWITCH_2?8:10);
+ }else for(unsigned i=0;i<l->capacity;i++)l->tiles[i]=(l->column_major?column_cell:cell)(l->grid,l->cols,l->rows,i,l->custom?(int)spec->gap:s==PLZ_3DS||s==PLZ_SWITCH||s==PLZ_SWITCH_2?8:10);
  return true;
 }
 bool plz_menu_layout(PlzStyle s,size_t count,size_t selected,PlzMenuLayout*l){return plz_menu_layout_config(s,count,selected,NULL,l);}
@@ -82,7 +111,8 @@ size_t plz_menu_move_config(PlzStyle s,size_t count,size_t selected,int dx,int d
  PlzMenuLayout l;if(!count||!plz_menu_layout_config(s,count,selected,spec,&l))return 0;
  int64_t n=(int64_t)l.selected;
  if(page)n+=(int64_t)(page<0?-1:1)*l.capacity;
- else if(s==PLZ_DS&&!l.custom){int i=(int)(l.selected-l.start);if(dx<0&&i==2)i=1;if(dx>0&&i==1)i=2;if(dy<0)i=i==3?1:(i==1||i==2)?0:i;if(dy>0)i=i==0?1:(i==1||i==2)?3:i;n=(int64_t)l.start+i;}
+ else if(l.column_major){if(dx){size_t col=l.selected/l.rows,cols=(count+l.rows-1)/l.rows;if((dx<0&&col)||(dx>0&&col+1<cols))n+=(int64_t)(dx<0?-1:1)*l.rows;}else if(dy){unsigned row=(unsigned)(l.selected%l.rows);if((dy<0&&row)||(dy>0&&row+1<l.rows))n+=dy<0?-1:1;}}
+ else if(l.ds_asymmetric){int i=(int)(l.selected-l.start);if(dx<0&&i==2)i=1;if(dx>0&&i==1)i=2;if(dy<0)i=i==3?1:(i==1||i==2)?0:i;if(dy>0)i=i==0?1:(i==1||i==2)?3:i;n=(int64_t)l.start+i;}
  else if((s==PLZ_SWITCH||s==PLZ_SWITCH_2)&&!l.custom&&l.rows==1)n+=dx<0?-1:dx>0?1:0;
  else{n+=dx<0?-1:dx>0?1:0;n+=(dy<0?-1:dy>0?1:0)*(int64_t)l.cols;}
  if(n<0)return 0;
@@ -97,11 +127,103 @@ bool plz_menu_touch(const PlzMenuLayout*l,int x,int y,int w,int h,size_t*entry){
  int64_t ox=(w-vw)/2,oy=(h-vh)/2;if(!vw||!vh||x<ox||y<oy||x>=ox+vw||y>=oy+vh)return false;
  int px=(int)(((int64_t)x-ox)*PLZ_VIEW_W/vw),py=(int)(((int64_t)y-oy)*PLZ_VIEW_H/vh);
  for(unsigned i=0;i<l->visible;i++){PlzRect r=l->tiles[i];if(px>=r.x&&px<r.x+r.w&&py>=r.y&&py<r.y+r.h){*entry=l->start+i;return true;}}
+ /* Larger touch targets consume only gaps between actual visible tiles. */
+ if(l->touch_pct>100&&px>=l->grid.x&&px<l->grid.x+l->grid.w&&py>=l->grid.y&&py<l->grid.y+l->grid.h){
+  int best=2147483647;unsigned slot=0;
+  for(unsigned i=0;i<l->visible;i++){PlzRect r=l->tiles[i];int pad=(int)(l->touch_pct-100)/3;
+   if(px>=r.x-pad&&px<r.x+r.w+pad&&py>=r.y-pad&&py<r.y+r.h+pad){int dx=px-r.x-r.w/2,dy=py-r.y-r.h/2,d=dx*dx+dy*dy;if(d<best){best=d;slot=i;}}}
+  if(best<2147483647){*entry=l->start+slot;return true;}
+ }
  return false;
 }
+static bool contains(PlzRect r,int x,int y){return r.w>0&&r.h>0&&x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
+static bool map_point(int x,int y,int w,int h,int*px,int*py){
+ if(w<=0||h<=0)return false;
+ int64_t vw=w,vh=h;if(vw*PLZ_VIEW_H>vh*PLZ_VIEW_W)vw=vh*PLZ_VIEW_W/PLZ_VIEW_H;else vh=vw*PLZ_VIEW_H/PLZ_VIEW_W;
+ int64_t ox=(w-vw)/2,oy=(h-vh)/2;if(!vw||!vh||x<ox||y<oy||x>=ox+vw||y>=oy+vh)return false;
+ *px=(int)(((int64_t)x-ox)*PLZ_VIEW_W/vw);*py=(int)(((int64_t)y-oy)*PLZ_VIEW_H/vh);return true;
+}
+static bool prev_page(const PlzMenuLayout*l){return l->start>0;}
+static bool next_page(const PlzMenuLayout*l){return l->start+l->visible<l->count;}
+bool plz_menu_page_touch(const PlzMenuLayout*l,int x,int y,int w,int h,int*direction){
+ int px,py;if(!l||!direction||!map_point(x,y,w,h,&px,&py))return false;
+ int pad=l->touch_pct>100?(int)(l->touch_pct-100)/4:0;PlzRect a=l->page_prev,b=l->page_next;
+ a.x-=pad;a.y-=pad;a.w+=2*pad;a.h+=2*pad;b.x-=pad;b.y-=pad;b.w+=2*pad;b.h+=2*pad;
+ if(prev_page(l)&&contains(a,px,py)){*direction=-1;return true;}
+ if(next_page(l)&&contains(b,px,py)){*direction=1;return true;}return false;
+}
+bool plz_menu_down_to_dock(const PlzMenuLayout*l){
+ if(!l||!l->count)return true;
+ if(l->rows==1)return true;
+ unsigned local=(unsigned)(l->selected-l->start);
+ if(l->column_major)return l->selected%l->rows==l->rows-1||l->selected+1>=l->count;
+ if(l->ds_asymmetric)return local==3||(local==0?l->start+1>=l->count:l->start+3>=l->count);
+ return local/l->cols>=l->rows-1||l->selected+l->cols>=l->count;
+}
+void plz_menu_apply_accessibility(PlzMenuLayout*l,unsigned text,unsigned ui,unsigned icon,unsigned touch,bool outline,bool hints){
+ if(!l)return;
+ l->text_pct=text<100?100:text>140?140:text;l->ui_pct=ui<80?80:ui>125?125:ui;l->access_icon_pct=icon<70?70:icon>120?120:icon;l->touch_pct=touch<100?100:touch>150?150:touch;l->strong_outline=outline;l->show_hints=hints;
+ /* Size changes are within original cells: scale down the tile, or use nearly
+    all existing spacing for larger controls. Don't alter index geometry. */
+ if(l->ui_pct!=100){for(unsigned i=0;i<l->capacity;i++){PlzRect*r=&l->tiles[i];int inset=l->ui_pct<100?(int)(100-l->ui_pct)/4:l->custom?0:-(int)(l->ui_pct-100)/8;if(r->w+(-2*inset)>40&&r->h+(-2*inset)>40){r->x+=inset;r->y+=inset;r->w-=2*inset;r->h-=2*inset;}}}
+}
+void plz_menu_apply_motion(PlzMenuLayout*l,size_t previous,uint64_t elapsed,unsigned duration,bool reduced){
+ if(!l)return;
+ l->motion_direction=previous<l->selected?1:previous>l->selected?-1:0;
+ if(l->scrolling){unsigned step=l->column_major?l->rows:1;size_t columns=(l->count+step-1)/step,col=previous/step,half=l->cols/2,first=col>half?col-half:0,max=columns>l->cols?columns-l->cols:0;if(first>max)first=max;l->motion_window=first*step!=l->start;l->motion_shift=first*step<l->start?1:first*step>l->start?-1:0;}
+ else{l->motion_window=previous/l->capacity!=l->page;l->motion_shift=0;}
+ l->motion_permille=reduced||!duration||elapsed>=duration||!l->motion_direction?1000:(unsigned)(elapsed*1000u/duration);
+}
+void plz_menu_background_phase(PlzMenuLayout*l,uint64_t elapsed,bool enabled){if(l){l->animate_background=enabled;l->background_phase=(unsigned)(elapsed%8000u)/20u;}}
 static uint32_t blend(uint32_t a,uint32_t b,unsigned mix){unsigned v=0;for(unsigned i=0;i<3;i++){unsigned n=((a>>(8*i)&255u)*(255-mix)+(b>>(8*i)&255u)*mix)/255;v|=n<<(8*i);}return v;}
 static void R(const PlzPaint*p,int x,int y,int w,int h,int radius,uint32_t c){if(w>0&&h>0)p->rect(p->ctx,(PlzRect){x,y,w,h},radius,c);}
 static void T(const PlzPaint*p,int x,int y,int w,int h,int size,uint32_t c,PlzTextAlign a,const char*label){if(w>0&&h>0)p->text(p->ctx,(PlzRect){x,y,w,h},size,c,a,label?label:"");}
+typedef struct {const PlzPaint*base;unsigned text_pct;} AccessiblePaint;
+static void a_rect(void*ctx,PlzRect r,int radius,uint32_t color){AccessiblePaint*a=ctx;a->base->rect(a->base->ctx,r,radius,color);}
+static void a_text(void*ctx,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*label){AccessiblePaint*a=ctx;int px=size*(int)a->text_pct/100;if(px>r.h)px=r.h;if(px<1)px=1;a->base->text(a->base->ctx,r,px,color,align,label);}
+static void a_image(void*ctx,PlzRect r,int radius,const uint8_t*rgba,unsigned w,unsigned h){AccessiblePaint*a=ctx;a->base->image(a->base->ctx,r,radius,rgba,w,h);}
+static int scaled_icon(const PlzMenuLayout*l,int d,int max){int n=d*(int)(l->access_icon_pct?l->access_icon_pct:100)/100;return n>max?max:n;}
+static PlzRect animated_tile(const PlzMenuLayout*l,PlzRect r,bool active){
+ if(l->motion_permille>=1000||!l->motion_direction||(!active&&!l->motion_window))return r;
+ unsigned left=1000-l->motion_permille;left=left*left/1000;int inset=active?(int)(left*6/1000):0;
+ if(l->scrolling&&l->motion_shift){
+  /* Translate the actual visible window by a full column, including all
+     overlapping entries. Crop only the edge tile frame, never stretch art.
+     Fast multi-column jumps animate one column, avoiding a blank viewport. */
+  int offset=(int)(left*(unsigned)(l->grid.w/(int)l->cols)/1000)*l->motion_shift;
+  r.x+=offset;int right=l->grid.x+l->grid.w;
+  if(r.x<l->grid.x){r.w-=l->grid.x-r.x;r.x=l->grid.x;}
+  if(r.x+r.w>right)r.w=right-r.x;
+  if(r.w<40)return(PlzRect){0,0,0,0};
+  r.x+=inset;r.w-=2*inset;r.y+=inset;r.h-=2*inset;return r;
+ }
+ int offset=l->motion_window?(int)(left*4u/1000):0;
+ /* Page/selection transitions stay within a fixed tile hit area. */
+ r.x+=inset+(l->motion_direction>0?offset:0);r.w-=2*inset+offset;r.y+=inset;r.h-=2*inset;return r;
+}
+static void arrow(const PlzPaint*p,PlzRect r,int dir,bool enabled,uint32_t card,uint32_t accent,uint32_t muted){
+ uint32_t fill=enabled?accent:blend(card,muted,34),ink=enabled?card:muted;
+ R(p,r.x,r.y,r.w,r.h,12,fill);int d=r.h<r.w?r.h:r.w;
+ int cx=r.x+r.w/2,cy=r.y+r.h/2,span=d/4;
+ for(int j=0;j<=span;j++){int x=cx+dir*(j-span/2);int dy=span-j;R(p,x-2,cy-dy-2,4,5,2,ink);R(p,x-2,cy+dy-2,4,5,2,ink);}
+}
+static void page_controls(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uint32_t txt,uint32_t accent,uint32_t muted){
+ bool prev=prev_page(l),next=next_page(l);char label[100];PlzRect q=l->page_label;
+ if(l->scrolling)snprintf(label,sizeof label,"Items %zu-%zu of %zu",l->count?l->start+1:0,l->start+l->visible,l->count);
+ else if(q.w<235)snprintf(label,sizeof label,"Page %u / %u",l->page+1,l->pages);
+ else snprintf(label,sizeof label,"Page %u of %u%s",l->page+1,l->pages,l->pages==1?"":!prev?"  | First":!next?"  | Last":"");
+ T(p,q.x,q.y,q.w,q.h,q.w<200?18:22,txt,PLZ_TEXT_CENTER,label);
+ q=l->page_track;if(q.w>0&&q.h>0){R(p,q.x,q.y,q.w,q.h,q.h/2,blend(card,muted,85));
+  int width=l->scrolling&&l->count?(int)((uint64_t)q.w*l->visible/l->count):(int)(q.w/l->pages);if(width<8)width=8;if(width>q.w)width=q.w;
+  size_t position=l->scrolling?l->start:l->page,max=l->scrolling?l->count-l->visible:l->pages-1;
+  int x=q.x+(max?(int)((uint64_t)(q.w-width)*position/max):0);R(p,x,q.y,width,q.h,q.h/2,accent);
+ }
+ arrow(p,l->page_prev,-1,prev,card,accent,muted);arrow(p,l->page_next,1,next,card,accent,muted);
+ q=l->page_hint;if(l->show_hints&&q.w>=75){char hint[128];const char*page=l->page_hint_text?l->page_hint_text:"L / R Pages";const char*search=l->search_hint_text?l->search_hint_text:"- Search";
+  if(q.w>=220)snprintf(hint,sizeof hint,"%s   %s",page,search);else snprintf(hint,sizeof hint,"%s",page);
+  T(p,q.x,q.y,q.w,q.h,q.w<160?16:18,muted,PLZ_TEXT_CENTER,hint);
+ }
+}
 static void chip(const PlzPaint*p,int x,int y,int w,const char*s,uint32_t surf,uint32_t text,int r){R(p,x,y,w,42,r,surf);T(p,x,y,w,42,18,text,PLZ_TEXT_CENTER,s);}
 /* A high-contrast, five-point favourite mark drawn as geometry rather
  * than an asterisk glyph. It remains legible on dark/light artwork. */
@@ -190,9 +312,10 @@ static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radi
 }
 void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p,const char*clock,const char*date,const char*battery){
  if(!l||!p||!p->rect||!p->text||(unsigned)l->style>=PLZ_STYLE_COUNT)return;
+ AccessiblePaint ap={p,l->text_pct?l->text_pct:100};PlzPaint wrapper={a_rect,a_text,&ap,p->image?a_image:NULL};p=&wrapper;
  PlzStyle s=l->style;uint32_t bg=plz_theme_color(s,c,PLZ_BG),card=plz_theme_color(s,c,PLZ_SURFACE),txt=plz_theme_color(s,c,PLZ_TEXT),accent=plz_theme_color(s,c,PLZ_ACCENT),muted=plz_theme_color(s,c,PLZ_MUTED),line=blend(card,muted,65);
  const PlzVisualEntry*sel=e&&l->selected<count?&e[l->selected]:NULL;const char*title=sel?sel->name:(l->category&&!strncmp(l->category,"Folders",7)?"No folders - press Y to create one":"No applications");
- char page[64],status[96];snprintf(page,sizeof page,"PAGE %u / %u",l->page+1,l->pages);
+ char status[96];
  if(!clock)clock="--:--";
  if(!date)date="DATE N/A";
  if(!battery)battery="BATTERY N/A";
@@ -201,30 +324,30 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
  if(l->background_rgba&&l->background_w&&l->background_h&&p->image)p->image(p->ctx,(PlzRect){0,0,1280,720},0,l->background_rgba,l->background_w,l->background_h);
  if(l->custom){
   PlzRect q=l->status;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);T(p,q.x+10,q.y+4,q.w/2-14,q.h-8,20,txt,PLZ_TEXT_LEFT,"Plaza-NX2");T(p,q.x+q.w/2,q.y+4,q.w/2-10,q.h-8,17,muted,PLZ_TEXT_RIGHT,status);
-  q=l->info;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);T(p,q.x+10,q.y+3,q.w-20,q.h/2-3,24,txt,PLZ_TEXT_LEFT,title);T(p,q.x+10,q.y+q.h/2,q.w-20,q.h/2-3,17,muted,PLZ_TEXT_LEFT,sel?sel->kind:"Library empty");
-  q=l->actions;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);T(p,q.x+9,q.y+4,q.w/3-12,q.h-8,17,txt,PLZ_TEXT_LEFT,page);T(p,q.x+q.w/3,q.y+4,q.w-q.w/3-9,q.h-8,17,txt,PLZ_TEXT_RIGHT,"A Open  X Fav  Y Tools  + Settings");
+  q=l->info;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);T(p,q.x+10,q.y+3,q.w-20,q.h/2-3,24,txt,PLZ_TEXT_LEFT,title);T(p,q.x+10,q.y+q.h/2,q.w-150,q.h/2-3,17,muted,PLZ_TEXT_LEFT,sel?sel->kind:"Library empty");if(l->show_hints)T(p,q.x+q.w-130,q.y+q.h/2,120,q.h/2-3,17,txt,PLZ_TEXT_RIGHT,l->search_hint_text?l->search_hint_text:"- Search");
+  q=l->actions;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);
   for(unsigned i=0;i<l->capacity;i++){
-   PlzRect r=l->tiles[i];const PlzVisualEntry*en=e&&l->start+i<count?&e[l->start+i]:NULL;bool active=en&&!l->dock_focus&&l->start+i==l->selected;int b=active?(int)l->border:2;
+   PlzRect r=l->tiles[i];const PlzVisualEntry*en=e&&l->start+i<count?&e[l->start+i]:NULL;bool active=en&&!l->dock_focus&&l->start+i==l->selected;r=animated_tile(l,r,active);if(r.w<40||r.h<40)continue;int b=active?(int)l->border+(l->strong_outline?2:0):2;
    R(p,r.x,r.y,r.w,r.h,(int)l->corner,active?accent:line);R(p,r.x+b,r.y+b,r.w-2*b,r.h-2*b,(int)l->corner,card);
    if(!en)continue;
-   int label=(int)l->title_px+8;int d=r.h-label-2*b-8;if(d>r.w-2*b-8)d=r.w-2*b-8;d=d*(int)l->icon_scale/100;
+   int label=(int)l->title_px+8;int d=r.h-label-2*b-8;if(d>r.w-2*b-8)d=r.w-2*b-8;int max=d;d=d*(int)l->icon_scale/100;d=scaled_icon(l,d,max);
    if(d>0)draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+b+4,d,d},en,(int)l->corner,muted);
    T(p,r.x+b+4,r.y+r.h-b-label,r.w-2*b-8,label,(int)l->title_px,txt,PLZ_TEXT_CENTER,en->name);
    if(en->favourite)favourite_badge(p,r,b+5);
   }
-  return;
+  page_controls(l,p,card,txt,accent,muted);return;
  }
  if(s==PLZ_WII){
-  for(int y=0;y<535;y+=5)R(p,0,y,1280,1,0,blend(bg,muted,13));
-  T(p,94,5,1092,28,18,muted,PLZ_TEXT_CENTER,page);
+  for(int y=0;y<535;y+=5)R(p,0,y,1280,1,0,blend(bg,muted,13+(l->animate_background?(l->background_phase<200?l->background_phase:400-l->background_phase)/35:0)));
   R(p,0,534,1280,186,42,accent);R(p,0,543,1280,177,38,card);
   T(p,412,551,456,51,43,txt,PLZ_TEXT_CENTER,clock);
   T(p,430,606,420,25,19,muted,PLZ_TEXT_CENTER,date);
   T(p,410,639,460,35,22,txt,PLZ_TEXT_CENTER,title);
-  R(p,54,575,116,116,58,line);R(p,59,580,106,106,53,card);T(p,59,580,106,106,24,accent,PLZ_TEXT_CENTER,"Plaza");
-  R(p,1110,575,116,116,58,line);R(p,1115,580,106,106,53,card);T(p,1115,580,106,106,20,accent,PLZ_TEXT_CENTER,"Menu");
-  chip(p,200,613,176,"L   Settings",bg,txt,21);chip(p,904,613,176,"R   Library",bg,txt,21);
+  T(p,42,575,142,50,24,accent,PLZ_TEXT_CENTER,"Plaza-NX2");
+  if(l->show_hints)T(p,1098,575,152,50,17,muted,PLZ_TEXT_CENTER,"Down: Menu");
+  chip(p,200,613,176,"Settings",bg,txt,21);chip(p,904,613,176,"Library",bg,txt,21);
  }else if(s==PLZ_DS){
+  T(p,65,21,540,45,24,txt,PLZ_TEXT_LEFT,"Plaza-NX2 / Library");
   R(p,32,104,1216,466,27,blend(bg,muted,55));R(p,43,114,1194,446,19,bg);
   R(p,65,138,540,405,3,muted);R(p,71,144,528,393,0,card);
   R(p,673,138,540,405,3,muted);R(p,679,144,528,393,0,card);
@@ -235,25 +358,25 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   T(p,105,228,164,164,24,muted,PLZ_TEXT_CENTER,clock);
   T(p,290,226,279,55,34,txt,PLZ_TEXT_CENTER,clock);
   T(p,290,286,279,32,19,muted,PLZ_TEXT_CENTER,date);
-  R(p,292,326,270,62,3,bg);T(p,302,326,250,62,17,txt,PLZ_TEXT_CENTER,page);
+  R(p,292,326,270,62,3,bg);T(p,302,326,250,62,20,txt,PLZ_TEXT_CENTER,l->category?l->category:"All applications");
   T(p,91,421,488,39,24,txt,PLZ_TEXT_CENTER,title);T(p,91,465,488,32,18,muted,PLZ_TEXT_CENTER,sel?sel->kind:"Library empty");
-  chip(p,82,593,170,"L  SETUP",card,txt,0);chip(p,270,593,170,"R  LIBRARY",card,txt,0);T(p,480,593,320,42,18,txt,PLZ_TEXT_CENTER,"Plaza-NX2");chip(p,822,593,170,"Y  OPTIONS",card,txt,0);chip(p,1010,593,170,"A  OPEN",accent,card,0);
+  chip(p,82,593,170,"SETUP",card,txt,0);chip(p,270,593,170,"LIBRARY",card,txt,0);T(p,480,593,320,42,18,txt,PLZ_TEXT_CENTER,"Plaza-NX2");chip(p,822,593,170,"Y  OPTIONS",card,txt,0);chip(p,1010,593,170,"A  OPEN",accent,card,0);
  }else if(s==PLZ_3DS){
   R(p,30,18,1220,170,22,card);R(p,47,37,278,132,15,bg);
-  chip(p,63,45,245,"Theme settings",card,txt,11);chip(p,63,99,245,"Virtual folders",card,txt,11);
+  for(unsigned i=0;i<3;i++){PlzRect q;PlzDockAction a;if(plz_dock_item(s,i,&q,&a)){R(p,q.x,q.y,q.w,q.h,11,card);T(p,q.x,q.y,q.w,q.h,18,txt,PLZ_TEXT_CENTER,plz_dock_name(a));}}
   R(p,354,31,568,142,17,blend(bg,card,110));
   if(sel)draw_icon(p,(PlzRect){369,43,118,118},sel,14,muted);
   T(p,506,46,398,62,28,txt,PLZ_TEXT_LEFT,title);T(p,506,110,398,32,17,muted,PLZ_TEXT_LEFT,sel?sel->kind:"Library empty");
-  T(p,940,40,280,51,33,accent,PLZ_TEXT_RIGHT,clock);T(p,940,101,280,32,18,muted,PLZ_TEXT_RIGHT,page);
+  T(p,940,40,280,51,33,accent,PLZ_TEXT_RIGHT,clock);
   R(p,146,185,988,430,20,blend(bg,muted,50));R(p,155,194,970,412,17,blend(bg,card,125));
   for(int y=203;y<598;y+=18)R(p,170,y,939,1,0,blend(bg,card,180));
-  chip(p,36,637,190,"B  Back",card,txt,15);chip(p,1054,637,190,"A  Open",accent,card,15);T(p,300,637,680,42,17,muted,PLZ_TEXT_CENTER,"X  Favourite     Y  Options     ZL / ZR  Page");
+  chip(p,36,637,190,"B  Back",card,txt,15);chip(p,1054,637,190,"A  Open",accent,card,15);if(l->show_hints)T(p,300,637,680,42,17,muted,PLZ_TEXT_CENTER,"X  Favourite     Y  Options");
  }else if(s==PLZ_WII_U){
-  for(int i=0;i<5;i++)R(p,50+255*i,100+33*(i%2),190,190,95,blend(bg,card,110));
-  R(p,33,17,68,68,19,accent);T(p,33,17,68,68,31,card,PLZ_TEXT_CENTER,"P");T(p,117,24,200,52,25,txt,PLZ_TEXT_LEFT,"Plaza");
-  R(p,365,20,550,64,26,card);T(p,378,20,524,64,29,txt,PLZ_TEXT_CENTER,title);T(p,1010,31,235,40,18,muted,PLZ_TEXT_RIGHT,page);
+  for(int i=0;i<5;i++)R(p,50+255*i,100+33*(i%2)+(l->animate_background?(int)(l->background_phase<200?l->background_phase:400-l->background_phase)/20:0),190,190,95,blend(bg,card,110));
+  R(p,33,9,65,65,19,accent);T(p,33,9,65,65,31,card,PLZ_TEXT_CENTER,"P");T(p,110,15,225,52,25,txt,PLZ_TEXT_LEFT,"Plaza-NX2");
+  R(p,365,20,550,64,26,card);T(p,378,20,524,64,29,txt,PLZ_TEXT_CENTER,title);
   R(p,174,566,932,125,30,blend(accent,muted,65));R(p,179,572,922,113,25,card);
-  const char*names[]={"Settings","Library","Folders","Favourites","Options"};const char*marks[]={"S","L","+","*","Y"};for(int i=0;i<5;i++){int x=249+i*180;R(p,x,580,86,74,16,blend(bg,card,125));T(p,x,580,86,74,36,accent,PLZ_TEXT_CENTER,marks[i]);T(p,x-32,657,150,22,15,txt,PLZ_TEXT_CENTER,names[i]);}
+  for(unsigned i=0;i<5;i++){PlzRect q;PlzDockAction a;if(!plz_dock_item(s,i,&q,&a))continue;int x=q.x+(q.w-86)/2;R(p,x,580,86,74,16,blend(bg,card,125));dock_glyph(p,a,(PlzRect){x+20,593,46,46},accent,card);T(p,q.x,657,q.w,22,17,txt,PLZ_TEXT_CENTER,plz_dock_name(a));}
  }else if(s==PLZ_SWITCH||s==PLZ_SWITCH_2){
   bool modern=s==PLZ_SWITCH_2;
   R(p,44,28,47,47,23,accent);T(p,44,28,47,47,25,card,PLZ_TEXT_CENTER,"P");
@@ -269,28 +392,30 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
    if(focus)R(p,x-5,y-5,size+10,size+10,(size+10)/2,accent);
    R(p,x,y,size,size,size/2,card);
    static const uint32_t glyph_colors[]={0x4275cf,0xb18435,0x8971c7,0x389997,0x777e8d,0x337ce5,0xd8607b,0x777e8d};dock_glyph(p,a,(PlzRect){x+15,y+15,size-30,size-30},glyph_colors[a],card);
-   T(p,q.x,q.y+size+20,q.w,27,17,txt,PLZ_TEXT_CENTER,plz_dock_name(a));
+   T(p,q.x,q.y+size+20,q.w,27,17,txt,PLZ_TEXT_CENTER,l->text_pct>=125&&a==PLZ_DOCK_FAVOURITES?"Faves":plz_dock_name(a));
   }
   R(p,40,657,1200,1,0,line);
-  T(p,45,668,545,38,17,muted,PLZ_TEXT_LEFT,l->notice&&*l->notice?l->notice:(l->dock_focus?"Up: Applications":"Down: Menu"));
-  T(p,600,668,635,38,18,txt,PLZ_TEXT_RIGHT,"Y Library tools    X Favourite    A Open");
+  T(p,45,668,545,38,17,muted,PLZ_TEXT_LEFT,l->notice&&*l->notice?l->notice:(l->show_hints?(l->dock_focus?"Up: Applications":"Down: Menu"):""));
+  if(l->show_hints)T(p,600,668,635,38,18,txt,PLZ_TEXT_RIGHT,l->footer_hint_text?l->footer_hint_text:"Y Options    X Favourite    A Open");
 
  }
  if(l->dock_focus&&s!=PLZ_SWITCH&&s!=PLZ_SWITCH_2){PlzRect q;PlzDockAction a;if(plz_dock_item(s,l->dock_selected,&q,&a)){R(p,q.x,q.y,q.w,3,0,accent);R(p,q.x,q.y+q.h-3,q.w,3,0,accent);}}
  for(unsigned i=0;i<l->capacity;i++){
   if((s==PLZ_SWITCH||s==PLZ_SWITCH_2)&&i>=l->visible)continue;
   PlzRect r=l->tiles[i];const PlzVisualEntry*en=e&&l->start+i<count?&e[l->start+i]:NULL;bool active=en&&!l->dock_focus&&l->start+i==l->selected;
-  int radius=s==PLZ_DS?0:s==PLZ_SWITCH?3:s==PLZ_SWITCH_2?16:s==PLZ_WII?18:s==PLZ_WII_U?23:12;
+  r=animated_tile(l,r,active);if(r.w<40||r.h<40)continue;int radius=s==PLZ_DS?0:s==PLZ_SWITCH?3:s==PLZ_SWITCH_2?16:s==PLZ_WII?18:s==PLZ_WII_U?23:12;
   if(s==PLZ_WII||s==PLZ_WII_U||s==PLZ_3DS)R(p,r.x,r.y+4,r.w,r.h,radius,blend(bg,muted,72));
   R(p,r.x,r.y,r.w,r.h,radius,active?accent:line);
-  int b=active?5:2;R(p,r.x+b,r.y+b,r.w-2*b,r.h-2*b,radius>2?radius-2:0,en?card:blend(bg,card,125));
+  int b=active?(l->strong_outline?8:5):2;R(p,r.x+b,r.y+b,r.w-2*b,r.h-2*b,radius>2?radius-2:0,en?card:blend(bg,card,125));
   if(!en)continue;
-  if(s==PLZ_WII){int d=r.h-37;draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},en,12,muted);T(p,r.x+10,r.y+r.h-27,r.w-20,21,17,txt,PLZ_TEXT_CENTER,en->name);}
-  else if(s==PLZ_DS){int d=r.h-26;draw_icon(p,(PlzRect){r.x+12,r.y+13,d,d},en,0,muted);T(p,r.x+d+24,r.y+10,r.w-d-36,r.h-20,20,txt,PLZ_TEXT_LEFT,en->name);}
-  else if(s==PLZ_SWITCH||s==PLZ_SWITCH_2){int d=r.w-2*b-10;if(d>r.h-2*b-10)d=r.h-2*b-10;draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},en,s==PLZ_SWITCH_2?15:0,muted);}
-  else {int label=s==PLZ_SWITCH_2?35:25;int d=r.h-label-17;if(d>r.w-18)d=r.w-18;draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},en,s==PLZ_DS?0:s==PLZ_SWITCH_2?14:12,muted);T(p,r.x+6,r.y+r.h-label-2,r.w-12,label, s==PLZ_SWITCH_2?18:16,txt,PLZ_TEXT_CENTER,en->name);}
+  if(s==PLZ_WII){int max=r.h-35;int d=scaled_icon(l,max*90/100,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},en,12,muted);T(p,r.x+10,r.y+r.h-27,r.w-20,21,17,txt,PLZ_TEXT_CENTER,en->name);}
+  else if(s==PLZ_DS&&l->ds_asymmetric){int max=r.h-20;int d=scaled_icon(l,(r.h-26),max);draw_icon(p,(PlzRect){r.x+12,r.y+(r.h-d)/2,d,d},en,0,muted);T(p,r.x+d+24,r.y+10,r.w-d-36,r.h-20,20,txt,PLZ_TEXT_LEFT,en->name);}
+  else if(s==PLZ_DS){int label=26,d=r.h-label-12;if(d>r.w-16)d=r.w-16;if(d>240)d=240;int max=d;d=scaled_icon(l,d*90/100,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-label-d)/2,d,d},en,0,muted);T(p,r.x+5,r.y+r.h-label,r.w-10,label,r.w<130?15:19,txt,PLZ_TEXT_CENTER,en->name);}
+  else if(s==PLZ_SWITCH||s==PLZ_SWITCH_2){int d=r.w-2*b-10;if(d>r.h-2*b-10)d=r.h-2*b-10;int max=r.w-2*b-4;if(max>r.h-2*b-4)max=r.h-2*b-4;d=scaled_icon(l,d,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},en,s==PLZ_SWITCH_2?15:0,muted);}
+  else {int label=s==PLZ_SWITCH_2?35:25;int d=r.h-label-17;if(d>r.w-18)d=r.w-18;int max=r.h-label-11;if(max>r.w-12)max=r.w-12;d=scaled_icon(l,d,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},en,s==PLZ_DS?0:s==PLZ_SWITCH_2?14:12,muted);T(p,r.x+6,r.y+r.h-label-2,r.w-12,label, s==PLZ_SWITCH_2?18:16,txt,PLZ_TEXT_CENTER,en->name);}
   if(en->favourite)favourite_badge(p,r,b+5);
  }
+ page_controls(l,p,card,txt,accent,muted);
 }
 
 void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p){plz_menu_paint_status(l,c,e,count,p,NULL,NULL,NULL);}

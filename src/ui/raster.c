@@ -2,9 +2,17 @@
  * Original clipped software raster callbacks, independently written. */
 #include "raster.h"
 #include <string.h>
+#include <stdatomic.h>
 #include "plaza_font.inc"
 #define GLYPH_MAX 64
 #define LABEL_CAP 1024
+#define GLYPH_CACHE_SLOTS 64u
+/* Bounded process-local cache (~256 KiB), exact original glyph alpha.
+ * Native UI has one render thread. A concurrent host renderer never waits:
+ * if the cache lock is busy, it decodes locally instead. No heap per glyph. */
+typedef struct {const PlzGlyph*key;uint8_t alpha[GLYPH_MAX*GLYPH_MAX];} GlyphCacheSlot;
+static GlyphCacheSlot glyph_cache[GLYPH_CACHE_SLOTS];
+static atomic_flag glyph_cache_lock=ATOMIC_FLAG_INIT;
 static int min_i(int a,int b){return a<b?a:b;}
 static int max_i(int a,int b){return a>b?a:b;}
 bool plz_raster_init(PlzRaster*r,void*p,size_t stride,int w,int h){
@@ -86,6 +94,17 @@ static bool unpack(const PlzGlyph*g,uint8_t*alpha){
  }
  return pos==total;
 }
+static bool cached_alpha(const PlzGlyph*g,uint8_t*alpha){
+ size_t total=(size_t)g->w*g->h;
+ if(g->w>GLYPH_MAX||g->h>GLYPH_MAX)return false;
+ /* Mix high and low bits so ASCII/extended glyphs do not always collide. */
+ unsigned slot=(unsigned)((g->cp*UINT32_C(2654435761))>>26)&(GLYPH_CACHE_SLOTS-1u);
+ if(atomic_flag_test_and_set_explicit(&glyph_cache_lock,memory_order_acquire))return unpack(g,alpha);
+ GlyphCacheSlot*c=&glyph_cache[slot];bool ok=true;
+ if(c->key!=g){c->key=NULL;ok=unpack(g,c->alpha);if(ok)c->key=g;}
+ if(ok)memcpy(alpha,c->alpha,total);
+ atomic_flag_clear_explicit(&glyph_cache_lock,memory_order_release);return ok;
+}
 static void mix_pixel(uint8_t*p,uint32_t c,unsigned a){
  if(!a)return;
  const unsigned inv=255-a;
@@ -108,7 +127,7 @@ static void draw_glyph(PlzRaster*r,PlzRect clip,const PlzGlyph*g,int pen,int bas
  int x=pen+g->x*size/PLZ_FONT_SIZE,y=baseline+g->y*size/PLZ_FONT_SIZE;
  int x0=max_i(x,clip.x),x1=min_i(x+w,clip.x+clip.w),y0=max_i(y,clip.y),y1=min_i(y+h,clip.y+clip.h);
  if(x0>=x1||y0>=y1)return;
- uint8_t alpha[GLYPH_MAX*GLYPH_MAX];if(!unpack(g,alpha))return;
+ uint8_t alpha[GLYPH_MAX*GLYPH_MAX];if(!cached_alpha(g,alpha))return;
  for(int py=y0;py<y1;py++){
   uint8_t*dst=r->pixels+(size_t)py*r->stride+(size_t)x0*4;
   for(int px=x0;px<x1;px++,dst+=4)mix_pixel(dst,c,sample(alpha,g->w,g->h,px-x,py-y,w,h));
@@ -134,13 +153,17 @@ static void draw_text(void*ctx,PlzRect logical,int font_px,uint32_t color,PlzTex
  for(size_t i=0;i<count;i++){draw_glyph(r,clip,run[i],pen,baseline,size,color);pen+=advance(run[i],size);}
  if(truncate)for(unsigned i=0;i<3;i++){draw_glyph(r,clip,dot,pen,baseline,size,color);pen+=advance(dot,size);}
 }
-static unsigned image_component(const uint8_t*src,unsigned w,unsigned h,int x,int y,int dw,int dh,unsigned c){
- int sx=(int)(((int64_t)2*x+1)*w*128/dw-128),sy=(int)(((int64_t)2*y+1)*h*128/dh-128);
- sx=max_i(0,min_i(sx,((int)w-1)*256));sy=max_i(0,min_i(sy,((int)h-1)*256));
- int ix=sx/256,iy=sy/256,fx=sx%256,fy=sy%256,nx=min_i(ix+1,(int)w-1),ny=min_i(iy+1,(int)h-1);
- unsigned a=(unsigned)src[((size_t)iy*w+ix)*4+c]*(256-fx)+(unsigned)src[((size_t)iy*w+nx)*4+c]*fx;
- unsigned b=(unsigned)src[((size_t)ny*w+ix)*4+c]*(256-fx)+(unsigned)src[((size_t)ny*w+nx)*4+c]*fx;
- return (a*(256-fy)+b*fy+32768)/65536;
+typedef struct {unsigned lo,hi,frac;} AxisSample;
+static AxisSample image_axis(int coordinate,unsigned size,int destination){
+ int pos=(int)(((int64_t)2*coordinate+1)*size*128/destination-128);
+ pos=max_i(0,min_i(pos,((int)size-1)*256));
+ unsigned lo=(unsigned)pos/256u;
+ return (AxisSample){lo,lo+1u<size?lo+1u:lo,(unsigned)pos%256u};
+}
+static unsigned image_component(const uint8_t*a,const uint8_t*b,const uint8_t*c,const uint8_t*d,unsigned fx,unsigned fy,unsigned channel){
+ unsigned top=(unsigned)a[channel]*(256-fx)+(unsigned)b[channel]*fx;
+ unsigned bottom=(unsigned)c[channel]*(256-fx)+(unsigned)d[channel]*fx;
+ return (top*(256-fy)+bottom*fy+32768)/65536;
 }
 static void draw_image(void*ctx,PlzRect logical,int radius,const uint8_t*rgba,unsigned w,unsigned h){
  PlzRaster*r=ctx;PlzRect p;if(!r||!r->pixels||!rgba||!w||!h||w>2048||h>2048||!map_rect(r,logical,&p))return;
@@ -148,13 +171,18 @@ static void draw_image(void*ctx,PlzRect logical,int radius,const uint8_t*rgba,un
  if(dw<=0||dh<=0)return;
  PlzRect fit={p.x+(p.w-dw)/2,p.y+(p.h-dh)/2,dw,dh};PlzRect q=clip_view(r,fit);
  int round=min_i(max_i(0,min_i(radius,8192))*r->view_h/PLZ_VIEW_H,min_i(p.w,p.h)/2);
- for(int y=q.y;y<q.y+q.h;y++)for(int x=q.x;x<q.x+q.w;x++){
+ for(int y=q.y;y<q.y+q.h;y++){
+  AxisSample sy=image_axis(y-fit.y,h,dh);const uint8_t*top=rgba+(size_t)sy.lo*w*4,*bottom=rgba+(size_t)sy.hi*w*4;
+  for(int x=q.x;x<q.x+q.w;x++){
   int lx=x-p.x,ly=y-p.y,dx=lx<round?round-1-lx:lx>=p.w-round?lx-(p.w-round):0,dy=ly<round?round-1-ly:ly>=p.h-round?ly-(p.h-round):0;
   if(dx&&dy&&dx*dx+dy*dy>round*round)continue;
   if(dw==(int)w&&dh==(int)h){const uint8_t*src=rgba+((size_t)(y-fit.y)*w+(size_t)(x-fit.x))*4;uint8_t*dst=r->pixels+(size_t)y*r->stride+(size_t)x*4;if(src[3]==255){memcpy(dst,src,4);continue;}mix_pixel(dst,((uint32_t)src[0]<<16)|((uint32_t)src[1]<<8)|src[2],src[3]);continue;}
-  unsigned a=image_component(rgba,w,h,x-fit.x,y-fit.y,dw,dh,3);
-  uint32_t c=(image_component(rgba,w,h,x-fit.x,y-fit.y,dw,dh,0)<<16)|(image_component(rgba,w,h,x-fit.x,y-fit.y,dw,dh,1)<<8)|image_component(rgba,w,h,x-fit.x,y-fit.y,dw,dh,2);
-  mix_pixel(r->pixels+(size_t)y*r->stride+(size_t)x*4,c,a);
+  AxisSample sx=image_axis(x-fit.x,w,dw);const uint8_t*a=top+(size_t)sx.lo*4,*b=top+(size_t)sx.hi*4,*c=bottom+(size_t)sx.lo*4,*d=bottom+(size_t)sx.hi*4;
+  unsigned alpha=image_component(a,b,c,d,sx.frac,sy.frac,3);if(!alpha)continue;
+  uint8_t*dst=r->pixels+(size_t)y*r->stride+(size_t)x*4;
+  uint32_t color=(image_component(a,b,c,d,sx.frac,sy.frac,0)<<16)|(image_component(a,b,c,d,sx.frac,sy.frac,1)<<8)|image_component(a,b,c,d,sx.frac,sy.frac,2);
+  if(alpha==255){dst[0]=(uint8_t)(color>>16);dst[1]=(uint8_t)(color>>8);dst[2]=(uint8_t)color;dst[3]=255;}else mix_pixel(dst,color,alpha);
+  }
  }
 }
 PlzPaint plz_raster_paint(PlzRaster*r){return(PlzPaint){draw_rect,draw_text,r,draw_image};}

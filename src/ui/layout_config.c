@@ -10,27 +10,27 @@
 #include <unistd.h>
 #include <limits.h>
 #define MAX_TEXT 4096
-#define FIELD_COUNT 26
-static const char*keys[FIELD_COUNT]={"enabled","columns","rows","gap","icon_percent","title_px","corner_radius","selection_border","3ds_columns","3ds_rows","grid_x","grid_y","grid_w","grid_h","info_x","info_y","info_w","info_h","status_x","status_y","status_w","status_h","actions_x","actions_y","actions_w","actions_h"};
-static const char*labels[FIELD_COUNT]={"Custom layout","Columns","Rows","Icon spacing","Icon scale (%)","Title text size","Rounded corners","Selection border","3DS columns","3DS rows","Grid X","Grid Y","Grid width","Grid height","Detail X","Detail Y","Detail width","Detail height","Status X","Status Y","Status width","Status height","Actions X","Actions Y","Actions width","Actions height"};
+#define FIELD_COUNT 28
+static const char*keys[FIELD_COUNT]={"enabled","columns","rows","gap","icon_percent","title_px","corner_radius","selection_border","3ds_columns","3ds_rows","grid_x","grid_y","grid_w","grid_h","info_x","info_y","info_w","info_h","status_x","status_y","status_w","status_h","actions_x","actions_y","actions_w","actions_h","ds_columns","ds_rows"};
+static const char*labels[FIELD_COUNT]={"Custom layout","Columns","Rows","Icon spacing","Icon scale (%)","Title text size","Rounded corners","Selection border","3DS columns","3DS rows","Grid X","Grid Y","Grid width","Grid height","Detail X","Detail Y","Detail width","Detail height","Status X","Status Y","Status width","Status height","Actions X","Actions Y","Actions width","Actions height","DS columns","DS rows"};
 size_t plz_layout_field_count(void){return FIELD_COUNT;}
 const char*plz_layout_field_name(size_t i){return i<FIELD_COUNT?labels[i]:"";}
 static PlzRect*region(PlzLayoutSpec*s,size_t i){switch((i-10)/4){case 0:return &s->grid;case 1:return &s->info;case 2:return &s->status;default:return &s->actions;}}
 static int get_rect(PlzRect r,size_t field){return field==0?r.x:field==1?r.y:field==2?r.w:r.h;}
 int plz_layout_field_value(const PlzLayoutSpec*s,size_t i){
  if(!s||i>=FIELD_COUNT)return 0;
- switch(i){case 0:return s->enabled;case 1:return (int)s->cols;case 2:return (int)s->rows;case 3:return (int)s->gap;case 4:return (int)s->icon_scale;case 5:return (int)s->title_px;case 6:return (int)s->corner;case 7:return (int)s->border;case 8:return (int)s->ds3_cols;case 9:return (int)s->ds3_rows;default:{
+ switch(i){case 0:return s->enabled;case 1:return (int)s->cols;case 2:return (int)s->rows;case 3:return (int)s->gap;case 4:return (int)s->icon_scale;case 5:return (int)s->title_px;case 6:return (int)s->corner;case 7:return (int)s->border;case 8:return (int)s->ds3_cols;case 9:return (int)s->ds3_rows;case 26:return (int)s->ds_cols;case 27:return (int)s->ds_rows;default:{
   PlzRect r=i<14?s->grid:i<18?s->info:i<22?s->status:s->actions;return get_rect(r,(i-10)%4);}
  }
 }
 static bool set(PlzLayoutSpec*s,size_t i,int n){
  if(!s||i>=FIELD_COUNT||n<0||n>1280)return false;
- switch(i){case 0:if(n>1)return false;s->enabled=n!=0;break;case 1:s->cols=(unsigned)n;break;case 2:s->rows=(unsigned)n;break;case 3:s->gap=(unsigned)n;break;case 4:s->icon_scale=(unsigned)n;break;case 5:s->title_px=(unsigned)n;break;case 6:s->corner=(unsigned)n;break;case 7:s->border=(unsigned)n;break;case 8:s->ds3_cols=(unsigned)n;break;case 9:s->ds3_rows=(unsigned)n;break;default:{PlzRect*r=region(s,i);switch((i-10)%4){case 0:r->x=n;break;case 1:r->y=n;break;case 2:r->w=n;break;default:r->h=n;}}}
+ switch(i){case 0:if(n>1)return false;s->enabled=n!=0;break;case 1:s->cols=(unsigned)n;break;case 2:s->rows=(unsigned)n;break;case 3:s->gap=(unsigned)n;break;case 4:s->icon_scale=(unsigned)n;break;case 5:s->title_px=(unsigned)n;break;case 6:s->corner=(unsigned)n;break;case 7:s->border=(unsigned)n;break;case 8:s->ds3_cols=(unsigned)n;break;case 9:s->ds3_rows=(unsigned)n;break;case 26:s->ds_cols=(unsigned)n;break;case 27:s->ds_rows=(unsigned)n;break;default:{PlzRect*r=region(s,i);switch((i-10)%4){case 0:r->x=n;break;case 1:r->y=n;break;case 2:r->w=n;break;default:r->h=n;}}}
  return true;
 }
 bool plz_layout_adjust(PlzLayoutSpec*s,size_t i,int direction){
  if(!s||!direction||i>=FIELD_COUNT)return false;
- PlzLayoutSpec candidate=*s;int step=i>=10?10:i==4?5:i==3||i==6?2:1;
+ PlzLayoutSpec candidate=*s;int step=i>=10&&i<26?10:i==4?5:i==3||i==6?2:1;
  int n=i==0?!s->enabled:plz_layout_field_value(s,i)+(direction>0?step:-step);
  if(!set(&candidate,i,n)||!plz_layout_valid(&candidate))return false;
  *s=candidate;return true;
