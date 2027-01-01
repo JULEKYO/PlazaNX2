@@ -23,7 +23,7 @@ Requested for Plaza-NX2, NX2 BreRun and official kaiHEN.
   automatic modification of another app's configuration.
 
 ## R12 implementation status
-The Settings menu now has a dedicated Updates screen, reachable via Y, then
+The Settings menu now has a dedicated Updates screen, reachable via PLUS, then
 Updates. It lists all three components, official source URLs, installed/latest
 versions and explicit unknown or error states. X performs a release check only
 if the native HTTPS transport was built and can initialize; A on BreRun

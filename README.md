@@ -21,7 +21,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Feature | Development status |
 |---|---|
 | Six distinct console-inspired layouts and customizable RGB colors | Host-tested |
-| Homebrew discovery, favourites, virtual folders and categories | Host-tested core; folder editor in development |
+| Homebrew discovery, favourites, virtual folders and categories | Host-tested core and controller folder editor |
 | NRO, NUP, NSP, NSZ and XCI inventory | Read-only header recognition; host-tested |
 | Switch 1 / Switch 2 / unknown game categories | Metadata-provider interface tested; native enumeration pending |
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |

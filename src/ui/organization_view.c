@@ -1,0 +1,35 @@
+/* SPDX-License-Identifier: ISC */
+#include "organization_view.h"
+#include <stdio.h>
+static void rect(const PlzPaint*p,int x,int y,int w,int h,int r,uint32_t c){p->rect(p->ctx,(PlzRect){x,y,w,h},r,c);}
+static void txt(const PlzPaint*p,int x,int y,int w,int h,int sz,uint32_t c,const char*s){p->text(p->ctx,(PlzRect){x,y,w,h},sz,c,PLZ_TEXT_LEFT,s);}
+static void row(const PlzPaint*p,int y,const char*s,bool active,uint32_t accent,uint32_t surface,uint32_t text){
+ rect(p,65,y,1150,55,12,active?accent:surface);rect(p,69,y+4,1142,47,9,surface);txt(p,88,y+6,1100,43,22,text,s);
+}
+void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+ if(!o||!l||!p||!p->text||!p->rect)return;
+ uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ rect(p,0,0,1280,720,0,bg);txt(p,65,20,1150,57,32,text,"Plaza-NX2 / Library tools");
+ const char*help="D-pad  Select     A  Confirm     B  Cancel";
+ if(o->stage==PLZ_ORG_ACTIONS||o->stage==PLZ_ORG_FOLDER_PICK){
+  size_t n=o->stage==PLZ_ORG_ACTIONS?o->count:plz_folder_count(l)+1;
+  size_t start=(o->selected/8)*8;
+  for(size_t j=start;j<n&&j<start+8;j++){
+   const PlzFolder*f=o->stage==PLZ_ORG_FOLDER_PICK&&j?plz_folder_at(l,j-1):NULL;
+   const char*s=o->stage==PLZ_ORG_ACTIONS?plz_org_action_name(o->actions[j]):f?f->name:"No folder";
+   row(p,98+(int)(j-start)*61,s,j==o->selected,accent,surface,text);
+  }
+  char page[64];snprintf(page,sizeof page,"PAGE %zu / %zu",n?start/8+1:0,(n+7)/8);txt(p,65,590,1150,32,18,text,page);
+ }else if(o->stage==PLZ_ORG_NAME){
+  txt(p,65,82,1150,40,22,text,o->pending==PLZ_ORG_CREATE?"New folder name":"Rename folder");
+  rect(p,65,128,1150,58,14,surface);txt(p,80,132,1120,50,24,text,*o->name?o->name:"Enter a name");
+  for(size_t i=0;i<plz_org_key_count();i++){int x=65+(int)(i%8)*145,y=211+(int)(i/8)*67;rect(p,x,y,135,58,12,i==o->selected?accent:surface);txt(p,x+10,y+5,115,48,20,text,plz_org_key(i));}
+  help="D-pad  Select    A  Type    X  Backspace    +  Save    B  Cancel";
+ }else if(o->stage==PLZ_ORG_CONFIRM){
+  txt(p,65,100,1150,62,28,text,"Delete this virtual folder?");
+  txt(p,65,167,1150,45,20,text,"Its applications and games remain on the SD card.");
+  row(p,240,"Cancel",o->selected==0,accent,surface,text);row(p,309,"Delete virtual folder only",o->selected==1,accent,surface,text);
+ }
+ if(o->result!=PLZ_OK)txt(p,65,628,1150,28,17,text,o->result==PLZ_EXISTS?"Name already exists":o->result==PLZ_LIMIT?"Limit reached":"Action rejected");
+ txt(p,65,667,1150,35,18,text,help);
+}

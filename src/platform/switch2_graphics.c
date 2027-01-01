@@ -16,6 +16,7 @@
 #include "raster.h"
 #include "update_view.h"
 #include "release_transport.h"
+#include "organization_view.h"
 #ifndef PLZ_FRAME_WIDTH
 #define PLZ_FRAME_WIDTH 1280
 #define PLZ_FRAME_HEIGHT 720
@@ -33,6 +34,7 @@ typedef struct {
  bool show_editor,show_settings,show_updates;
  unsigned settings_selected;
  PlzUpdateCenter updates;
+ PlzOrganization organization;
  PlzReleaseTransport *release_check;
  bool update_network;
  char notice[128];
@@ -92,7 +94,25 @@ static void release_begin(View*v){
   snprintf(v->notice,sizeof v->notice,"Verified HTTPS transport unavailable");
  }
 }
+static void organization_result(View*v,PlzSession*s,PlzOrgOutcome r,bool dir_ok){
+ if(r==PLZ_ORG_CHANGED){
+  PlzConfigResult saved=dir_ok?plz_session_save(s):PLZ_CONFIG_IO;
+  snprintf(v->notice,sizeof v->notice,"%s",saved==PLZ_CONFIG_OK?"Library changes saved":"Library changed in memory - not saved");
+  entries(v,s);
+ }else if(r==PLZ_ORG_VIEW_CHANGED){entries(v,s);snprintf(v->notice,sizeof v->notice,"Sort changed for this session");}
+}
 static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
+ if(v->organization.stage!=PLZ_ORG_CLOSED){
+  PlzLibrary*l=plz_session_library(s);
+  if(keys&HidNpadButton_B){plz_org_cancel(&v->organization);return false;}
+  if(keys&HidNpadButton_X)plz_org_backspace(&v->organization);
+  if(keys&HidNpadButton_Plus){organization_result(v,s,plz_org_finish_name(&v->organization,&v->library_view,l),dir_ok);return false;}
+  int dx=!!(keys&HidNpadButton_AnyRight)-!!(keys&HidNpadButton_AnyLeft);
+  int dy=!!(keys&HidNpadButton_AnyDown)-!!(keys&HidNpadButton_AnyUp);
+  if(dx||dy)plz_org_move(&v->organization,l,dx,dy);
+  if(keys&HidNpadButton_A)organization_result(v,s,plz_org_accept(&v->organization,&v->library_view,l),dir_ok);
+  return false;
+ }
  if(v->show_updates){
   if(keys&HidNpadButton_B){if(v->release_check){release_stop(v);for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)if(v->updates.row[i].status==PLZ_UPDATE_CHECKING)plz_update_error(&v->updates,(PlzUpdateComponent)i);}v->show_updates=false;v->show_settings=true;return false;}
   if(keys&HidNpadButton_X){release_begin(v);return false;}
@@ -111,10 +131,13 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  }
  if(v->show_settings){
   if(keys&HidNpadButton_B){v->show_settings=false;return false;}
-  if(keys&(HidNpadButton_Up|HidNpadButton_Down))v->settings_selected=1-v->settings_selected;
+  if(keys&HidNpadButton_Up)v->settings_selected=(v->settings_selected+3)%4;
+  if(keys&HidNpadButton_Down)v->settings_selected=(v->settings_selected+1)%4;
   if(keys&HidNpadButton_A){
    v->show_settings=false;
-   if(v->settings_selected)v->show_updates=true;
+   if(v->settings_selected==1)v->show_updates=true;
+   else if(v->settings_selected==2){(void)plz_session_rescan(s);v->library_view.selected=0;entries(v,s);}
+   else if(v->settings_selected==3)return true;
    else{v->editing=v->appearance;plz_color_editor_start(&v->editor);v->show_editor=true;}
   }
   return false;
@@ -146,12 +169,11 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   }
   entries(v,s);return false;
  }
- if(keys&HidNpadButton_Y){
-  v->show_settings=true;v->settings_selected=0;return false;
- }
+ if(keys&HidNpadButton_Plus){v->show_settings=true;v->settings_selected=0;return false;}
+ if(keys&(HidNpadButton_Y|HidNpadButton_Minus)){plz_org_open(&v->organization,&v->library_view,l);return false;}
  if(keys&HidNpadButton_L)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+PLZ_STYLE_COUNT-1)%PLZ_STYLE_COUNT));
  if(keys&HidNpadButton_R)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+1)%PLZ_STYLE_COUNT));
- if(keys&HidNpadButton_Minus){(void)plz_session_rescan(s);v->library_view.selected=0;entries(v,s);}
+ 
  int dx=!!(keys&HidNpadButton_AnyRight)-!!(keys&HidNpadButton_AnyLeft);
  int dy=!!(keys&HidNpadButton_AnyDown)-!!(keys&HidNpadButton_AnyUp);
  int p=!!(keys&HidNpadButton_ZR)-!!(keys&HidNpadButton_ZL);
@@ -177,14 +199,15 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  int band=PLZ_FRAME_HEIGHT/16;
  if(!plz_raster_init(&menu,(uint8_t*)pixels+(size_t)band*stride,stride,PLZ_FRAME_WIDTH,PLZ_FRAME_HEIGHT-2*band))return false;
  PlzPaint p=plz_raster_paint(&menu),overlay=plz_raster_paint(&full);
- if(v->show_updates)plz_update_paint(&v->updates,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ if(v->organization.stage!=PLZ_ORG_CLOSED)plz_org_paint(&v->organization,plz_session_library(s),&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
+ else if(v->show_updates)plz_update_paint(&v->updates,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_settings)plz_settings_paint(v->settings_selected,&p,v->appearance.style,&v->appearance.palettes[v->appearance.style]);
  else if(v->show_editor)plz_color_editor_paint(&v->editing,&v->editor,&p);
  else if(plz_menu_layout(v->appearance.style,v->count,v->selected,&layout))
   plz_menu_paint(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p);
- label(&overlay,12,2,1256,40,18,0xf4f7ff,v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
-   "A Save colors | B Cancel | + Exit":
-   "L/R Style | D-pad Move | ZL/ZR Page | B View | X Favourite | Y Settings | A Open | - Rescan | + Exit");
+ label(&overlay,12,2,1256,40,18,0xf4f7ff,v->organization.stage!=PLZ_ORG_CLOSED?"Library tools | A Confirm | B Cancel":v->show_updates?"Updates | X Check releases | A Open existing BreRun | B Back":v->show_settings?"Settings | A Open | B Back":v->show_editor?
+   "A Save colors | B Cancel":
+   "L/R Style | D-pad Move | ZL/ZR Page | B View | X Favourite | Y / - Library tools | A Open | + Settings");
  PlzScanStats stat=plz_session_scan_stats(s);char text[160];
  snprintf(text,sizeof text,"%s | %zu visible | %" PRIu64 " scanned | %s",view_name(v->library_view.kind),v->count,stat.visited,*v->notice?v->notice:"No NUP launch or FPS claim");
  label(&overlay,12,678,1256,40,16,0xf4f7ff,text);return true;
@@ -209,7 +232,7 @@ int main(void){
  PadState pad;padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);
  while(appletMainLoop()){
   padUpdate(&pad);u64 keys=padGetButtonsDown(&pad);
-  if(keys&HidNpadButton_Plus)break;
+  
   if(plz_session_scan_state(s)==PLZ_SCAN_ACTIVE)plz_session_tick(s,4);
   if(v->last_candidates!=plz_session_scan_stats(s).candidates)entries(v,s);
   if(handle(v,s,keys,dir_ok))break;
