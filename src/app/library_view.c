@@ -33,7 +33,7 @@ static int compare(const PlzLibraryView*v,const PlzLibrary*l,size_t a,size_t b){
  }else{
   const PlzEntry*pa=plz_entry_at(l,a),*pb=plz_entry_at(l,b);
   if(v->sort==PLZ_SORT_FAVOURITES&&pa->favourite!=pb->favourite)return pa->favourite?-1:1;
-  order=folded_compare(pa->name,pb->name);if(!order)order=folded_compare(pa->path,pb->path);
+  order=folded_compare(plz_entry_display_name(pa),plz_entry_display_name(pb));if(!order)order=folded_compare(pa->path,pb->path);
  }
  if(v->sort==PLZ_SORT_NAME_DESC)order=-order;
  return order?order:(a>b)-(a<b);

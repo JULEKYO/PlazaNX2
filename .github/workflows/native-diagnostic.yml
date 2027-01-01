@@ -1,5 +1,5 @@
 name: Native Switch 2 diagnostic
-# Compile local theme-background loader and raster integration.
+# Compile alias-aware library, migrated configuration and folder palette editor.
 # One automatic smoke build when this workflow is introduced/changed;
 # subsequent diagnostics can be dispatched manually. No release deployment.
 on:

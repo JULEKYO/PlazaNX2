@@ -70,6 +70,31 @@ int main(void){
  bytes(btmp,marker,sizeof marker);assert(plz_library_save(l,dir)==PLZ_CONFIG_IO);assert(!unlink(btmp));
  assert(!unlink(p));assert(!symlink(outside,p));assert(plz_library_save(l,dir)==PLZ_CONFIG_INVALID);assert(plz_library_load(loaded,dir)==PLZ_CONFIG_BACKUP);assert(!unlink(p));
  prior=readall(outside,&bn);assert(bn==sizeof marker&&!memcmp(prior,marker,bn));free(prior);
+ /* V3 aliases preserve original discovered name, identity and user organization. */
+ assert(plz_entry_alias(l,a,"My app")==PLZ_OK);
+ assert(plz_entry_alias(l,a,"bad/path")==PLZ_INVALID);
+ assert(plz_folder_color(l,g,0x33aabb)==PLZ_OK);
+ assert(plz_folder_color(l,g,0xff000000)==PLZ_INVALID);
+ assert(plz_entry_discover_installed(l,0x1234,"Installed game",PLZ_PLATFORM_SWITCH1)==PLZ_OK);
+ assert(plz_entry_alias(l,"title:0000000000001234","Console game")==PLZ_OK);
+ assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);
+ assert(plz_library_load(loaded,dir)==PLZ_CONFIG_OK);
+ assert(plz_folder_at(loaded,1)->color==0x33aabb);
+ assert(!strcmp(plz_entry_display_name(plz_entry_find(loaded,a)),"My app"));
+ assert(!strcmp(plz_entry_find(loaded,a)->name,"A title")&&plz_entry_find(loaded,a)->favourite&&plz_entry_find(loaded,a)->folder==g);
+ assert(!strcmp(plz_entry_display_name(plz_entry_find(loaded,b)),"B title"));
+ assert(plz_entry_discover(loaded,a,"Refreshed metadata",PLZ_HOME_BREW)==PLZ_OK);
+ assert(!strcmp(plz_entry_display_name(plz_entry_find(loaded,a)),"My app"));
+ assert(!strcmp(plz_entry_display_name(plz_entry_find(loaded,"title:0000000000001234")),"Console game"));
+ assert(plz_entry_alias(loaded,a,"")==PLZ_OK&&!strcmp(plz_entry_display_name(plz_entry_find(loaded,a)),"Refreshed metadata"));
+ /* A valid CRC cannot make a malformed alias acceptable. */
+ size_t v3n;unsigned char*v3=readall(p,&v3n);assert(!memcmp(v3,"PLZLIB03",8));
+ size_t first=24;for(unsigned i=0;i<2;i++)first+=12+u32(v3+first+8);
+ size_t ali=first+16+u32(v3+first+12);ali+=4+u32(v3+ali);assert(u32(v3+ali)==6);
+ v3[ali+4]='/';fixcrc(v3,v3n);bytes(p,v3,v3n);assert(!unlink(bak));
+ assert(plz_library_load(sentinel,dir)==PLZ_CONFIG_INVALID);assert_sentinel(sentinel);
+ free(v3);assert(!unlink(p));bytes(p,good,n);assert(plz_library_load(loaded,dir)==PLZ_CONFIG_OK);
+ assert(plz_library_save(l,dir)==PLZ_CONFIG_OK);assert(!unlink(p));
  free(good);free(bad);plz_library_free(l);plz_library_free(loaded);plz_library_free(sentinel);
  assert(!unlink(bak)&&!unlink(outside)&&!rmdir(dir));
  puts("PASS versioned config roundtrip, stable IDs, CRC, validated duplicate/unknown fields, rollback, backup/recovery, exclusive temps, symlink/other-save guard");

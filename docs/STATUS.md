@@ -11,7 +11,7 @@ production readiness.
 | Themes/custom layouts | Per-style RGB editor, declarative custom layouts, controller geometry editor and persistent 3DS density; local PNG/JPEG background reload and actual raster output | External fonts, animations and advanced buttons |
 | Directory/config | Dedicated guarded config and backup, read-only discovery | Final packaging and safe migration of Plaza preferences |
 | Audio | Bounded stream PCM WAV mixer, actual native audout worker control flow, saved independent gains, theme reload | Native compile/playback, local track selection, live device tests |
-| Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools | Folder icons/colors/styles, manual/recent sort, custom entry aliases, touch controls |
+| Organization | Virtual folders/favourites/hidden/sort core, controller category cycle, favourite save; real create/rename/delete/move/hide tools, display aliases and folder color presets | Folder icons/styles, manual/recent sort, touch controls |
 | Game library | NUP/NSP/NSZ/XCI header inventory, typed installed-title identity, system NS provider and returned control metadata; recorded system title request | Native service verification, split sets, compressed titles, archive platform metadata; NUP default metadata and icon read tested, device verification of local icon rendering |
 | BreRun | Documented ordinary NRO shortcut handoff and original backend UI as an option | Exact supported native game launch and return validation, same profile/mode/slot |
 | Overlay & exit | Explicit normal NRO cleanup and return; backend overlay limitation documented | Supported backend session tests and accepted runtime overlay/return capability |

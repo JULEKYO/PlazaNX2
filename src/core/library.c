@@ -72,9 +72,12 @@ static ptrdiff_t folder_index(const PlzLibrary*l,uint32_t id){if(!l||!id)return 
 static bool folder_name_exists(const PlzLibrary*l,const char*n,uint32_t ignore){for(size_t i=0;i<l->folder_count;i++)if(l->folders[i].id!=ignore&&equal_fold(l->folders[i].name,n))return true;return false;}
 PlzResult plz_folder_create(PlzLibrary*l,const char*n,uint32_t color,uint32_t*id){if(!l||!id||!valid_name(n))return PLZ_INVALID;if(folder_name_exists(l,n,0))return PLZ_EXISTS;if(l->folder_count==PLZ_FOLDER_MAX||l->next_folder==0)return PLZ_LIMIT;PlzFolder*f=&l->folders[l->folder_count++];f->id=l->next_folder++;strcpy(f->name,n);f->color=color;*id=f->id;return PLZ_OK;}
 PlzResult plz_folder_rename(PlzLibrary*l,uint32_t id,const char*n){if(!l||!valid_name(n)||!id)return PLZ_INVALID;ptrdiff_t i=folder_index(l,id);if(i<0)return PLZ_NOT_FOUND;if(folder_name_exists(l,n,id))return PLZ_EXISTS;strcpy(l->folders[i].name,n);return PLZ_OK;}
+PlzResult plz_folder_color(PlzLibrary*l,uint32_t id,uint32_t color){if(!l||!id||color>0xffffff)return PLZ_INVALID;ptrdiff_t i=folder_index(l,id);if(i<0)return PLZ_NOT_FOUND;l->folders[i].color=color;return PLZ_OK;}
 PlzResult plz_folder_delete(PlzLibrary*l,uint32_t id){if(!l||!id)return PLZ_INVALID;ptrdiff_t n=folder_index(l,id);if(n<0)return PLZ_NOT_FOUND;for(size_t i=0;i<l->count;i++)if(l->entries[i].folder==id)l->entries[i].folder=0;memmove(&l->folders[n],&l->folders[n+1],(l->folder_count-(size_t)n-1)*sizeof(PlzFolder));l->folder_count--;return PLZ_OK;}
 PlzResult plz_entry_folder(PlzLibrary*l,const char*p,uint32_t id){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(id&&folder_index(l,id)<0)return PLZ_NOT_FOUND;l->entries[i].folder=id;return PLZ_OK;}
 PlzResult plz_entry_favourite(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;l->entries[i].favourite=v;return PLZ_OK;}
+const char *plz_entry_display_name(const PlzEntry*e){return !e?"":*e->alias?e->alias:e->name;}
+PlzResult plz_entry_alias(PlzLibrary*l,const char*p,const char*a){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(!a||(*a&&!valid_name(a)))return PLZ_INVALID;memmove(l->entries[i].alias,a,strlen(a)+1);return PLZ_OK;}
 PlzResult plz_entry_hidden(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;l->entries[i].hidden=v;return PLZ_OK;}
 
 /* V1 configuration codec: explicit little-endian lengths, bounded counts,
@@ -105,10 +108,11 @@ static uint32_t get32(Codec*c){
  unsigned char b[4]={0};read_bytes(c,b,4);return (uint32_t)b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24);
 }
 static void putstr(Codec*c,const char*s){size_t n=strlen(s);put32(c,(uint32_t)n);write_bytes(c,s,n);}
-static bool getstr(Codec*c,char*s,size_t cap){
- uint32_t n=get32(c);if(!c->ok||!n||n>=cap){c->ok=false;return false;}
+static bool getstr_optional(Codec*c,char*s,size_t cap,bool optional){
+ uint32_t n=get32(c);if(!c->ok||(!n&&!optional)||n>=cap){c->ok=false;return false;}
  read_bytes(c,s,n);if(!c->ok||memchr(s,0,n)){c->ok=false;return false;}s[n]=0;return true;
 }
+static bool getstr(Codec*c,char*s,size_t cap){return getstr_optional(c,s,cap,false);}
 static bool config_path(char*out,const char*dir,const char*name){
  size_t n=bounded_len(dir,CONFIG_PATH_CAP);if(!n||n>=CONFIG_PATH_CAP)return false;
  int ret=snprintf(out,CONFIG_PATH_CAP,"%s%s%s",dir,dir[n-1]=='/'?"":"/",name);
@@ -138,14 +142,14 @@ static PlzConfigResult encode_file(const PlzLibrary*l,const char*path){
  /* Exclusive creation avoids replacing an existing temp file. */
  FILE*f=fopen(path,"wbx");if(!f)return PLZ_CONFIG_IO;
  Codec c={f,UINT32_MAX,true};
- bool v2=false;for(size_t i=0;i<l->count;i++)if(l->entries[i].kind>=PLZ_ARCHIVE_INVENTORY)v2=true;
- write_bytes(&c,v2?"PLZLIB02":"PLZLIB01",8);put32(&c,v2?2:1);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);
+ unsigned version=1;for(size_t i=0;i<l->count;i++){if(l->entries[i].alias[0]){version=3;break;}if(l->entries[i].kind>=PLZ_ARCHIVE_INVENTORY)version=2;}
+ write_bytes(&c,version==3?"PLZLIB03":version==2?"PLZLIB02":"PLZLIB01",8);put32(&c,version);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);
  for(size_t i=0;i<l->folder_count;i++){
   const PlzFolder*x=&l->folders[i];put32(&c,x->id);put32(&c,x->color);putstr(&c,x->name);
  }
  for(size_t i=0;i<l->count;i++){
   const PlzEntry*x=&l->entries[i];put32(&c,(uint32_t)x->kind);put32(&c,x->folder);
-  put32(&c,(x->favourite?1u:0u)|(x->hidden?2u:0u));putstr(&c,x->path);putstr(&c,x->name);
+  put32(&c,(x->favourite?1u:0u)|(x->hidden?2u:0u));putstr(&c,x->path);putstr(&c,x->name);if(version==3)putstr(&c,x->alias);
  }
  uint32_t crc=c.crc^UINT32_MAX;
  put32(&c,crc);
@@ -162,7 +166,7 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
  Codec c={f,UINT32_MAX,true};char magic[8]={0};read_bytes(&c,magic,8);
  uint32_t version=get32(&c),nf=get32(&c),ne=get32(&c),next=get32(&c);
  r=PLZ_CONFIG_INVALID;PlzLibrary*l=NULL;
- if(!c.ok||!((!memcmp(magic,"PLZLIB01",8)&&version==1)||(!memcmp(magic,"PLZLIB02",8)&&version==2))||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
+ if(!c.ok||!((!memcmp(magic,"PLZLIB01",8)&&version==1)||(!memcmp(magic,"PLZLIB02",8)&&version==2)||(!memcmp(magic,"PLZLIB03",8)&&version==3))||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
  if(ne>capacity){r=PLZ_CONFIG_CAPACITY;goto done;}
  l=plz_library_new(capacity);if(!l){r=PLZ_CONFIG_NO_MEMORY;goto done;}
  l->next_folder=next;
@@ -175,11 +179,12 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
  }
  for(uint32_t i=0;i<ne;i++){
   PlzEntry x={0};uint32_t kind=get32(&c);x.folder=get32(&c);uint32_t flags=get32(&c);
-  if(kind!=PLZ_HOME_BREW&&kind!=PLZ_NUP_INVENTORY&&(version!=2||(kind!=PLZ_ARCHIVE_INVENTORY&&kind!=PLZ_INSTALLED_TITLE)))goto done;
+  if(kind!=PLZ_HOME_BREW&&kind!=PLZ_NUP_INVENTORY&&(version<2||(kind!=PLZ_ARCHIVE_INVENTORY&&kind!=PLZ_INSTALLED_TITLE)))goto done;
   x.kind=(PlzEntryKind)kind;
   if((flags&~3u)||(x.folder&&folder_index(l,x.folder)<0)||
      !getstr(&c,x.path,sizeof x.path)||!getstr(&c,x.name,sizeof x.name)||
      !valid_path(x.path,x.kind)||!valid_name(x.name)||find_index(l,x.path)>=0)goto done;
+  if(version==3&&(!getstr_optional(&c,x.alias,sizeof x.alias,true)||(*x.alias&&!valid_name(x.alias))))goto done;
   x.favourite=(flags&1u)!=0;x.hidden=(flags&2u)!=0;l->entries[l->count++]=x;
  }
  {uint32_t crc=c.crc^UINT32_MAX;uint32_t stored=get32(&c);
