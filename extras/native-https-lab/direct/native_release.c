@@ -4,6 +4,7 @@
 #include "http_release.h"
 #include "release_check.h"
 #include <switch.h>
+#include <sys/socket.h> /* SDK socket families + API, not transitive via inet.h */
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>

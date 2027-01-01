@@ -532,3 +532,35 @@ test-native-https-lab:
 	$(CC) $(CFLAGS) $(WARN) -pthread -Iextras/native-https-lab/direct/stub -Isrc/app -Iextras/native-https-lab/direct extras/native-https-lab/direct/native_release.c extras/native-https-lab/direct/http_release.c src/app/release_check.c src/app/update_center.c extras/native-https-lab/direct/test_native.c -Wl,--wrap=getaddrinfo -Wl,--wrap=freeaddrinfo -Wl,--wrap=socket -Wl,--wrap=fcntl -Wl,--wrap=connect -Wl,--wrap=close -o $(BUILD)/test_native_https_lab
 	./$(BUILD)/test_native_https_lab
 test: test-native-https-lab
+
+.PHONY: test-sd-ready
+test-sd-ready:
+	python3 tests/test_sd_ready_package.py
+test: test-sd-ready
+
+.PHONY: test-raster-opaque bench-cpu-home
+test-raster-opaque:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/raster.c tests/test_raster_opaque_span.c -o $(BUILD)/test_raster_opaque_span
+	./$(BUILD)/test_raster_opaque_span
+test: test-raster-opaque
+bench-cpu-home:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core src/ui/raster.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/bench_cpu_home_wall.c -o $(BUILD)/bench_cpu_home_wall
+	./$(BUILD)/bench_cpu_home_wall
+
+.PHONY: test-discord-companion
+test-discord-companion:
+	cd extras/discord-companion && python3 -m unittest discover -s tests
+test: test-discord-companion
+
+.PHONY: test-original-music
+test-original-music:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_OPUSFILE $$(pkg-config --cflags opusfile) -Isrc/audio src/audio/mixer.c src/audio/music_source.c tests/test_original_music.c $$(pkg-config --libs opusfile) -lm -o $(BUILD)/test_original_music
+	./$(BUILD)/test_original_music assets/music/quiet-orbit.opus
+
+.PHONY: test-verify-plaza-zip
+test-verify-plaza-zip:
+	python3 tests/test_verify_plaza_zip.py
+test: test-verify-plaza-zip

@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "plaza_ftp.h"
+#include <sys/socket.h> /* SDK socket families + API, not transitive via inet.h */
 #include <arpa/inet.h>
 #include <stdio.h>
 #include <string.h>

@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: ISC
- * Dedicated mixer/audio IPC thread; user files only, no protected music bundled. */
+ * Dedicated mixer/audio IPC thread; user files first, optional original fallback; no protected music bundled. */
 #include "device.h"
 #include "mixer.h"
 #include <switch.h>

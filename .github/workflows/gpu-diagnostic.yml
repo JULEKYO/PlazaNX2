@@ -28,12 +28,13 @@ jobs:
       - name: Real host GLES pixel regression (not native performance)
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libgles2-mesa-dev
+          sudo apt-get install -y --no-install-recommends libegl1-mesa-dev libgles2-mesa-dev libopusfile-dev
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui src/ui/gpu_paint.c src/ui/gpu_timer.c src/ui/menu_view.c tests/test_gpu_pixels.c -lEGL -lGLESv2 -o /tmp/plz-gpu-pixel
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-pixel
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/bench_gpu_batches.c -lEGL -lGLESv2 -o /tmp/plz-gpu-batches
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-batches
           python3 tests/test_gpu_full_host.py
+          make test-original-music
           python3 tests/test_spatial_scale_gpu.py
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_gpu_scale.c -lEGL -lGLESv2 -o /tmp/plz-scale-test
           EGL_PLATFORM=surfaceless /tmp/plz-scale-test
@@ -140,7 +141,11 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" > gpu-diagnostic/BUILD-COMMIT.txt
           mkdir -p gpu-diagnostic/optional/sfx
           cp assets/sfx/click.wav gpu-diagnostic/optional/sfx/click.wav
+          mkdir -p gpu-diagnostic/optional/builtin
+          cp assets/music/quiet-orbit.opus gpu-diagnostic/optional/builtin/
+          cp assets/music/README.md gpu-diagnostic/optional/QUIET-ORBIT.txt
           cp docs/GPU-TEST.pl.md gpu-diagnostic/TEST-PL.md
+          cp docs/HARDWARE-ACCEPTANCE.md gpu-diagnostic/
           (cd gpu-diagnostic && find switch -name '*.nro' -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
       - name: Retain device diagnostics (not release)
         if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}

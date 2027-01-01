@@ -221,6 +221,24 @@ typedef struct {
  PlzRaster*r;PlzRect p,fit,q;const uint8_t*rgba;unsigned w,h;
  int round,dw,dh;const uint32_t*axis;
 } ImageRows;
+/* Backgrounds are decoded/aspect-fitted to framebuffer size by the
+ * wallpaper worker. For a 1:1 opaque span, source pixels are already final
+ * RGBA bytes; inspect eight alpha bytes at once and copy the proven opaque prefix (whole row when opaque).
+ * No assumed source immutability or pointer cache. The remaining mixed span and all aliased source
+ * retain the original ordered pixel path. memcpy reads are alignment-safe
+ * and the alpha mask is constructed in native byte order. */
+static size_t opaque_prefix(const uint8_t*src,size_t pixels){
+ size_t original=pixels;
+ static const uint8_t alpha_bytes[8]={0,0,0,255,0,0,0,255};
+ uint64_t mask;memcpy(&mask,alpha_bytes,sizeof mask);
+ while(pixels>=8){
+  uint64_t a,b,c,d;memcpy(&a,src,8);memcpy(&b,src+8,8);memcpy(&c,src+16,8);memcpy(&d,src+24,8);
+  if(((a&b&c&d)&mask)!=mask)return original-pixels;
+  src+=32;pixels-=8;
+ }
+ while(pixels){if(src[3]!=255)return original-pixels;src+=4;pixels--;}
+ return original;
+}
 static void image_rows(const void*ctx,int first,int end_y){
  const ImageRows*j=ctx;PlzRaster*r=j->r;PlzRect p=j->p,fit=j->fit,q=j->q;
  const uint8_t*rgba=j->rgba;unsigned w=j->w,h=j->h;int round=j->round,dw=j->dw,dh=j->dh;const uint32_t*axis=j->axis;
@@ -230,6 +248,13 @@ static void image_rows(const void*ctx,int first,int end_y){
    if(start>=end)continue;
    const uint8_t*src=rgba+((size_t)(y-fit.y)*w+(size_t)(start-fit.x))*4;
    uint8_t*dst=r->pixels+(size_t)y*r->stride+(size_t)start*4;
+   size_t pixels=(size_t)(end-start),bytes=pixels*4u;
+   uintptr_t sa=(uintptr_t)src,da=(uintptr_t)dst;
+   bool apart=sa<=da?da-sa>=bytes:sa-da>=bytes;
+   if(pixels>=16&&apart){
+    size_t prefix=opaque_prefix(src,pixels);
+    if(prefix>=16){size_t copy=prefix*4u;memcpy(dst,src,copy);src+=copy;dst+=copy;start+=(int)prefix;}
+   }
    for(int x=start;x<end;x++,src+=4,dst+=4){
     if(src[3]==255)memcpy(dst,src,4);
     else mix_pixel(dst,((uint32_t)src[0]<<16)|((uint32_t)src[1]<<8)|src[2],src[3]);

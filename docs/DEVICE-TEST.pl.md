@@ -20,6 +20,7 @@ i NIE zamiennik hbmenu.nro na tym etapie.
 - [ ] D-pad w dół wybiera dolny pasek; A otwiera Library, Folders, Themes, Audio lub Settings. B wraca, nie wychodzi do HOME.
 - [ ] Themes: Original +, Original Grid +, pozostałe style, Custom theme; ikony i napisy nie nachodzą na siebie.
 - [ ] Library: ulubione HBMenu, potem alfabet; Folders: Switch games / Switch 2 games według historii grania. Brak plików technicznych reload.nsp i exefs.nsp.
+- [ ] Opcjonalny oryginalny utwór Quiet Orbit: skopiuj `optional/builtin/quiet-orbit.opus` do `/switch/Plaza-NX2/builtin/quiet-orbit.opus` tylko gdy nie istnieje; działa wyłącznie w trybie Default / theme, gdy własne pliki są nieobecne.
 - [ ] Audio: własny menu.opus lub music.wav w switch/Plaza-NX2; opcja Homebrew Channel czyta własny homebrew-channel.opus/.wav. Wybór i głośność zapisują się.
 - [ ] Zmień kolor lub kolejność ikon, zapisz, wyjdź w Settings → Exit,
   uruchom Plaza ponownie i sprawdź, czy ustawienie pozostało.
@@ -124,3 +125,10 @@ Osobne eksperymenty (FTP, GPU scale, MTP, HTTPS, desktop companion) nie są
 wymagane do testu podstawowego launchera. MTP i nowe HTTPS nie mają jeszcze
 potwierdzonego natywnego transportu; nie szukaj ich jako działających
 funkcji w zwykłym menu.
+
+Od R47 raport diagnostyczny zamraża 1024 ostatnie poprawne odstępy klatek.
+Zobacz [procedurę pomiarową](HARDWARE-ACCEPTANCE.md); po eksporcie wystarczy
+podesłać plik diagnostyczny (nie zawiera nazw aplikacji ani zapisów).
+Czysta paczka SD-ready umieszcza niezbędne informacje i licencje w
+`switch/Plaza-NX2/notices/`, a oryginalną opcjonalną muzykę w
+`switch/Plaza-NX2/builtin/`. Nie dotyka root hbmenu ani konfiguracji gry.

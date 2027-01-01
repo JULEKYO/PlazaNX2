@@ -16,6 +16,23 @@ static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)ctx;(void)r
 static void text(void*ctx,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*s){(void)size;(void)color;(void)align;rect(ctx,r,0,0);Recorder*c=ctx;size_t n=strlen(s);assert(c->used+n+2<sizeof c->text);memcpy(c->text+c->used,s,n);c->used+=n;c->text[c->used++]='\n';c->text[c->used]=0;}
 int main(void){
  PlzDiagnostics d;plz_diagnostics_init(&d);char log[PLZ_DIAG_TEXT_CAP];assert(plz_diagnostics_format(&d,log,sizeof log)&&strstr(log,"Unavailable")&&!strstr(log,"last=0 us"));
+ /* Exact distribution fixture and ring eviction: 99 frames at 10ms,
+  * one 100ms frame gives nearest rank p99=10ms, peak=100ms, 1% low=10 FPS. */
+ PlzDiagnostics hardware;plz_diagnostics_init(&hardware);PlzDiagFrameSummary dist;
+ assert(!plz_diagnostics_frame_summary(&hardware,&dist)&&!plz_diagnostics_timing_add(&hardware,PLZ_DIAG_FRAME,0));
+ for(unsigned i=0;i<99;i++)assert(plz_diagnostics_timing_add(&hardware,PLZ_DIAG_FRAME,10000));
+ assert(plz_diagnostics_timing_add(&hardware,PLZ_DIAG_FRAME,100000)&&plz_diagnostics_frame_summary(&hardware,&dist));
+ assert(dist.samples==100&&dist.p50_us==10000&&dist.p95_us==10000&&dist.p99_us==10000&&dist.peak_us==100000&&dist.mean_us==10900&&dist.low1_fps_milli==10000&&dist.slow60==1&&dist.slow30==1&&dist.fps_milli==91743);
+ plz_diagnostics_capture(&hardware);
+ for(unsigned i=0;i<PLZ_DIAG_FRAME_WINDOW+10;i++)assert(plz_diagnostics_timing_add(&hardware,PLZ_DIAG_FRAME,20000));
+ assert(plz_diagnostics_frame_summary(&hardware,&dist)&&dist.samples==PLZ_DIAG_FRAME_WINDOW&&dist.p99_us==20000&&dist.peak_us==20000&&dist.slow60==PLZ_DIAG_FRAME_WINDOW&&dist.slow30==0&&dist.fps_milli==50000);
+ assert(hardware.hardware.frames.samples==100&&hardware.hardware.frames.peak_us==100000);PlzDiagTiming snap_timing;assert(plz_diagnostics_timing_get(&hardware,PLZ_DIAG_FRAME,&snap_timing)&&snap_timing.samples==100&&snap_timing.max_us==100000);
+ assert(plz_diagnostics_core(&hardware,0,(PlzDiagCore){true,true,true,10,400,350,600}));
+ assert(plz_diagnostics_core(&hardware,7,(PlzDiagCore){.permission_known=true,.permitted=false}));
+ assert(!plz_diagnostics_core(&hardware,1,(PlzDiagCore){true,true,true,120,400,900,300}));
+ assert(plz_diagnostics_temperature(&hardware,0,true,41250)&&!plz_diagnostics_temperature(&hardware,1,true,999000));
+ assert(plz_diagnostics_gpu(&hardware,(PlzDiagGpu){true,true,1234567,3}));
+ assert(plz_diagnostics_format(&hardware,log,sizeof log)&&strstr(log,"100 latest intervals, frozen")&&strstr(log,"1% low FPS: 10.000")&&strstr(log,"CPU core 0: mean=35.0% peak=60.0% samples=10 latest=40.0%")&&strstr(log,"CPU core 7: Not permitted")&&strstr(log,"GPU elapsed query: 1234567 ns")&&strstr(log,"SoC sensor: 41.250 C")&&strstr(log,"PCB sensor: N/A"));
  PlzLibrary*l=plz_library_new(8);assert(l);const char*private_path="sdmc:/switch/PRIVATE_TOKEN_ABC.nro";
  assert(plz_entry_discover(l,private_path,"Private secret title",PLZ_HOME_BREW)==PLZ_OK);
  assert(plz_entry_metadata(l,private_path,"Private account", "secret credential",true)==PLZ_OK);

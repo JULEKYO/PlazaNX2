@@ -230,3 +230,33 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
   cancellation. SDK recording and strict adversarial HTTP parsing passed.
   Optional ELF link probe has never been compiled or run on real hardware;
   live release checks are not newly enabled.
+
+### R47 work in progress
+
+- CPU raster can copy already physical-size, fully opaque wallpaper rows
+  instead of visiting all 2,073,600 1080p pixels individually. All 36 scene
+  hashes match the old renderer; 60 cases / 55,296,000 pixels match exactly.
+  Host wallpaper caller CPU ~0.6 to ~0.2 ms (-65%), actual six-style
+  scene means ~3.34 to ~2.97 ms (-11%). Measured host CPU only, not device FPS.
+- Optional original 40-second Quiet Orbit ambience is a last-resort local
+  fallback, distinct from the user-supplied Homebrew Channel option.
+  Two full loops rendered through the actual Opus mixer with zero stream
+  errors. Original source and asset supplied; physical audio still pending.
+- Clean SD-ready diagnostic artifact keeps required license notices and
+  documentation under switch/Plaza-NX2/notices, no root files/automatic
+  config or save writes. Existing diagnostic ZIP retained for updater tests.
+- Native FTP and TLS compile fixes include the actual SDK socket header;
+  host tests pass, actual link and device behavior remain pending.
+- Hardware acceptance report captures 1024 recent valid real frame intervals
+  and exact p50/p95/p99, 1% lows, slow-frame counts, measured permitted core
+  averages/peaks and available GPU timer/thermal readings. It freezes on
+  opening Diagnostics and exports a bounded privacy-safe typed summary.
+  Source/recording test results aren't real console measurements.
+- Optional desktop Discord OAuth companion verifies explicit official
+  read-only identity/guild scope, localhost redirect and consent with
+  mocked HTTP tests; no messaging, token persistence, automation or native
+  Discord service claim.
+- Existing Ultrahand Status requests genuine upstream sensor widget; pinned
+  source confirms optional SoC/PCB labels and battery. CPU/GPU active load,
+  clocks and FPS are not exposed as package placeholders; no duplicate
+  fake numeric addon shipped. See ULTRAHAND-PERFORMANCE.md.

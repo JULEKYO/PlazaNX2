@@ -96,3 +96,14 @@ and pre-existing audio.v1 preferences default to Default / theme.
 
 ## R35 playback timing
 Six 1024-frame PCM buffers reserve about 128 ms at 48 kHz. The worker refills before optional filesystem work, flushes PCM cache before submitting each buffer, caches short effects, and may retain up to 8 MiB of compressed local Opus data while decoding incrementally. A clocked host stress test artificially delayed release processing by 80 ms during 120 navigation events: zero underruns. This is not a measurement from a physical Switch 2.
+
+### Optional original fallback
+
+Quiet Orbit, an original procedural 40-second, stereo 48 kHz ambience loop,
+can be installed in `switch/Plaza-NX2/builtin/quiet-orbit.opus` from the
+separate diagnostic archive optional assets. Do not overwrite any existing
+file. Default/theme uses it only if all user candidates are missing; a bad
+user file or I/O error is not silently hidden. Homebrew Channel mode continues
+to require the user's own authorized local file, not Quiet Orbit. The same
+existing looping audio worker plays the fallback; no second decoder or
+renderer path. See `assets/music/README.md` for creation/verification details.

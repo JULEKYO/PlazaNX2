@@ -3,7 +3,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
-static const char*const headings[]={"Library","Recognition and launch routes","Artwork and scanning","Performance and services","Recent errors","Safe recovery"};
+static const char*const headings[]={"Library","Recognition and launch routes","Artwork and scanning","Performance and services","Recent errors","Safe recovery","Frame distribution (captured)","Per-core CPU (captured)","GPU and temperatures (captured)"};
 static const char*const recovery_names[]={"Refresh application library","Repair artwork cache","Open theme settings","Open audio settings"};
 static const char*const recovery_desc[]={"Revalidate SD and installed metadata without touching applications or saves.","Rebuild only Plaza-owned cached artwork; original icons are preserved.","Select a built-in theme if a custom theme is missing or invalid.","Check enabled music, sound effects and volume levels."};
 static const PlzDiagAction recovery_actions[]={PLZ_DIAG_ACTION_REFRESH_LIBRARY,PLZ_DIAG_ACTION_REPAIR_ARTWORK,PLZ_DIAG_ACTION_THEME_SETTINGS,PLZ_DIAG_ACTION_AUDIO_SETTINGS};
@@ -31,7 +31,22 @@ void plz_diagnostics_view_paint(const PlzDiagnosticsView*v,const PlzDiagnostics*
   for(unsigned i=0;i<PLZ_DIAG_TIMING_COUNT;i++){PlzDiagTiming t;if(plz_diagnostics_timing_get(d,(PlzDiagTimingKind)i,&t))snprintf(value,sizeof value,"%" PRIu64 " / %" PRIu64 " / %" PRIu64 " us (%u)",t.last_us,t.total_us/t.samples,t.max_us,t.samples);else snprintf(value,sizeof value,"Unavailable");line(p,192+(int)i*54,surface,fg,plz_diagnostics_timing_name((PlzDiagTimingKind)i),value);}
   line(p,408,surface,fg,"Theme validation",plz_diagnostics_theme_name(d->theme));line(p,462,surface,fg,"Audio",plz_diagnostics_audio_name(d->audio));line(p,516,surface,fg,"BreRun ordinary route",plz_diagnostics_brerun_name(d->brerun));text(p,(PlzRect){64,572,1152,24},17,fg,PLZ_TEXT_LEFT,"Timing format: last / mean / peak (samples), microseconds. No estimated FPS.");}
  else if(page==4){size_t n=d->errors_count<=PLZ_DIAG_ERRORS?d->errors_count:0;if(!n)line(p,132,surface,fg,"Recent generic errors","None recorded");for(size_t i=0;i<n;i++){PlzDiagError e=d->errors[n-1-i];char value[32];snprintf(value,sizeof value,"%u occurrence%s",e.occurrences,e.occurrences==1?"":"s");line(p,132+(int)i*55,surface,fg,plz_diagnostics_error_name(e.code),value);}text(p,(PlzRect){64,572,1152,24},17,fg,PLZ_TEXT_LEFT,"Only fixed generic error codes are recorded; no private service response text.");}
- else {for(unsigned i=0;i<4;i++){PlzRect r=recovery_row(i);bool selected=i==v->recovery_selected;p->rect(p->ctx,r,10,selected?accent:surface);if(selected)p->rect(p->ctx,(PlzRect){r.x+4,r.y+4,r.w-8,r.h-8},8,surface);char title[96];snprintf(title,sizeof title,"%s%s",selected?"> ":"",recovery_names[i]);text(p,(PlzRect){r.x+20,r.y+7,r.w-40,41},24,fg,PLZ_TEXT_LEFT,title);text(p,(PlzRect){r.x+20,r.y+49,r.w-40,40},20,fg,PLZ_TEXT_LEFT,recovery_desc[i]);}}
+ else if(page==5){for(unsigned i=0;i<4;i++){PlzRect r=recovery_row(i);bool selected=i==v->recovery_selected;p->rect(p->ctx,r,10,selected?accent:surface);if(selected)p->rect(p->ctx,(PlzRect){r.x+4,r.y+4,r.w-8,r.h-8},8,surface);char title[96];snprintf(title,sizeof title,"%s%s",selected?"> ":"",recovery_names[i]);text(p,(PlzRect){r.x+20,r.y+7,r.w-40,41},24,fg,PLZ_TEXT_LEFT,title);text(p,(PlzRect){r.x+20,r.y+49,r.w-40,40},20,fg,PLZ_TEXT_LEFT,recovery_desc[i]);}}
+ else if(page==6){PlzDiagFrameSummary f=d->hardware.frames;char value[100];if(!d->hardware.captured||!f.samples)line(p,132,surface,fg,"Frame distribution","N/A - no captured intervals");else{
+  snprintf(value,sizeof value,"%u intervals",f.samples);line(p,132,surface,fg,"Latest bounded window",value);
+  snprintf(value,sizeof value,"%.3f / %.3f / %.3f ms",f.p50_us/1000.0,f.p95_us/1000.0,f.p99_us/1000.0);line(p,186,surface,fg,"p50 / p95 / p99",value);
+  snprintf(value,sizeof value,"%.3f / %.3f ms",f.mean_us/1000.0,f.peak_us/1000.0);line(p,240,surface,fg,"Mean / peak frame time",value);
+  snprintf(value,sizeof value,"%.2f / %.2f FPS",f.fps_milli/1000.0,f.low1_fps_milli/1000.0);line(p,294,surface,fg,"Average / 1% low FPS",value);
+  snprintf(value,sizeof value,"%u / %u",f.slow60,f.slow30);line(p,348,surface,fg,"Slow frames >16.667 / >33.333 ms",value);}
+  text(p,(PlzRect){64,430,1152,36},20,fg,PLZ_TEXT_LEFT,"Nearest-rank percentiles. 1% low uses mean time of slowest ceil(1% of intervals).");
+  text(p,(PlzRect){64,476,1152,36},20,fg,PLZ_TEXT_LEFT,"Snapshot frozen when opening Diagnostics. Reopen after testing a workload.");}
+ else if(page==7){for(unsigned i=0;i<PLZ_DIAG_CPU_CORES;i++){PlzDiagCore c=d->hardware.core[i];char name[32],value[100];snprintf(name,sizeof name,"CPU core %u",i);
+  if(c.permission_known&&!c.permitted)snprintf(value,sizeof value,"Not permitted");else if(c.permission_known&&c.samples)snprintf(value,sizeof value,"%.1f%% / %.1f%% (%u)",c.average_tenths/10.0,c.peak_tenths/10.0,c.samples);else snprintf(value,sizeof value,"N/A");line(p,132+(int)i*54,surface,fg,name,value);}
+  text(p,(PlzRect){64,572,1152,24},17,fg,PLZ_TEXT_LEFT,"Mean / peak system idle-counter-derived usage (valid samples); enable performance overlay for sampling.");}
+ else if(page==8){PlzDiagGpu g=d->hardware.gpu;char value[100];if(g.known)snprintf(value,sizeof value,"%.3f ms (%u frames old)",g.elapsed_ns/1e6,g.frames_ago);else snprintf(value,sizeof value,"N/A");line(p,132,surface,fg,"GPU elapsed query (not utilization)",value);
+  static const char*const temp_names[]={"SoC sensor","PCB sensor","Skin sensor","Battery sensor"};
+  for(unsigned i=0;i<PLZ_DIAG_TEMP_COUNT;i++){PlzDiagTemperature t=d->hardware.temperature[i];if(t.known)snprintf(value,sizeof value,"%.3f C",t.milli_celsius/1000.0);else snprintf(value,sizeof value,"N/A");line(p,186+(int)i*54,surface,fg,temp_names[i],value);}
+  text(p,(PlzRect){64,460,1152,36},20,fg,PLZ_TEXT_LEFT,"Actual supported sensor and GPU query values only. No GPU temperature estimate.");}
  char status[96];snprintf(status,sizeof status,"Page %u of %u",page+1,PLZ_DIAGNOSTICS_PAGES);button(p,prev,surface,fg,page?"< Previous":"First page");button(p,next,surface,fg,page+1<PLZ_DIAGNOSTICS_PAGES?"Next >":"Last page");text(p,(PlzRect){240,608,800,24},20,fg,PLZ_TEXT_CENTER,status);if(v->export_attempted)text(p,(PlzRect){240,633,800,24},17,fg,PLZ_TEXT_CENTER,export_text(v->export_status));
  text(p,(PlzRect){44,666,1192,36},20,fg,PLZ_TEXT_CENTER,page==5?"A Select recovery action   X Export log   B Back   L/R Page":"A / X Export log   B Back   L/R Page");
 }

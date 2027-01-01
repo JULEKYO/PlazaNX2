@@ -170,6 +170,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("settings_kaihen",0,"loads=0 system=0")
     run("settings_diagnostics",0,"loads=0 system=0")
     report=list(config.parent.glob("diagnostic-*.txt"));assert len(report)==1 and report[0].read_bytes().startswith(b"Plaza-NX2")
+    hw=report[0].read_bytes();assert b"latest intervals, frozen on opening diagnostics" in hw and b"p95=1000000 us" in hw and b"1% low FPS: 1.000" in hw and b"GPU elapsed query: N/A" in hw and b"sdmc:" not in hw, hw
     report[0].unlink()
     run("toolbar_assign_app",0,"loads=0 system=0")
     tb=toolbar.read_bytes();assert tb[record]==1 and tb[record+3:record+3+len(b"sdmc:/switch/test.nro")]==b"sdmc:/switch/test.nro"

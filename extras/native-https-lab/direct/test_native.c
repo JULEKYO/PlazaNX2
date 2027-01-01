@@ -4,6 +4,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "native_release.h"
 #include <switch.h>
+#include <sys/socket.h> /* SDK socket families + API, not transitive via inet.h */
 #include <arpa/inet.h>
 #include <assert.h>
 #include <errno.h>

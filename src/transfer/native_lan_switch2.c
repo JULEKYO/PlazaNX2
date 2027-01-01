@@ -4,6 +4,7 @@
 #include "native_lan_switch2.h"
 #include "plaza_ftp.h"
 #include <switch.h>
+#include <sys/socket.h> /* SDK socket families + API, not transitive via inet.h */
 #include <arpa/inet.h>
 #include <string.h>
 static void wipe(void*p,size_t n){volatile unsigned char*v=p;while(n--)*v++=0;}

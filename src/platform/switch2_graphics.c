@@ -270,6 +270,24 @@ static void diagnostic_counts(View*v,PlzSession*s){
  PlzBackgroundWorkerStatus bg=plz_background_worker_status(v->background_worker);plz_diagnostics_theme(&v->diagnostics,bg.state==PLZ_BG_WORKER_READY?PLZ_DIAG_THEME_VALID:bg.state==PLZ_BG_WORKER_MISSING?PLZ_DIAG_THEME_MISSING:bg.state==PLZ_BG_WORKER_INVALID?PLZ_DIAG_THEME_INVALID:PLZ_DIAG_THEME_UNKNOWN);
  PlzAudioDeviceStatus audio=plz_audio_device_status(v->audio);plz_diagnostics_audio(&v->diagnostics,!v->audio_pref.enabled?PLZ_DIAG_AUDIO_OFF:audio.state==PLZ_DEVICE_ERROR?PLZ_DIAG_AUDIO_ERROR:audio.state==PLZ_DEVICE_UNAVAILABLE?PLZ_DIAG_AUDIO_UNAVAILABLE:audio.state==PLZ_DEVICE_STARTING?PLZ_DIAG_AUDIO_STARTING:audio.music_active?PLZ_DIAG_AUDIO_PLAYING:PLZ_DIAG_AUDIO_UNKNOWN);
 }
+/* Capture the workload before opening the diagnostic modal. The existing
+ * optional performance overlay owns CPU/thermal/GPU sampling; no new
+ * services or worker startup is triggered by diagnostics itself. */
+_Static_assert(PLZ_DIAG_CPU_CORES==PLZ_CPU_METRIC_CORES,"CPU diagnostics scope mismatch");
+_Static_assert(PLZ_DIAG_CPU_WINDOW==PLZ_CPU_HISTORY,"CPU diagnostics window mismatch");
+_Static_assert(PLZ_DIAG_TEMP_COUNT==PLZ_TEMP_COUNT,"Temperature diagnostics scope mismatch");
+static void diagnostic_capture(View*v){
+ if(!v||v->recovery)return;
+ PlzCpuMetrics cpu=v->show_profile?plz_cpu_meter_read(v->cpu_meter):(PlzCpuMetrics){0};
+ for(unsigned i=0;i<PLZ_DIAG_CPU_CORES;i++){PlzDiagCore c={.permission_known=cpu.mask_known,.permitted=cpu.permitted[i],.latest_known=cpu.valid[i],.samples=cpu.samples[i],.latest_tenths=cpu.percent_tenths[i],.average_tenths=cpu.average_tenths[i],.peak_tenths=cpu.peak_tenths[i]};(void)plz_diagnostics_core(&v->diagnostics,i,c);}
+ uint64_t now=armTicksToNs(armGetSystemTick());bool thermal_fresh=v->show_profile&&v->system_device.thermal_polled&&now>=v->system_device.thermal_ns&&now-v->system_device.thermal_ns<=UINT64_C(5000000000);bool battery_fresh=v->system_device.polled&&now>=v->system_device.last_ns&&now-v->system_device.last_ns<=UINT64_C(2000000000);
+ for(unsigned i=0;i<PLZ_DIAG_TEMP_COUNT;i++){PlzTemperature t=v->system_status.temperature[i];bool known=t.known&&(i==PLZ_TEMP_BATTERY?battery_fresh:thermal_fresh);(void)plz_diagnostics_temperature(&v->diagnostics,i,known,t.milli_celsius);}
+ PlzDiagGpu sample={0};
+#ifdef PLZ_GPU_RENDERER
+ if(v->show_profile){PlzGpuTiming timing=plz_gpu_window_timing(v->gpu);sample=(PlzDiagGpu){timing.supported,timing.valid,timing.elapsed_ns,timing.frames_ago};}
+#endif
+ (void)plz_diagnostics_gpu(&v->diagnostics,sample);plz_diagnostics_capture(&v->diagnostics);
+}
 static void repair_artwork(View*v){
  if(!v->icon_worker||!v->icons)return;
  plz_icon_cache_clear(v->icons);v->repairing_artwork=true;
@@ -545,7 +563,7 @@ static u64 navigation_repeat(View*v,u64 pressed,u64 held,uint64_t now){
 static void diagnostics_action(View*v,PlzSession*s,PlzDiagAction a,bool dir_ok){
  switch(a){
  case PLZ_DIAG_ACTION_BACK:v->show_diagnostics=false;if(v->diagnostics_from_settings){v->show_settings=true;v->settings_selected=PLZ_SETTINGS_DIAGNOSTICS;}else v->show_advanced=true;v->diagnostics_from_settings=false;break;
- case PLZ_DIAG_ACTION_EXPORT:{char name[32];v->diagnostics_view.export_attempted=true;v->diagnostics_view.export_status=dir_ok?plz_diagnostics_export(&v->diagnostics,CONFIG_DIR,name,sizeof name):PLZ_DIAG_EXPORT_IO;if(v->diagnostics_view.export_status!=PLZ_DIAG_EXPORT_OK)plz_diagnostics_error(&v->diagnostics,PLZ_DIAG_ERR_EXPORT_FAILED);break;}
+ case PLZ_DIAG_ACTION_EXPORT:{char name[32];v->diagnostics_view.export_attempted=true;v->diagnostics_view.export_status=dir_ok&&!v->recovery?plz_diagnostics_export(&v->diagnostics,CONFIG_DIR,name,sizeof name):PLZ_DIAG_EXPORT_IO;if(v->diagnostics_view.export_status!=PLZ_DIAG_EXPORT_OK)plz_diagnostics_error(&v->diagnostics,PLZ_DIAG_ERR_EXPORT_FAILED);break;}
  case PLZ_DIAG_ACTION_REFRESH_LIBRARY:(void)plz_session_rescan(s);plz_icon_cache_clear(v->icons);{PlzInstalledProvider provider=v->installed.provider;plz_installed_init(&v->installed,&provider);}entries(v,s);break;
  case PLZ_DIAG_ACTION_REPAIR_ARTWORK:repair_artwork(v);break;
  case PLZ_DIAG_ACTION_THEME_SETTINGS:v->show_diagnostics=false;v->show_theme_assets=true;v->theme_assets_from_settings=true;v->theme_asset_selected=0;break;
@@ -856,7 +874,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  if(v->show_diag_category){
   if(keys&(HidNpadButton_B|HidNpadButton_Left)){v->show_diag_category=false;v->show_settings=true;return false;}
   if(keys&(HidNpadButton_Up|HidNpadButton_Down))v->diag_selected=1-v->diag_selected;
-  if(keys&HidNpadButton_A){v->show_diag_category=false;if(v->diag_selected){v->show_discovery=true;v->discovery_page=0;v->discovery_show_names=false;}else{v->show_diagnostics=true;v->diagnostics_from_settings=true;plz_diagnostics_view_init(&v->diagnostics_view);diagnostic_counts(v,s);}}
+  if(keys&HidNpadButton_A){v->show_diag_category=false;if(v->diag_selected){v->show_discovery=true;v->discovery_page=0;v->discovery_show_names=false;}else{v->show_diagnostics=true;v->diagnostics_from_settings=true;plz_diagnostics_view_init(&v->diagnostics_view);diagnostic_counts(v,s);diagnostic_capture(v);}}
   return false;
  }
  if(v->show_diagnostics){
@@ -1122,7 +1140,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
    case 2:v->show_advanced=false;v->reload_confirm=true;v->show_advanced=true;break;
    case 3:v->show_advanced=false;v->show_profile_editor=true;v->profile_editing=v->profile;v->profile_selected=0;v->notice[0]=0;break;
    case 4:v->show_advanced=false;v->restore_confirm=true;break;
-   case 5:v->show_advanced=false;v->diagnostics_from_settings=false;v->show_diagnostics=true;plz_diagnostics_view_init(&v->diagnostics_view);diagnostic_counts(v,s);break;
+   case 5:v->show_advanced=false;v->diagnostics_from_settings=false;v->show_diagnostics=true;plz_diagnostics_view_init(&v->diagnostics_view);diagnostic_counts(v,s);diagnostic_capture(v);break;
    case 6:stream_open(v,s);break;
    case 7:store_open(v);break;
 #ifdef PLZ_FTP_NATIVE
@@ -1853,9 +1871,10 @@ int main(void){
   framebufferEnd(&framebuffer); /* every successful Begin has one End */
 #endif
   uint64_t end_tick=armTicksToNs(armGetSystemTick());v->present_ns=end_tick-before_present;
-  if(v->previous_frame_tick&&end_tick>=v->previous_frame_tick)v->frame_ns=end_tick-v->previous_frame_tick;
+  bool interval_valid=v->previous_frame_tick&&end_tick>v->previous_frame_tick;
+  if(interval_valid)v->frame_ns=end_tick-v->previous_frame_tick;
   v->previous_frame_tick=end_tick;
-  (void)plz_diagnostics_timing_add(&v->diagnostics,PLZ_DIAG_FRAME,v->frame_ns/1000);(void)plz_diagnostics_timing_add(&v->diagnostics,PLZ_DIAG_PAINT,v->paint_ns/1000);(void)plz_diagnostics_timing_add(&v->diagnostics,PLZ_DIAG_SCAN,v->scan_ns/1000);(void)plz_diagnostics_timing_add(&v->diagnostics,PLZ_DIAG_PRESENT,v->present_ns/1000);if(!v->diag_tick||end_tick-v->diag_tick>=1000000000u){v->diag_tick=end_tick;diagnostic_counts(v,s);}
+  if(!v->recovery&&ok){if(interval_valid)(void)plz_diagnostics_timing_add(&v->diagnostics,PLZ_DIAG_FRAME,v->frame_ns/1000);(void)plz_diagnostics_timing_add(&v->diagnostics,PLZ_DIAG_PAINT,v->paint_ns/1000);(void)plz_diagnostics_timing_add(&v->diagnostics,PLZ_DIAG_SCAN,v->scan_ns/1000);(void)plz_diagnostics_timing_add(&v->diagnostics,PLZ_DIAG_PRESENT,v->present_ns/1000);}if(!v->diag_tick||end_tick-v->diag_tick>=1000000000u){v->diag_tick=end_tick;diagnostic_counts(v,s);}
   if(!ok){result=6;break;}
  }
  cleanup:

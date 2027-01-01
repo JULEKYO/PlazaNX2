@@ -32,6 +32,9 @@ PlzMusicResult plz_music_load(PlazaAudioMixer*m,const char*root,const char*legac
  if(theme&&*theme)for(unsigned i=0;i<4;i++)if(try_file(m,&r,root,theme,names[i],i>=2))return r;
  for(unsigned i=0;i<4;i++)if(try_file(m,&r,root,NULL,names[i],i>=2))return r;
  if(legacy&&*legacy)for(unsigned i=0;i<4;i++)if(try_file(m,&r,legacy,NULL,names[i],i>=2))return r;
+ /* Original asset is a last-resort source only when no user candidate exists.
+    Invalid user files remain visible as errors; never mask them with fallback. */
+ if(r.state==PLZ_MUSIC_MISSING&&try_file(m,&r,root,NULL,"builtin/quiet-orbit.opus",true))r.state=PLZ_MUSIC_ORIGINAL;
  return r;
 }
 
