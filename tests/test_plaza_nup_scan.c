@@ -37,6 +37,12 @@ static void candidate(const PlazaNupCandidate *c,void *arg) {
     ++x->counts[c->kind]; ++x->total;
 }
 int main(void) {
+    assert(plazaNupExcludeBackendData("sdmc:/switch/nx2-brerun/contents/abc/saves",true,NULL));
+    assert(plazaNupExcludeBackendData("SDMC:/IZ2S/modules/NX2-BRERUN",true,NULL));
+    assert(plazaNupExcludeBackendData("sdmc:/BreRun/imports",true,NULL));
+    assert(!plazaNupExcludeBackendData("sdmc:/switch/nx2-brerun-other",true,NULL));
+    assert(!plazaNupExcludeBackendData("sdmc:/Games",true,NULL));
+
     char dir[]="/tmp/plaza-test-nup-XXXXXX";
     assert(mkdtemp(dir)); assert(!chdir(dir));
     assert(!mkdir("sub",0700)); assert(!mkdir("sub/deep",0700)); assert(!mkdir("excluded",0700));

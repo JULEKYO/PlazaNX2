@@ -22,6 +22,16 @@ static bool countFolder(const char *p,void *arg){
 }
 int main(void){
     assert(!mkdir(R,0700));
+    assert(plazaOrgProtectedPath(P "nx2-brerun/contents/save"));
+    assert(plazaOrgProtectedPath(P "NX2-BRERUN-TEST/game"));
+    assert(plazaOrgProtectedPath(P "brerun-abcdef.nro"));
+    assert(!plazaOrgProtectedPath(P "other.nro"));
+    assert(!mkdir(P "nx2-brerun",0700));assert(!mkdir(P "nx2-brerun/saves",0700));file(P "nx2-brerun/saves/progress.dat","keep");
+    assert(plazaOrgCreateFolder(P "nx2-brerun","New")==PLAZA_ORG_INVALID);
+    assert(plazaOrgSetHidden(P "nx2-brerun",true)==PLAZA_ORG_INVALID);
+    assert(plazaOrgMove(R,P "nx2-brerun",R)==PLAZA_ORG_INVALID);
+    assert(present(P "nx2-brerun/saves/progress.dat"));
+    unlink(P "nx2-brerun/saves/progress.dat");rmdir(P "nx2-brerun/saves");rmdir(P "nx2-brerun");
     assert(plazaOrgValidPath(R));
     assert(!plazaOrgCanOrganize(R "/../"));
     assert(!plazaOrgValidPath(R "-else/test"));

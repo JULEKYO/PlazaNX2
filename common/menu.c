@@ -891,7 +891,7 @@ static void plazaStopNup(void){
 }
 static void plazaStartNup(void){
     plazaStopNup();plazaNupCount=plazaNupSelected=0;plazaNupLast=(PlazaNupStats){0};
-    PlazaNupOptions opt={.candidate=plazaRecordNup};
+    PlazaNupOptions opt={.exclude=plazaNupExcludeBackendData,.candidate=plazaRecordNup};
     plazaNupScanner=plazaNupBegin("sdmc:/",&opt);plazaNupFailed=!plazaNupScanner;
     plazaNupProgress=plazaNupScanner?PLAZA_NUP_RUNNING:PLAZA_NUP_PARTIAL;
 }
@@ -969,7 +969,8 @@ static void plazaChooseMove(void){
 }
 static void plazaFolderAction(int row){
     menu_s *m=menuGetCurrent();menuEntry_s *entry=plazaSelected(m);
-    if((row==0||row==1||row==2)&&!plazaOrgCanOrganize(m->dirname)){plazaNotice("Open a directory under sdmc:/switch first.");return;}
+    if(row==1){plazaNotice("Physical app moves are disabled. Virtual folders are being developed; backend saves remain untouched.");return;}
+    if((row==0||row==2)&&!plazaOrgCanOrganize(m->dirname)){plazaNotice("Open a directory under sdmc:/switch first.");return;}
     if(row==0){
         SwkbdConfig k;char name[256]={0};if(R_FAILED(swkbdCreate(&k,0))){plazaNotice("Keyboard not available.");return;}
         swkbdConfigMakePresetDefault(&k);swkbdConfigSetHeaderText(&k,"New homebrew folder");swkbdConfigSetGuideText(&k,"Enter a folder name");swkbdConfigSetStringLenMax(&k,64);swkbdConfigSetStringLenMin(&k,1);Result rc=swkbdShow(&k,name,sizeof name);swkbdClose(&k);
@@ -1080,7 +1081,7 @@ static void plazaDrawSettings(void){
         const char *rowsText[]={"Automatic","1 row","2 rows","3 rows"},*spacing[]={"Compact","Normal","Wide"},*gloss[]={"Matte","Soft","Glossy"};
         char vol[16];snprintf(vol,sizeof vol,"%u%%",plazaPrefs.volume);
         const char *values[]={plazaStyleName(plazaPrefs.style),plazaPrefs.layout?"Original classic":"Styled grid",sizes[plazaPrefs.columns-4],rowsText[plazaPrefs.rows],spacing[plazaPrefs.spacing],colors[plazaPrefs.palette],plazaPrefs.dark?"Dark":"Light",gloss[plazaPrefs.gloss],plazaPrefs.names?"Show":"Hide",vol,plazaMediaName(PLAZA_MEDIA_WALLPAPER),plazaMediaName(PLAZA_MEDIA_MUSIC),plazaMediaName(PLAZA_MEDIA_SFX),"Rescan",plazaThemeName(),"Create",plazaThemeSlotName(0),plazaThemeSlotName(1),plazaThemeSlotName(2),plazaThemeSlotName(3),plazaThemeSlotName(4),plazaThemeSlotName(5),plazaThemeSlotName(6),plazaThemeSlotName(7),plazaThemeSlotName(8),plazaThemeSlotName(9),"Rescan"};
-        const char *orgNames[]={"New folder","Move selected app / folder","Hide / unhide selected folder","Sort homebrew","Show hidden folders","Refresh apps","NUP discovery (read-only)"};const char *sorts[]={"A to Z","Z to A","Author"};const char *orgValues[]={"Create","Choose folder","Toggle","",plazaOrgGetReveal()?"Yes":"No","Rescan","View scan"};orgValues[3]=sorts[plazaOrgGetSort()];
+        const char *orgNames[]={"New folder","Physical move (disabled)","Hide / unhide selected folder","Sort homebrew","Show hidden folders","Refresh apps","NUP discovery (read-only)"};const char *sorts[]={"A to Z","Z to A","Author"};const char *orgValues[]={"Create","Disabled","Toggle","",plazaOrgGetReveal()?"Yes":"No","Rescan","View scan"};orgValues[3]=sorts[plazaOrgGetSort()];
         unsigned rows=plazaOrgPage?PLAZA_ORG_ROWS:PLAZA_APPEARANCE_VISIBLE,first=plazaOrgPage?0:plazaSettingsFirst(plazaSettingRow);
         int stride=plazaOrgPage?54:47;
         for(unsigned j=0;j<rows;j++){unsigned i=first+j;int y=194+stride*j;plazaRound(260,y,760,stride-5,10,i==plazaSettingRow?plazaAccent:plazaBg);color_t tc=i==plazaSettingRow?MakeColor(255,255,255,255):plazaText;

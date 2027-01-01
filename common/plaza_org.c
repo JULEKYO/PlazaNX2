@@ -48,6 +48,22 @@ bool plazaOrgValidPath(const char *path) {
     return true;
 }
 
+bool plazaOrgProtectedPath(const char *path){
+    if(!path)return false;
+    const char *p=path;
+    while(*p){
+        while(*p=='/')p++;
+        const char *end=strchr(p,'/');
+        size_t len=end?(size_t)(end-p):strlen(p);
+        if((len==10&&!strncasecmp(p,"nx2-brerun",len))||
+           (len==15&&!strncasecmp(p,"nx2-brerun-test",len)))return true;
+        if(len>11&&!strncasecmp(p,"brerun-",7)&&!strncasecmp(p+len-4,".nro",4))return true;
+        if(!end)break;
+        p=end+1;
+    }
+    return false;
+}
+
 static bool join(char *out,size_t cap,const char *dir,const char *name) {
     int n=snprintf(out,cap,"%s/%s",dir,name);
     return n>=0 && (size_t)n<cap;
@@ -87,7 +103,7 @@ static bool markerMatches(const char *dir,const char *marker) {
 }
 static PlazaOrgResult setMarker(const char *dir,const char *marker,bool on) {
     char p[CAP];
-    if(!realPath(dir,true)||!join(p,sizeof(p),dir,marker)) return PLAZA_ORG_INVALID;
+    if(plazaOrgProtectedPath(dir)||!realPath(dir,true)||!join(p,sizeof(p),dir,marker)) return PLAZA_ORG_INVALID;
     if(markerMatches(dir,marker)) {
         if (on) return PLAZA_ORG_OK;
         return unlink(p)==0?PLAZA_ORG_OK:PLAZA_ORG_IO; /* only our verified metadata */
@@ -103,8 +119,8 @@ static PlazaOrgResult setMarker(const char *dir,const char *marker,bool on) {
 }
 PlazaOrgResult plazaOrgCreateFolder(const char *currentDir,const char *name) {
     char p[CAP];
-    if(!name||!nameValid(name,strlen(name))||!realPath(currentDir,true)||
-       !join(p,sizeof(p),currentDir,name)) return PLAZA_ORG_INVALID;
+    if(!name||!nameValid(name,strlen(name))||plazaOrgProtectedPath(currentDir)||!realPath(currentDir,true)||
+       !join(p,sizeof(p),currentDir,name)||plazaOrgProtectedPath(p)) return PLAZA_ORG_INVALID;
     if (mkdir(p,0777)!=0) return errno==EEXIST?PLAZA_ORG_EXISTS:PLAZA_ORG_IO;
     PlazaOrgResult r=setMarker(p,CATEGORY,true);
     if(r!=PLAZA_ORG_OK && rmdir(p)!=0)return PLAZA_ORG_PARTIAL;
@@ -117,7 +133,7 @@ PlazaOrgResult plazaOrgSetHidden(const char *folder,bool hidden) {
     return setMarker(folder,HIDDEN,hidden);
 }
 bool plazaOrgSelectedObject(const char *currentDir,const char *selectedPath,char *out,size_t cap) {
-    if(!out||!cap||!realPath(currentDir,true)||!realPath(selectedPath,false)) return false;
+    if(!out||!cap||plazaOrgProtectedPath(currentDir)||plazaOrgProtectedPath(selectedPath)||!realPath(currentDir,true)||!realPath(selectedPath,false)) return false;
     size_t n=strlen(currentDir);
     if(strncmp(currentDir,selectedPath,n)||selectedPath[n]!='/'||!selectedPath[n+1])return false;
     const char *slash=strchr(selectedPath+n+1,'/');
@@ -147,8 +163,14 @@ static bool canBeCategory(const char *p) {
     closedir(d);return ok;
 }
 PlazaOrgResult plazaOrgMove(const char *currentDir,const char *selectedPath,const char *destinationDir) {
+#ifdef __SWITCH2__
+    /* Do not move real directories in a launcher whose intended
+       organization is virtual. A parent directory may contain saved data. */
+    (void)currentDir;(void)selectedPath;(void)destinationDir;
+    return PLAZA_ORG_INVALID;
+#endif
     char src[CAP],dst[CAP],srcStar[CAP],dstStar[CAP];
-    if(!plazaOrgSelectedObject(currentDir,selectedPath,src,sizeof(src)) || !realPath(destinationDir,true))return PLAZA_ORG_INVALID;
+    if(!plazaOrgSelectedObject(currentDir,selectedPath,src,sizeof(src)) || plazaOrgProtectedPath(destinationDir)||!realPath(destinationDir,true))return PLAZA_ORG_INVALID;
     size_t len=strlen(src);
     if(!strncmp(destinationDir,src,len)&&(destinationDir[len]=='/'||destinationDir[len]==0))return PLAZA_ORG_INVALID;
     if(!join(dst,sizeof(dst),destinationDir,strrchr(src,'/')+1)||!plazaOrgValidPath(dst))return PLAZA_ORG_INVALID;
@@ -189,7 +211,7 @@ const char *plazaOrgResultText(PlazaOrgResult r) {
     }
 }
 
-bool plazaOrgCanOrganize(const char *dir){return realPath(dir,true);}
+bool plazaOrgCanOrganize(const char *dir){return !plazaOrgProtectedPath(dir)&&realPath(dir,true);}
 bool plazaOrgLoad(const char *path) {
     unsigned mode=0, reveal=0;char extra;
     FILE *f=fopen(path,"rb");if(!f)return false;
@@ -216,7 +238,7 @@ static bool walk(const char *folder,PlazaOrgFolderVisitor cb,void *arg,size_t *c
     struct dirent *e;
     while((e=readdir(d))){
         char p[CAP];
-        if(!nameValid(e->d_name,strlen(e->d_name)) || !join(p,sizeof(p),folder,e->d_name) || !realPath(p,true))continue;
+        if(!nameValid(e->d_name,strlen(e->d_name)) || !join(p,sizeof(p),folder,e->d_name) || plazaOrgProtectedPath(p)||!realPath(p,true))continue;
         /* Existing app containers are not destinations; created category dirs are. */
         if(!canBeCategory(p))continue;
         if(!revealHidden && plazaOrgIsHidden(p))continue;

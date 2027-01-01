@@ -13,3 +13,9 @@ A PLUS+MINUS overlay is described by the backend for certain supported sessions,
 `cc -std=c11 -Wall -Wextra -Werror -Icommon tests/test_plaza_nup_scan.c common/plaza_nup_scan.c -o /tmp/plaza-nup-test && /tmp/plaza-nup-test`
  
 Five synthetic host test groups pass: incremental discovery/case/invalid/split/symlink/excluded/nonregular; depth bounds; entry cap; cancellation; root errors. No real commercial content or hardware used.
+
+## Save preservation
+
+Plaza does not read or alter BreRun save contents or settings. The scan excludes the standard BreRun and legacy IZ2S application/profile trees, including backup/import storage. Physical application moves are disabled on Switch 2 pending virtual folders; organization markers also reject BreRun application/profile/shortcut paths. Keep the existing backend installation, exact game identity, launch method, account and selected save slot unchanged. The backend, not Plaza, owns save reads/writes. Do not copy Direct and LayeredFS slots into one another or rename/merge save folders.
+
+Before a first launcher test, use BreRun's documented **Saved data** and **Maintenance > Back up saved data** workflow (see [upstream FAQ](https://github.com/byizmysh/nx2-brerun/blob/main/docs/FAQ.en.md)), close the game correctly, reopen the backend where required, and keep a separate verified backup. Record the current method and slot without changing either. An actual physical test with the same game and account is required to establish that progress loads. No save data has been inspected, moved, imported, or modified by this project.

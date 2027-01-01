@@ -10,6 +10,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -228,4 +229,19 @@ void plazaNupCancel(PlazaNupScan *s) {
 }
 void plazaNupDestroy(PlazaNupScan *s) {
     if(s) { plazaNupCancel(s); free(s); }
+}
+
+/* Do not enter backend's application/profile directories. All other
+ * accessible SD directories remain candidates, and exclusions are counted. */
+bool plazaNupExcludeBackendData(const char *path,bool is_directory,void *arg){
+    (void)arg;
+    if(!path||!is_directory)return false;
+    const char *roots[]={"sdmc:/switch/nx2-brerun","sdmc:/switch/nx2-brerun-test",
+                        "sdmc:/iz2s/modules/nx2-brerun","sdmc:/iz2s/modules/nx2-brerun-test",
+                        "sdmc:/BreRun"};
+    for(unsigned i=0;i<sizeof roots/sizeof roots[0];i++){
+        size_t n=strlen(roots[i]);
+        if(!strncasecmp(path,roots[i],n)&&(path[n]=='/'||path[n]==0))return true;
+    }
+    return false;
 }

@@ -15,6 +15,8 @@ typedef enum {
 /* All operations are limited to the configured Switch homebrew root.
  * selectedPath must have been returned by the scanner for currentDir. */
 bool plazaOrgValidPath(const char *path);
+/* Backend package/shortcut paths are not organization mutation targets. */
+bool plazaOrgProtectedPath(const char *path);
 bool plazaOrgSelectedObject(const char *currentDir,const char *selectedPath,char *out,size_t cap);
 PlazaOrgResult plazaOrgCreateFolder(const char *currentDir,const char *name);
 PlazaOrgResult plazaOrgMove(const char *currentDir,const char *selectedPath,const char *destinationDir);

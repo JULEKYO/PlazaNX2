@@ -57,6 +57,8 @@ PlazaNupScan *plazaNupBegin(const char *root, const PlazaNupOptions *options);
    Main-thread ticks avoid thread dependencies; filesystem latency itself is not bounded. */
 PlazaNupProgress plazaNupStep(PlazaNupScan *scan, unsigned budget);
 PlazaNupStats plazaNupStats(const PlazaNupScan *scan);
+/* Standard BreRun save/profile trees are never scanned by Plaza. */
+bool plazaNupExcludeBackendData(const char *path,bool is_directory,void *arg);
 void plazaNupCancel(PlazaNupScan *scan);
 void plazaNupDestroy(PlazaNupScan *scan);
 
