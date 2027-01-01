@@ -30,7 +30,7 @@ PlzDiagValue plz_diagnostics_get(const PlzDiagnostics*d,PlzDiagMetric m){if(!d||
 void plz_diagnostics_library(PlzDiagnostics*d,const PlzLibrary*l){if(!d)return;const PlzDiagMetric reset[]={PLZ_DIAG_INDEXED,PLZ_DIAG_HOMEBREW,PLZ_DIAG_NUP,PLZ_DIAG_ARCHIVES,PLZ_DIAG_INSTALLED,PLZ_DIAG_NUP_UNKNOWN,PLZ_DIAG_SWITCH1,PLZ_DIAG_SWITCH2};for(size_t i=0;i<sizeof reset/sizeof*reset;i++)(void)plz_diagnostics_set(d,reset[i],l!=NULL,0);if(!l)return;
  for(size_t i=0;i<plz_entry_count(l);i++){const PlzEntry*e=plz_entry_at(l,i);if(!e)continue;if((e->kind==PLZ_NUP_INVENTORY||e->kind==PLZ_ARCHIVE_INVENTORY)&&!plz_inventory_path_allowed(e->path))continue;
   d->metrics[PLZ_DIAG_INDEXED].value++;
-  switch(e->kind){case PLZ_HOME_BREW:d->metrics[PLZ_DIAG_HOMEBREW].value++;break;case PLZ_NUP_INVENTORY:d->metrics[PLZ_DIAG_NUP].value++;if(e->platform==PLZ_PLATFORM_UNKNOWN)d->metrics[PLZ_DIAG_NUP_UNKNOWN].value++;break;case PLZ_ARCHIVE_INVENTORY:d->metrics[PLZ_DIAG_ARCHIVES].value++;break;case PLZ_INSTALLED_TITLE:d->metrics[PLZ_DIAG_INSTALLED].value++;break;}
+  switch(e->kind){case PLZ_HOME_BREW:d->metrics[PLZ_DIAG_HOMEBREW].value++;break;case PLZ_NUP_INVENTORY:d->metrics[PLZ_DIAG_NUP].value++;if(e->platform==PLZ_PLATFORM_UNKNOWN)d->metrics[PLZ_DIAG_NUP_UNKNOWN].value++;break;case PLZ_ARCHIVE_INVENTORY:d->metrics[PLZ_DIAG_ARCHIVES].value++;break;case PLZ_INSTALLED_TITLE:d->metrics[PLZ_DIAG_INSTALLED].value++;break;case PLZ_ROM_SHORTCUT:break;}
   if(e->kind!=PLZ_HOME_BREW&&e->platform==PLZ_PLATFORM_SWITCH1)d->metrics[PLZ_DIAG_SWITCH1].value++;else if(e->kind!=PLZ_HOME_BREW&&e->platform==PLZ_PLATFORM_SWITCH2)d->metrics[PLZ_DIAG_SWITCH2].value++;
  }
 }

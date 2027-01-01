@@ -1,0 +1,70 @@
+/* SPDX-License-Identifier: ISC */
+#define _POSIX_C_SOURCE 200809L
+#include "local_update_view.h"
+#include <switch.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+struct PlzLocalUpdateWorker {Thread thread;Mutex lock;bool done,stage;PlzLuProbe probe;PlzLuResult result;PlzLuPhase phase;};
+static void run(void*arg){
+ PlzLocalUpdateWorker*w=arg;
+ const char*sd="sdmc:",*package=PLZ_LU_INBOX;
+#ifdef PLZ_HOST_RECORDING
+ char cwd[1024],sdbuf[1200],pkg[1400];
+ if(!getcwd(cwd,sizeof cwd)){mutexLock(&w->lock);w->result=PLZ_LU_IO;w->done=true;mutexUnlock(&w->lock);return;}
+ snprintf(sdbuf,sizeof sdbuf,"%s/sdmc:",cwd);snprintf(pkg,sizeof pkg,"%s/switch/Plaza-NX2/update-inbox",sdbuf);sd=sdbuf;package=pkg;
+#endif
+ PlzLuProbe probe=w->probe;PlzLuResult result;PlzLuPhase phase=PLZ_LU_NONE;
+ if(w->stage){
+  result=plz_lu_stage(sd,package,&probe,true);
+  if(result==PLZ_LU_OK){PlzLuStatus status;result=plz_lu_status(sd,probe.candidate.sha256,&status);phase=status.phase;}
+ }else{
+  result=plz_lu_probe(sd,package,&probe);
+  if(result==PLZ_LU_OK||result==PLZ_LU_SAME_VERSION){PlzLuStatus status;if(plz_lu_status(sd,probe.candidate.sha256,&status)==PLZ_LU_OK)phase=status.phase;}
+ }
+ mutexLock(&w->lock);w->probe=probe;w->result=result;w->phase=phase;w->done=true;mutexUnlock(&w->lock);
+}
+static bool start(PlzLocalUpdateView*v,bool stage){
+ PlzLocalUpdateWorker*w=calloc(1,sizeof*w);if(!w)return false;
+ w->stage=stage;w->probe=v->probe;mutexInit(&w->lock);
+ if(R_FAILED(threadCreate(&w->thread,run,w,NULL,0x20000,0x2e,-2))){free(w);return false;}
+ if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);free(w);return false;}
+ v->worker=w;v->stage=stage?PLZ_LUV_STAGING:PLZ_LUV_PROBING;return true;
+}
+static void finish(PlzLocalUpdateView*v){if(v->worker){threadWaitForExit(&v->worker->thread);threadClose(&v->worker->thread);free(v->worker);v->worker=NULL;}}
+void plz_local_update_open(PlzLocalUpdateView*v){if(v&&v->stage==PLZ_LUV_CLOSED){memset(v,0,sizeof*v);v->stage=PLZ_LUV_INTRO;}}
+void plz_local_update_close(PlzLocalUpdateView*v){if(v){finish(v);memset(v,0,sizeof*v);}}
+void plz_local_update_poll(PlzLocalUpdateView*v){
+ if(!v||!v->worker)return;
+ PlzLocalUpdateWorker*w=v->worker;mutexLock(&w->lock);bool done=w->done;
+ if(done){v->probe=w->probe;v->result=w->result;v->phase=w->phase;}mutexUnlock(&w->lock);
+ if(!done)return;
+ bool stage=w->stage;finish(v);
+ if(v->cancelled){v->cancelled=false;v->stage=PLZ_LUV_INTRO;return;}
+ v->stage=!stage&&v->result==PLZ_LU_OK&&v->phase==PLZ_LU_NONE?PLZ_LUV_REVIEW:PLZ_LUV_RESULT;
+}
+void plz_local_update_command(PlzLocalUpdateView*v,bool accept,bool back){
+ if(!v)return;
+ /* Poll happens separately before input, so an input during hashing cannot approve. */
+ if(back){if(v->stage==PLZ_LUV_PROBING)v->cancelled=true;else if(v->stage==PLZ_LUV_REVIEW)v->stage=PLZ_LUV_INTRO;else if(v->stage==PLZ_LUV_INTRO||v->stage==PLZ_LUV_RESULT)plz_local_update_close(v);return;}
+ if(!accept)return;
+ if(v->stage==PLZ_LUV_INTRO||v->stage==PLZ_LUV_RESULT){memset(&v->probe,0,sizeof v->probe);v->phase=PLZ_LU_NONE;if(!start(v,false)){v->result=PLZ_LU_IO;v->stage=PLZ_LUV_RESULT;}}
+ else if(v->stage==PLZ_LUV_REVIEW){if(!start(v,true)){v->result=PLZ_LU_IO;v->stage=PLZ_LUV_RESULT;}}
+}
+static void line(const PlzPaint*p,int y,int size,uint32_t color,const char*s){p->text(p->ctx,(PlzRect){68,y,1144,39},size,color,PLZ_TEXT_LEFT,s);}
+static void button(const PlzPaint*p,int x,uint32_t bg,uint32_t fg,const char*s){PlzRect r={x,632,550,48};p->rect(p->ctx,r,12,bg);p->text(p->ctx,r,21,fg,PLZ_TEXT_CENTER,s);}
+void plz_local_update_paint(const PlzLocalUpdateView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+ if(!v||!p||!p->text||!p->rect)return;
+ uint32_t bg=plz_theme_color(st,pal,PLZ_BG),fg=plz_theme_color(st,pal,PLZ_TEXT),surface=plz_theme_color(st,pal,PLZ_SURFACE),muted=plz_theme_color(st,pal,PLZ_MUTED);
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);line(p,38,33,fg,"Updates / Local Plaza package");
+ if(v->stage==PLZ_LUV_INTRO){line(p,123,24,fg,"Review an extracted release artifact in this dedicated folder:");line(p,170,23,fg,PLZ_LU_INBOX);line(p,222,21,muted,"Keep SHA256SUMS.txt, BUILD-COMMIT.txt and the nested switch/ folder.");line(p,270,21,muted,"Only the separate Plaza-NX2.nro is eligible. No root hbmenu, system or saves.");line(p,318,21,muted,"Digest and commit identify bytes, not a publisher signature.");line(p,366,21,muted,"Compare the exact SHA-256 with a trusted artifact before approval.");line(p,414,21,fg,"Staging never replaces the running executable.");button(p,68,surface,fg,"A  Review package");button(p,664,surface,fg,"B  Back");}
+ else if(v->stage==PLZ_LUV_PROBING||v->stage==PLZ_LUV_STAGING){line(p,170,28,fg,v->stage==PLZ_LUV_PROBING?(v->cancelled?"Cancel requested; waiting for read to finish":"Verifying manifest, NRO, SHA-256 and commit..."):"Staging explicitly approved bytes...");line(p,235,21,muted,"Background worker active. Live executable is not replaced.");if(v->stage==PLZ_LUV_PROBING)button(p,664,surface,fg,"B  Cancel review");}
+ else if(v->stage==PLZ_LUV_REVIEW){char b[144];snprintf(b,sizeof b,"Current version %s    %llu bytes    SHA-256",v->probe.current.version,(unsigned long long)v->probe.current.size);line(p,108,23,fg,b);line(p,150,20,fg,v->probe.current.sha256);snprintf(b,sizeof b,"Candidate version %s    %llu bytes    SHA-256",v->probe.candidate.version,(unsigned long long)v->probe.candidate.size);line(p,204,23,fg,b);line(p,245,20,fg,v->probe.candidate.sha256);line(p,299,23,fg,"Source commit");line(p,340,20,fg,v->probe.commit);line(p,399,21,muted,"Check the full candidate hash against a trusted artifact.");line(p,444,21,muted,"A approves these exact bytes for staging only; B cancels without writing.");line(p,489,21,muted,"Offline SD helper is required to apply or roll back.");button(p,68,surface,fg,"A  Approve exact SHA & stage");button(p,664,surface,fg,"B  Cancel");}
+ else if(v->stage==PLZ_LUV_RESULT){
+ line(p,110,27,fg,v->phase!=PLZ_LU_NONE?plz_lu_phase_name(v->phase):plz_lu_result_name(v->result));
+ if(v->phase!=PLZ_LU_NONE){line(p,159,20,fg,v->probe.candidate.sha256);line(p,211,21,fg,"Exit Plaza, power off console, remove SD and connect to computer.");line(p,255,21,muted,"Use tools/plaza_update.py from the source release (Python 3, no admin).");line(p,299,20,muted,"Run status, then apply with the full SHA above and explicit offline approval.");line(p,343,20,muted,"Use rollback for verified previous bytes; recover if live file is missing.");line(p,387,20,muted,"See docs/UPDATES-LOCAL.md for exact commands. No system or save writes.");}
+ else {line(p,176,21,muted,"No update has been applied. Do not retry with unknown or changed bytes.");line(p,220,21,muted,"Check the dedicated inbox, matching manifest and trusted artifact digest.");}
+ button(p,68,surface,fg,"A  Review again");button(p,664,surface,fg,"B  Back");
+ }
+}

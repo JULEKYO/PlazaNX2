@@ -6,7 +6,7 @@ import sys
 FONT_SIZE=48
 font=ImageFont.truetype(sys.argv[1],FONT_SIZE)
 out=Path(sys.argv[2])
-chars=sorted(set(range(32,127))|{ord(x) for x in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ•"})
+chars=sorted(set(range(32,127))|{ord(x) for x in "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ•–—…’‘“”"})
 records=[]; blob=[]
 for cp in chars:
     ch=chr(cp)

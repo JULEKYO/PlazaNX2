@@ -23,11 +23,13 @@ typedef struct{
     PlzRomEntry job;char backend[48],path[PLZ_ROM_NEXT_CAP];
     PlzRomPlanResult result;PlzRomLaunchPlan plan;
 } Worker;
-typedef enum {SCREEN_LIST,SCREEN_PICKER,SCREEN_KEYBOARD,SCREEN_CONFIRM,SCREEN_VERIFY} ScreenStage;
+typedef enum {SCREEN_LIST,SCREEN_PICKER,SCREEN_KEYBOARD,SCREEN_CONFIRM,SCREEN_VERIFY,SCREEN_PIN_MISSING} ScreenStage;
 typedef enum {VERIFY_LINK,VERIFY_LAUNCH} VerifyKind;
 struct PlzRomScreen{
     Worker*worker;PlzRomCatalog*catalog;PlzRomPreferences*prefs;PlzRomView*view;
-    bool writable,prefs_loaded,search_keys;
+    bool writable,prefs_loaded,search_keys,pins_dirty,change_pending;
+    PlzRomScanState scan_state;
+    PlzRomEntry changed;char pending_id[PLZ_ROM_ID_CAP];
     ScreenStage stage;VerifyKind verify;uint64_t token;
     PlzRomEntry selected;
     const PlzRomBackend*options[PLAN_COUNT];size_t option_count,option;
@@ -96,6 +98,11 @@ static void request_save(PlzRomScreen*s){
     PlzRomPreferences*p=plz_rom_preferences_clone(s->prefs);if(!p){notice(s,"Not enough memory to save preferences");return;}
     Worker*w=s->worker;mutexLock(&w->lock);PlzRomPreferences*retired=w->save;w->save=p;w->save_pending=true;mutexUnlock(&w->lock);plz_rom_preferences_free(retired);notice(s,"Saving preferences...");
 }
+void plz_rom_screen_reopen(PlzRomScreen*s,const char*identity){
+ if(!s)return;
+ s->pins_dirty=true;s->stage=SCREEN_LIST;s->pending_id[0]=0;
+ if(plz_rom_shortcut_identity(identity)){strcpy(s->pending_id,identity+4);notice(s,"Finding pinned ROM");}
+}
 static void scan_refresh(PlzRomScreen*s){Worker*w=s->worker;mutexLock(&w->lock);w->refresh=true;++w->generation;w->state=PLZ_ROMSCAN_ACTIVE;mutexUnlock(&w->lock);notice(s,"Refreshing local ROMs");}
 static void backend_path(PlzRomScreen*s){
     if(s->option<s->option_count)snprintf(s->path,sizeof s->path,"%s/%s",s->location?"sdmc:/switch/retroarch/cores":"sdmc:/retroarch/cores",s->options[s->option]->filename);
@@ -114,6 +121,7 @@ static void verify(PlzRomScreen*s,const PlzRomBackend*b,VerifyKind kind){
     w->job_token=s->token;w->plan_pending=true;mutexUnlock(&w->lock);
     notice(s,kind==VERIFY_LINK?"Verifying installed core SHA-256...":"Rechecking ROM and core before launch...");
 }
+static PlzRomScreenResult list_action(PlzRomScreen*s,PlzRomViewAction a);
 PlzRomScreenResult plz_rom_screen_tick(PlzRomScreen*s,PlzRomLaunchPlan*out){
     if(!s||!out)return PLZ_ROM_SCREEN_STAY;
     Worker*w=s->worker;mutexLock(&w->lock);PlzRomCatalog*c=w->published;w->published=NULL;PlzRomPreferences*p=w->initial;w->initial=NULL;bool ready=w->prefs_ready;w->prefs_ready=false;
@@ -121,11 +129,11 @@ PlzRomScreenResult plz_rom_screen_tick(PlzRomScreen*s,PlzRomLaunchPlan*out){
     PlzRomScanState state=w->state;PlzRomStats stats=w->stats;
     bool plan=w->plan_ready;w->plan_ready=false;uint64_t token=w->finished_token;PlzRomPlanResult result=w->result;PlzRomLaunchPlan candidate=w->plan;
     mutexUnlock(&w->lock);
-    if(ready){s->prefs_loaded=true;if(loaded!=PLZ_ROM_PREF_OK&&loaded!=PLZ_ROM_PREF_BACKUP&&loaded!=PLZ_ROM_PREF_MISSING){s->writable=false;notice(s,"ROM preferences unavailable; existing files kept");}}
-    if(c||p){PlzRomCatalog*nextc=c?c:s->catalog;PlzRomPreferences*nextp=p?p:s->prefs;
+    if(ready){s->prefs_loaded=true;s->pins_dirty=true;if(loaded!=PLZ_ROM_PREF_OK&&loaded!=PLZ_ROM_PREF_BACKUP&&loaded!=PLZ_ROM_PREF_MISSING){s->writable=false;notice(s,"ROM preferences unavailable; existing files kept");}}
+    if(c||p){s->pins_dirty=true;PlzRomCatalog*nextc=c?c:s->catalog;PlzRomPreferences*nextp=p?p:s->prefs;
         if(plz_rom_view_rebind(s->view,nextc,nextp,state)){if(c){plz_rom_catalog_free(s->catalog);s->catalog=c;}if(p){plz_rom_preferences_free(s->prefs);s->prefs=p;}}
         else{plz_rom_catalog_free(c);plz_rom_preferences_free(p);notice(s,"Out of memory while publishing catalog");}}
-    plz_rom_view_progress(s->view,state,stats);
+    s->scan_state=state;plz_rom_view_progress(s->view,state,stats);
     if(save_ready)notice(s,saved==PLZ_ROM_PREF_OK?"ROM preferences saved":"ROM preferences not saved");
     if(plan&&token==s->token&&s->stage==SCREEN_VERIFY){
         if(result!=PLZ_ROM_PLAN_OK_EXPERIMENTAL){s->stage=SCREEN_LIST;notice(s,plz_rom_plan_result_text(result));return PLZ_ROM_SCREEN_STAY;}
@@ -155,7 +163,7 @@ static PlzRomScreenResult list_action(PlzRomScreen*s,PlzRomViewAction a){
     case PLZ_ROM_VIEW_BACK:return PLZ_ROM_SCREEN_BACK;
     case PLZ_ROM_VIEW_SEARCH:begin_keyboard(s,true);break;
     case PLZ_ROM_VIEW_REFRESH:scan_refresh(s);break;
-    case PLZ_ROM_VIEW_SAVE_REQUIRED:request_save(s);break;
+    case PLZ_ROM_VIEW_SAVE_REQUIRED:s->change_pending=true;s->pins_dirty=true;break;
     case PLZ_ROM_VIEW_ASSOCIATE:if(s->prefs_loaded)(void)pick(s,plz_rom_view_selected(s->view));break;
     case PLZ_ROM_VIEW_ENTRY:{
         if(!s->prefs_loaded){notice(s,"Loading saved preferences...");break;}
@@ -170,8 +178,48 @@ static PlzRomScreenResult list_action(PlzRomScreen*s,PlzRomViewAction a){
     }
     return PLZ_ROM_SCREEN_STAY;
 }
+static bool apply_pin(PlzLibrary*l,const PlzRomEntry*e,const PlzRomPreference*p){
+ char path[69],name[PLZ_NAME_CAP];snprintf(path,sizeof path,"rom:%s",e->id);
+ if(!plz_rom_shortcut_identity(path))return false;
+ const PlzEntry*old=plz_entry_find(l,path);
+ if(!old&&!p->pinned)return false;
+ if(!old){plz_display_text(name,sizeof name,e->title,sizeof e->title);if(!name[0])strcpy(name,"Unidentified ROM");
+  for(char*x=name;*x;x++)if(*x=='/'||*x=='\\')*x='_';
+  if(plz_entry_discover(l,path,name,PLZ_ROM_SHORTCUT)!=PLZ_OK)return false;
+ }else if(old->on_home==p->pinned&&old->favourite==p->favourite)return false;
+ (void)plz_entry_on_home(l,path,p->pinned);(void)plz_entry_favourite(l,path,p->favourite);return true;
+}
+bool plz_rom_screen_reconcile(PlzRomScreen*s,PlzLibrary*l){
+ if(!s||!l||!s->prefs_loaded)return false;
+ bool changed=false,save=false;
+ if(s->change_pending){s->change_pending=false;const PlzRomPreference*p=plz_rom_preference(s->prefs,s->changed.id);
+  {PlzRomPreference empty={0};if(!p)p=&empty;changed=apply_pin(l,&s->changed,p);char path[69];snprintf(path,sizeof path,"rom:%s",s->changed.id);
+   if(p->pinned&&!plz_entry_find(l,path)){(void)plz_rom_preference_pin(s->prefs,s->changed.id,false);notice(s,"Home library full - pin not created");}
+  }save=true;
+ }
+ if(s->pins_dirty){s->pins_dirty=false;
+  for(size_t i=0;i<plz_entry_count(l);i++){const PlzEntry*e=plz_entry_at(l,i);if(e->kind!=PLZ_ROM_SHORTCUT)continue;
+   const char*id=e->path+4;const PlzRomPreference*p=plz_rom_preference(s->prefs,id);
+   if((p&&p->pinned)!=e->on_home&&plz_rom_preference_pin(s->prefs,id,e->on_home)==PLZ_ROM_PREF_OK)save=true;
+   p=plz_rom_preference(s->prefs,id);
+   if((p&&p->favourite)!=e->favourite&&plz_rom_preference_favourite(s->prefs,id,e->favourite)==PLZ_ROM_PREF_OK)save=true;
+  }
+  /* Migrate prior ROM-only pins only for catalog-confirmed identities. Retained
+   * inactive main records prevent previously unpinned ROMs from resurrecting. */
+  for(size_t i=0;i<plz_rom_catalog_count(s->catalog);i++){const PlzRomEntry*e=plz_rom_catalog_at(s->catalog,i);const PlzRomPreference*p=plz_rom_preference(s->prefs,e->id);
+   if(p&&p->pinned){char path[69];snprintf(path,sizeof path,"rom:%s",e->id);if(!plz_entry_find(l,path))changed|=apply_pin(l,e,p);}
+  }
+ }
+ if(save){(void)plz_rom_view_sync(s->view,s->scan_state);request_save(s);}
+ if(s->pending_id[0]&&s->stage==SCREEN_LIST){
+  if(plz_rom_view_focus(s->view,s->pending_id)){s->pending_id[0]=0;(void)list_action(s,PLZ_ROM_VIEW_ENTRY);}
+  else if(s->scan_state!=PLZ_ROMSCAN_ACTIVE){s->stage=SCREEN_PIN_MISSING;notice(s,"Pinned ROM missing or scan incomplete; refresh catalog");}
+ }
+ return changed;
+}
 PlzRomScreenResult plz_rom_screen_command(PlzRomScreen*s,PlzRomScreenCommand c){
     if(!s)return PLZ_ROM_SCREEN_BACK;
+    if(s->pending_id[0]){if(c==PLZ_ROM_SCREEN_B){s->pending_id[0]=0;s->stage=SCREEN_LIST;return PLZ_ROM_SCREEN_BACK;}if(s->stage==SCREEN_PIN_MISSING&&c==PLZ_ROM_SCREEN_A){s->stage=SCREEN_LIST;s->scan_state=PLZ_ROMSCAN_ACTIVE;scan_refresh(s);}return PLZ_ROM_SCREEN_STAY;}
     if(s->stage==SCREEN_VERIFY){if(c==PLZ_ROM_SCREEN_B){s->stage=SCREEN_LIST;++s->token;mutexLock(&s->worker->lock);s->worker->job_token=s->token;s->worker->plan_pending=false;mutexUnlock(&s->worker->lock);notice(s,"Verification cancelled");}return PLZ_ROM_SCREEN_STAY;}
     if(s->stage==SCREEN_CONFIRM){if(c==PLZ_ROM_SCREEN_B){s->stage=SCREEN_LIST;notice(s,"Launch cancelled");}else if(c==PLZ_ROM_SCREEN_A)verify(s,s->options[s->option],VERIFY_LAUNCH);return PLZ_ROM_SCREEN_STAY;}
     if(s->stage==SCREEN_PICKER){
@@ -202,12 +250,14 @@ PlzRomScreenResult plz_rom_screen_command(PlzRomScreen*s,PlzRomScreenCommand c){
     case PLZ_ROM_SCREEN_A:cmd=PLZ_ROM_VIEW_OPEN;break;case PLZ_ROM_SCREEN_B:cmd=PLZ_ROM_VIEW_CANCEL;break;case PLZ_ROM_SCREEN_X:cmd=PLZ_ROM_VIEW_FIND;break;
     case PLZ_ROM_SCREEN_Y:cmd=PLZ_ROM_VIEW_FAVOURITE;break;case PLZ_ROM_SCREEN_ZR:cmd=PLZ_ROM_VIEW_PIN;break;
     case PLZ_ROM_SCREEN_MINUS:cmd=PLZ_ROM_VIEW_LINK;break;case PLZ_ROM_SCREEN_PLUS:cmd=PLZ_ROM_VIEW_RESCAN;break;default:return PLZ_ROM_SCREEN_STAY;}
+    const PlzRomEntry*before=plz_rom_view_selected(s->view);if(before)s->changed=*before;
     return list_action(s,plz_rom_view_command(s->view,cmd));
 }
 static bool inside(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
 static PlzRect key_rect(size_t i){return (PlzRect){44+(int)(i%KEY_COLS)*149,180+(int)(i/KEY_COLS)*72,139,62};}
 static PlzRect pick_row(size_t i){return(PlzRect){65,150+(int)i*58,1150,52};}
 PlzRomScreenResult plz_rom_screen_touch(PlzRomScreen*s,int x,int y){
+    if(s&&s->pending_id[0]){if(s->stage==SCREEN_PIN_MISSING&&x>=120&&x<585&&y>=460&&y<550)return plz_rom_screen_command(s,PLZ_ROM_SCREEN_A);if(x>=695&&x<1160&&y>=460&&y<550)return plz_rom_screen_command(s,PLZ_ROM_SCREEN_B);return PLZ_ROM_SCREEN_STAY;}
     if(!s)return PLZ_ROM_SCREEN_BACK;
     if(s->stage==SCREEN_KEYBOARD){for(size_t i=0;i<KEY_COUNT;i++)if(inside(key_rect(i),x,y)){s->key=(unsigned)i;key_accept(s);return PLZ_ROM_SCREEN_STAY;}if(inside((PlzRect){925,630,290,60},x,y))return plz_rom_screen_command(s,PLZ_ROM_SCREEN_B);return PLZ_ROM_SCREEN_STAY;}
     if(s->stage==SCREEN_PICKER){for(size_t i=0;i<s->option_count&&i<6;i++)if(inside(pick_row(i),x,y)){if(s->option==i)return plz_rom_screen_command(s,PLZ_ROM_SCREEN_A);s->option=i;backend_path(s);return PLZ_ROM_SCREEN_STAY;}
@@ -220,15 +270,25 @@ PlzRomScreenResult plz_rom_screen_touch(PlzRomScreen*s,int x,int y){
     if(s->stage==SCREEN_CONFIRM){if(inside((PlzRect){120,460,465,90},x,y))return plz_rom_screen_command(s,PLZ_ROM_SCREEN_A);if(inside((PlzRect){695,460,465,90},x,y))return plz_rom_screen_command(s,PLZ_ROM_SCREEN_B);return PLZ_ROM_SCREEN_STAY;}
     if(s->stage==SCREEN_VERIFY){if(inside((PlzRect){350,460,580,90},x,y))return plz_rom_screen_command(s,PLZ_ROM_SCREEN_B);return PLZ_ROM_SCREEN_STAY;}
     if(!s->prefs_loaded&&y>=458&&y<566&&x>=804)return PLZ_ROM_SCREEN_STAY;
+    const PlzRomEntry*before=plz_rom_view_selected(s->view);if(before)s->changed=*before;
     return list_action(s,plz_rom_view_touch(s->view,x,y));
 }
 static void text(const PlzPaint*p,int x,int y,int w,int h,int sz,uint32_t c,const char*t){p->text(p->ctx,(PlzRect){x,y,w,h},sz,c,PLZ_TEXT_LEFT,t);}
 static void button(const PlzPaint*p,PlzRect r,uint32_t bg,uint32_t fg,const char*t){p->rect(p->ctx,r,10,bg);p->text(p->ctx,r,21,fg,PLZ_TEXT_CENTER,t);}
 void plz_rom_screen_paint(const PlzRomScreen*s,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
     if(!s||!p||!p->rect||!p->text)return;
-    if(s->stage==SCREEN_LIST){plz_rom_view_paint(s->view,p,st,pal);return;}
+    if(s->stage==SCREEN_LIST&&!s->pending_id[0]){plz_rom_view_paint(s->view,p,st,pal);return;}
     uint32_t bg=plz_theme_color(st,pal,PLZ_BG),fg=plz_theme_color(st,pal,PLZ_TEXT),surface=plz_theme_color(st,pal,PLZ_SURFACE),accent=plz_theme_color(st,pal,PLZ_ACCENT);
     p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);
+    if(s->pending_id[0]){
+        text(p,65,20,1150,60,32,fg,s->stage==SCREEN_PIN_MISSING?"Pinned ROM unavailable":"Locating pinned ROM");
+        p->rect(p->ctx,(PlzRect){65,110,1150,480},18,surface);
+        text(p,95,160,1090,52,24,fg,s->stage==SCREEN_PIN_MISSING?"File not found in the accessible scanned catalog.":"Searching for this exact shortcut identity...");
+        text(p,95,245,1090,45,20,fg,"Your shortcut, folder, and position have been retained.");
+        text(p,95,310,1090,45,19,fg,"A moved file is a different identity; no other ROM will launch.");
+        if(s->stage==SCREEN_PIN_MISSING)button(p,(PlzRect){120,460,465,90},accent,fg,"A Refresh catalog");
+        button(p,(PlzRect){695,460,465,90},surface,fg,"B Return");return;
+    }
     if(s->stage==SCREEN_KEYBOARD){
         text(p,44,20,1192,60,32,fg,s->search_keys?"Search local ROMs":"Custom core path");
         p->rect(p->ctx,(PlzRect){44,92,1192,65},10,surface);text(p,56,96,1168,55,22,fg,s->keyboard[0]?s->keyboard:"Type a name");

@@ -230,6 +230,7 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
   }
   struct stat st;if(lstat(path,&st)){s->stats.errors++;audit_path(s,rel,PLZ_SCAN_REASON_UNREADABLE);continue;}if(S_ISLNK(st.st_mode)){s->stats.symlinks++;audit_path(s,rel,PLZ_SCAN_REASON_PROTECTED);continue;}
   if(S_ISDIR(st.st_mode)){
+   if(prefix(rel,"switch/Plaza-NX2/update-inbox")||prefix(rel,"switch/Plaza-NX2/.plaza-update")){s->stats.excluded++;audit_path(s,rel,PLZ_SCAN_REASON_PROTECTED);continue;}
    if(s->quick_shallow)continue;
    if(s->quick&&quick_resource_dir(rel)){s->stats.resource_deferred++;audit_path(s,rel,PLZ_SCAN_REASON_RESOURCE_DEFERRED);continue;}
    /* The slow scope searches previously unvisited/nonstandard roots only.

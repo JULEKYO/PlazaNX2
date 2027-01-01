@@ -13,7 +13,7 @@
 #define PLZ_FOLDER_AUTO_SWITCH2 (UINT32_MAX-1u)
 #define PLZ_FOLDER_AUTO_UNKNOWN (UINT32_MAX-2u)
 #define PLZ_FOLDER_PREVIEW_MAX 4u
-typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PLZ_INSTALLED_TITLE=4 } PlzEntryKind;
+typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PLZ_INSTALLED_TITLE=4, PLZ_ROM_SHORTCUT=5 } PlzEntryKind;
 typedef enum { PLZ_PLATFORM_UNKNOWN, PLZ_PLATFORM_SWITCH1, PLZ_PLATFORM_SWITCH2 } PlzGamePlatform;
 typedef enum { PLZ_SORT_DISCOVERY,PLZ_SORT_NAME_ASC,PLZ_SORT_NAME_DESC,PLZ_SORT_FAVOURITES,PLZ_SORT_CATEGORY,PLZ_SORT_RECENT,PLZ_SORT_COUNT } PlzSortMode;
 typedef enum { PLZ_OK, PLZ_INVALID, PLZ_EXISTS, PLZ_NOT_FOUND, PLZ_LIMIT, PLZ_NO_MEMORY } PlzResult;
@@ -42,6 +42,7 @@ size_t plz_folder_count(const PlzLibrary *library);
 const PlzEntry *plz_entry_at(const PlzLibrary *library,size_t index);
 const PlzFolder *plz_folder_at(const PlzLibrary *library,size_t index);
 const PlzEntry *plz_entry_find(const PlzLibrary *library,const char *path);
+bool plz_rom_shortcut_identity(const char *identity);
 PlzResult plz_entry_discover(PlzLibrary *library,const char *path,const char *name,PlzEntryKind kind);
 /* Platform is verified current-session metadata, never inferred from extension.
  * Installed titles have a separate, non-filesystem identity. */

@@ -10,7 +10,7 @@
 
 Plaza-NX2 aims to make your homebrew library feel like your own console dashboard: familiar layouts, personal themes, organized applications and a unified library of supported games.
 
-<img src="docs/media/r41-six-styles.jpg" alt="Six current Plaza-NX2 desktop source-rendered styles with customizable toolbar defaults" width="100%">
+<img src="docs/media/r44-six-styles.jpg" alt="Six current Plaza-NX2 desktop source-rendered styles with customizable toolbar defaults" width="100%">
 
 *Actual desktop software-raster output with 500 synthetic entries; not physical Switch 2 screenshots.*
 
@@ -29,12 +29,14 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
 | Local WAV / Ogg Opus music and sound effects | Real local music catalogue, player transport and theme playback host-tested; physical playback pending |
 | Guarded SD file operations | Read-only browser by default; confirmed copy/move/rename/reversible trash of allowlisted user files, host and simulated FAT tests |
-| Optional emulator library | Real local header-based catalog, search, favorites/pin preferences and explicit verified RetroArch Switch 2 handoffs; physical compatibility pending |
+| Optional emulator library | Real local header-based catalog, search, favorites and persistent Home ROM shortcuts with explicit verified RetroArch Switch 2 handoffs; physical compatibility pending |
 | Store and data add-ons | Offline official HPAK catalog snapshots, guarded HPAK handoff and confirmed local data-package staging/rollback; host-tested |
 | Host PC streaming | Verified installed Super Moonlight NX2 ordinary NRO route with explicit consent; actual stream pending |
 | Local PC runtimes | Guarded ordinary NRO handoff to user-installed Butterscotch; other runtime candidates are informational |
 | Developer metrics | Adjustable noninteractive overlay, system idle counters and optional GPU timer queries; native hardware observation pending |
-| In-menu Update Center | Menu, release parser and direct kaiHEN 1.0.0 Hot Reload, confirmed plugin actions and ordinary BreRun NRO handoff host-tested; native HTTPS and installation pending |
+| In-menu Update Center | Menu, release parser and direct kaiHEN 1.0.0 Hot Reload, confirmed plugin actions and ordinary BreRun NRO handoff host-tested; local CPU update staging and offline apply/rollback tested; native HTTPS pending |
+| Offline project history | Verified chronology in the Time Capsule (Settings > About) |
+| Optional read-only FTP transfer | Separate diagnostic build; loopback/native recording tests, real hardware pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
 | Declarative custom layouts and adjustable 3DS grid | Host-tested editor and persistence |
 | USB mouse, Joy-Con 2 pointer and touch | Native API adapter exercised against host doubles; hardware verification pending |

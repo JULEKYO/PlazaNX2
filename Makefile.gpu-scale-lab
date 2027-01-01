@@ -1,0 +1,37 @@
+# SPDX-License-Identifier: ISC
+.DEFAULT_GOAL := all
+ifeq ($(strip $(DEVKITPRO)),)
+$(error Set DEVKITPRO to official ounce-devkit installation)
+endif
+ifeq ($(wildcard $(DEVKITPRO)/libounce/switch2_rules),)
+$(error Missing libounce Switch 2 SDK)
+endif
+include $(DEVKITPRO)/libounce/switch2_rules
+ifeq ($(wildcard $(DEVKITPRO)/portlibs/switch2/lib/libEGL.a),)
+$(error Missing official OunceVK static EGL archive)
+endif
+CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
+BUILD := build/gpu-scale-lab
+TARGET := $(BUILD)/PlazaNX2-GPU-scale-lab
+ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
+SRC := src/platform/gpu_scale_lab_switch2.c src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c
+OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(SRC))
+CPPFLAGS += -I$(DEVKITPRO)/portlibs/switch2/include -I$(LIBNX)/include -Isrc/ui -Isrc/core
+CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -Werror -O2 -ffunction-sections -fdata-sections -MMD -MP
+LDFLAGS += $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections
+LIBS := -L$(DEVKITPRO)/portlibs/switch2/lib -lEGL -L$(LIBNX)/lib -lnx -lm
+.PHONY: all clean
+all: $(TARGET).nro
+$(BUILD)/%.o: src/%.c
+	mkdir -p $(@D)
+	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(TARGET).elf: $(OBJ)
+	$(CROSS)gcc $(LDFLAGS) $^ $(LIBS) -o $@
+$(TARGET).nacp:
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/nacptool --create "Plaza-NX2 Spatial Scale Lab" "Plaza-NX2" "0.1.0" $@
+$(TARGET).nro: $(TARGET).elf $(TARGET).nacp
+	$(DEVKITPRO)/tools/bin/elf2nro $(TARGET).elf $@ --nacp=$(TARGET).nacp
+clean:
+	rm -rf $(BUILD)
+-include $(OBJ:.o=.d)

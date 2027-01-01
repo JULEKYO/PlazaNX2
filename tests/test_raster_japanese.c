@@ -59,7 +59,7 @@ int main(int argc,char**argv){
  draw(&r,"日本語漢字");assert(memcmp(pixels,questions,n)&&ink(pixels,n)>1000);
  draw(&r,"𠮷");uint64_t supplementary=ink(pixels,n);assert(supplementary>100);
  draw(&r,"?");assert(ink(pixels,n)!=supplementary);
- const uint32_t samples[]={0x65e5,0x672c,0x6f22,0x5b57,0x3042,0x30a2,0x9ad9,0x20bb7};
+ const uint32_t samples[]={0x65e5,0x672c,0x6f22,0x5b57,0x3042,0x30a2,0x9ad9,0x20bb7,0x2013,0x2014,0x2026,0x2018,0x2019,0x201c,0x201d};
  for(size_t i=0;i<sizeof samples/sizeof samples[0];i++)assert(glyph(samples[i])->cp==samples[i]);
  draw(&r,metadata);
  assert(ink(pixels,n)>3000);

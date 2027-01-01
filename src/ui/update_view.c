@@ -110,6 +110,6 @@ void plz_update_paint(const PlzUpdateCenter*c,const PlzPaint*p,PlzStyle st,const
  if(c->selected==PLZ_UPDATE_KAIHEN){
   txt(p,65,545,1150,34,17,muted,"Direct Hot Reload via official kaiHEN 1.0.0 API (compatible running HEN only).");
   txt(p,65,583,1150,29,17,muted,"Plugins restart; Plaza exits to HOME. No files are installed or replaced.");
- }else txt(p,65,550,1150,35,17,muted,"Official releases only. No automatic system or save changes.");
- txt(p,65,635,1150,40,20,text,c->selected==PLZ_UPDATE_KAIHEN?"X Check releases    A Hot Reload    B Back":c->selected==PLZ_UPDATE_BRERUN?"X Check releases    A Open existing BreRun    B Back":"Up / Down Select    X Check releases    B Back");
+ }else txt(p,65,550,1150,35,17,muted,c->selected==PLZ_UPDATE_PLAZA?"Review and stage a trusted local artifact; apply offline on your computer.":"Official releases only. No automatic system or save changes.");
+ txt(p,65,635,1150,40,20,text,c->selected==PLZ_UPDATE_KAIHEN?"X Check releases    A Hot Reload    B Back":c->selected==PLZ_UPDATE_BRERUN?"X Check releases    A Open existing BreRun    B Back":"X Check releases    A Local Plaza update    B Back");
 }

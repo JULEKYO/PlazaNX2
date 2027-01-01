@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: ISC
+CC ?= cc
+BUILD ?= build-host/transfer
+WARN := -std=c11 -pedantic -Wall -Wextra -Werror
+HOST := src/transfer/transfer_policy.c src/transfer/plaza_ftp.c tests/transfer/ftp_test_host.c
+POLICY := src/transfer/transfer_policy.c src/transfer/native_lan_switch2.c tests/transfer/test_policy.c
+.PHONY: test sanitize native-test native-sanitize clean
+# Only loopback test binaries, no automatically deployed service.
+test:
+	mkdir -p $(BUILD)
+	$(CC) -O2 $(WARN) -Isrc/transfer -Itests/transfer/native_stub -Itests/transfer $(POLICY) -o $(BUILD)/policy-test
+	./$(BUILD)/policy-test
+	$(CC) -O2 $(WARN) -pthread -DPLZ_FTP_LOOPBACK_TEST -Isrc/transfer $(HOST) -o $(BUILD)/ftp-test-host
+	PLZ_FTP_TEST_BIN=$(abspath $(BUILD)/ftp-test-host) python3 tests/transfer/test_ftp.py
+sanitize:
+	mkdir -p $(BUILD)
+	$(CC) -O1 -g $(WARN) -fsanitize=address,undefined -Isrc/transfer -Itests/transfer/native_stub -Itests/transfer $(POLICY) -o $(BUILD)/policy-san
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/policy-san
+	$(CC) -O1 -g $(WARN) -fsanitize=address,undefined -pthread -DPLZ_FTP_LOOPBACK_TEST -Isrc/transfer $(HOST) -o $(BUILD)/ftp-test-san
+	ASAN_OPTIONS=detect_leaks=0 PLZ_FTP_TEST_BIN=$(abspath $(BUILD)/ftp-test-san) python3 tests/transfer/test_ftp.py
+NATIVE_SRC := src/transfer/transfer_policy.c src/transfer/plaza_ftp.c src/transfer/native_lan_switch2.c src/transfer/native_sd_read_switch2.c tests/transfer/native_fs_recording.c
+NATIVE_FLAGS := -pthread -DPLZ_FTP_NATIVE -DPLZ_FTP_NATIVE_RECORDING -DPLZ_FTP_LOOPBACK_TEST -Isrc/transfer -Itests/transfer/native_stub -Itests/transfer
+native-test:
+	mkdir -p $(BUILD)
+	$(CC) -O2 $(WARN) $(NATIVE_FLAGS) $(NATIVE_SRC) tests/transfer/ftp_test_host.c -o $(BUILD)/ftp-native
+	PLZ_FTP_NATIVE_RECORDING=1 PLZ_FTP_TEST_BIN=$(abspath $(BUILD)/ftp-native) python3 tests/transfer/test_ftp.py
+	$(CC) -O2 $(WARN) $(NATIVE_FLAGS) $(NATIVE_SRC) src/transfer/native_ftp_worker_switch2.c tests/transfer/test_native_worker.c -o $(BUILD)/worker-native
+	./$(BUILD)/worker-native
+native-sanitize:
+	mkdir -p $(BUILD)
+	$(CC) -O1 -g $(WARN) -fsanitize=address,undefined -no-pie $(NATIVE_FLAGS) $(NATIVE_SRC) tests/transfer/ftp_test_host.c -o $(BUILD)/ftp-native-san
+	ASAN_OPTIONS=detect_leaks=0 PLZ_FTP_NATIVE_RECORDING=1 PLZ_FTP_TEST_BIN=$(abspath $(BUILD)/ftp-native-san) python3 tests/transfer/test_ftp.py
+	$(CC) -O1 -g $(WARN) -fsanitize=address,undefined -no-pie $(NATIVE_FLAGS) $(NATIVE_SRC) src/transfer/native_ftp_worker_switch2.c tests/transfer/test_native_worker.c -o $(BUILD)/worker-native-san
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/worker-native-san
+clean:
+	rm -rf $(BUILD)
+.PHONY: view-test
+view-test:
+	mkdir -p $(BUILD)
+	$(CC) -O2 $(WARN) -Isrc/transfer -Isrc/ui -Isrc/core src/transfer/transfer_view.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/transfer/test_transfer_view.c -o $(BUILD)/view-test
+	./$(BUILD)/view-test

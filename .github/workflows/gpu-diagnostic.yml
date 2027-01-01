@@ -33,6 +33,8 @@ jobs:
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-pixel
           python3 tests/test_gpu_full_host.py
           python3 tests/test_spatial_scale_gpu.py
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_gpu_scale.c -lEGL -lGLESv2 -o /tmp/plz-scale-test
+          EGL_PLATFORM=surfaceless /tmp/plz-scale-test
           cc -O1 -g -std=c11 -pedantic -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc/ui -Isrc/core src/core/library.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_observer.c -o /tmp/plz-icon-observer
           ASAN_OPTIONS=detect_leaks=0 /tmp/plz-icon-observer
       - name: Build signed official pinned devkit installer
@@ -71,6 +73,25 @@ jobs:
             test -s build/switch2-gpu/PlazaNX2-GPU-experimental.nro
             sha256sum build/gpu-lab/PlazaNX2-GPU-lab.nro build/switch2-graphics/PlazaNX2-graphics-smoke.nro build/switch2-gpu/PlazaNX2-GPU-experimental.nro
           '
+      - name: Compile optional synthetic scaling lab (not a user menu)
+        id: scale_lab
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-gpu-sdk sh -ec '
+            make -f Makefile.gpu-scale-lab
+            test -s build/gpu-scale-lab/PlazaNX2-GPU-scale-lab.nro
+            sha256sum build/gpu-scale-lab/PlazaNX2-GPU-scale-lab.nro
+          '
+      - name: Compile optional read-only private-LAN FTP diagnostic
+        id: ftp_lab
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-gpu-sdk sh -ec '
+            dkp-pacman -S --noconfirm switch-opusfile
+            make -f Makefile.graphics-switch2 PLZ_NATIVE_FTP=1
+            test -s build/switch2-graphics-ftp/PlazaNX2-FTP-experimental.nro
+            sha256sum build/switch2-graphics-ftp/PlazaNX2-FTP-experimental.nro
+          '
       - name: Collect exact pinned OunceVK source license notices
         run: |
           git clone --depth=1 --branch 20261123.1 --filter=blob:none --no-checkout https://github.com/ouncebrew/ouncevk.git "$RUNNER_TEMP/ouncevk-notices"
@@ -83,12 +104,25 @@ jobs:
           cp -R "$RUNNER_TEMP/ouncevk-notices/licenses/." gpu-notices/ouncevk-upstream/
           printf '%s\n' 'OunceVK source: https://github.com/ouncebrew/ouncevk/tree/97d70925dcd8ccab07f308e9dfd0ee5812e4a01c' 'Official package: ouncevk-20261123.1-1-any.pkg.tar.zst; SHA256 c2ee3f72e5d30e745eff5b82efdaeac1ffdcfd590a1cf63bac9ecc6f9507654a. Component licenses vary; see included notices. Experimental diagnostic, not release.' > gpu-notices/SOURCE.txt
       - name: Assemble separate test executables
+        env:
+          SCALE_LAB_OK: ${{ steps.scale_lab.outcome }}
+          FTP_LAB_OK: ${{ steps.ftp_lab.outcome }}
         if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
         run: |
           mkdir -p gpu-diagnostic/switch/Plaza-NX2-GPU-lab gpu-diagnostic/switch/Plaza-NX2-GPU-experimental gpu-diagnostic/switch/Plaza-NX2-CPU-diagnostic
           cp build/gpu-lab/PlazaNX2-GPU-lab.nro gpu-diagnostic/switch/Plaza-NX2-GPU-lab/
           cp build/switch2-graphics/PlazaNX2-graphics-smoke.nro gpu-diagnostic/switch/Plaza-NX2-CPU-diagnostic/PlazaNX2-CPU-diagnostic.nro
           cp build/switch2-gpu/PlazaNX2-GPU-experimental.nro gpu-diagnostic/switch/Plaza-NX2-GPU-experimental/
+          if test "$SCALE_LAB_OK" = success; then
+            mkdir -p gpu-diagnostic/switch/Plaza-NX2-GPU-scale-lab
+            cp build/gpu-scale-lab/PlazaNX2-GPU-scale-lab.nro gpu-diagnostic/switch/Plaza-NX2-GPU-scale-lab/
+            cp docs/GPU-SCALE-LAB.md gpu-diagnostic/GPU-SCALE-LAB.md
+          fi
+          if test "$FTP_LAB_OK" = success; then
+            mkdir -p gpu-diagnostic/switch/Plaza-NX2-FTP-experimental
+            cp build/switch2-graphics-ftp/PlazaNX2-FTP-experimental.nro gpu-diagnostic/switch/Plaza-NX2-FTP-experimental/
+            cp docs/TRANSFER-FTP.md gpu-diagnostic/TRANSFER-FTP.md
+          fi
           cp LICENSE.md licenses/DEJAVU-FONT.txt licenses/PLAZA-JP-OFL.txt gpu-diagnostic/
           cp third_party/lucide/LICENSE gpu-diagnostic/LUCIDE-LICENSE.txt
           cp third_party/stb/LICENSE gpu-diagnostic/STB-LICENSE.txt

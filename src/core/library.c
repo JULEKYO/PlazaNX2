@@ -99,8 +99,14 @@ PlzHomebrewPathPolicy plz_homebrew_path_policy(const char*canonical){
 }
 bool plz_homebrew_path_allowed(const char*canonical){PlzHomebrewPathPolicy p=plz_homebrew_path_policy(canonical);return p==PLZ_HB_PATH_ACCEPTED||p==PLZ_HB_PATH_LONG;}
 static bool valid_name(const char *s){size_t n=bounded_len(s,PLZ_NAME_CAP);if(!n||n==PLZ_NAME_CAP)return false;for(size_t i=0;i<n;i++)if((unsigned char)s[i]<32||(unsigned char)s[i]==127||s[i]=='/'||s[i]=='\\')return false;return true;}
+bool plz_rom_shortcut_identity(const char*p){
+ if(bounded_len(p,PLZ_PATH_CAP)!=68||memcmp(p,"rom:",4))return false;
+ for(size_t i=4;i<68;i++)if(!((p[i]>='0'&&p[i]<='9')||(p[i]>='a'&&p[i]<='f')))return false;
+ return true;
+}
 static bool valid_path(const char *p,PlzEntryKind k){
  size_t n=bounded_len(p,PLZ_PATH_CAP);
+ if(k==PLZ_ROM_SHORTCUT)return plz_rom_shortcut_identity(p);
  if(k==PLZ_INSTALLED_TITLE){
   if(n!=22||memcmp(p,"title:",6))return false;
   bool nonzero=false;
@@ -214,7 +220,7 @@ PlzResult plz_entry_discover(PlzLibrary*l,const char*p,const char*n,PlzEntryKind
 PlzResult plz_entry_game_platform(PlzLibrary*l,const char*identity,PlzGamePlatform platform){
  if((unsigned)platform>PLZ_PLATFORM_SWITCH2)return PLZ_INVALID;
  ptrdiff_t i=find_index(l,identity);if(i<0)return PLZ_NOT_FOUND;
- PlzEntry*e=&l->entries[i];if(e->kind==PLZ_HOME_BREW)return PLZ_INVALID;
+ PlzEntry*e=&l->entries[i];if(e->kind==PLZ_HOME_BREW||e->kind==PLZ_ROM_SHORTCUT)return PLZ_INVALID;
  e->platform=platform;if(platform==PLZ_PLATFORM_UNKNOWN){e->play_age_known=false;e->play_age_minutes=0;}return PLZ_OK;
 }
 PlzResult plz_entry_content_only(PlzLibrary*l,const char*p,bool value){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(l->entries[i].kind!=PLZ_NUP_INVENTORY)return PLZ_INVALID;l->entries[i].content_only=value;return PLZ_OK;}
@@ -257,16 +263,16 @@ PlzResult plz_folder_move_order(PlzLibrary*l,uint32_t id,int direction,bool incl
  f->manual_order=l->folders[best].manual_order;l->folders[best].manual_order=rank;return PLZ_OK;
 }
 static bool folder_visible_entry(const PlzEntry*e){
- return e&&(e->kind!=PLZ_HOME_BREW||plz_homebrew_path_allowed(e->path))&&((e->kind!=PLZ_NUP_INVENTORY&&e->kind!=PLZ_ARCHIVE_INVENTORY)||plz_inventory_path_allowed(e->path));
+ return e&&(e->kind!=PLZ_ROM_SHORTCUT||e->on_home)&&(e->kind!=PLZ_HOME_BREW||plz_homebrew_path_allowed(e->path))&&((e->kind!=PLZ_NUP_INVENTORY&&e->kind!=PLZ_ARCHIVE_INVENTORY)||plz_inventory_path_allowed(e->path));
 }
-static bool eligible_home_game(const PlzEntry*e){return folder_visible_entry(e)&&!e->content_only&&e->kind!=PLZ_HOME_BREW;}
+static bool eligible_home_game(const PlzEntry*e){return folder_visible_entry(e)&&!e->content_only&&e->kind!=PLZ_HOME_BREW&&e->kind!=PLZ_ROM_SHORTCUT;}
 bool plz_folder_summary(const PlzLibrary*l,uint32_t id,PlzFolderSummary*out){
  if(!l||!out||!id)return false;
  bool user=folder_index(l,id)>=0;PlzGamePlatform platform=PLZ_PLATFORM_UNKNOWN;
  if(!user){if(id==PLZ_FOLDER_AUTO_SWITCH1)platform=PLZ_PLATFORM_SWITCH1;else if(id==PLZ_FOLDER_AUTO_SWITCH2)platform=PLZ_PLATFORM_SWITCH2;else if(id!=PLZ_FOLDER_AUTO_UNKNOWN)return false;}
  memset(out,0,sizeof *out);
  for(size_t i=0;i<l->count;i++){
-  const PlzEntry*e=&l->entries[i];if(!folder_visible_entry(e)||(user?e->folder!=id:e->kind==PLZ_HOME_BREW||e->platform!=platform))continue;
+  const PlzEntry*e=&l->entries[i];if(!folder_visible_entry(e)||(user?e->folder!=id:e->kind==PLZ_HOME_BREW||e->kind==PLZ_ROM_SHORTCUT||e->platform!=platform))continue;
   if(e->hidden){out->hidden_count++;continue;}out->visible_count++;
   /* Stable preview order: favourite first, then explicit manual rank. */
   size_t insert=out->preview_count;for(size_t j=0;j<out->preview_count;j++){const PlzEntry*x=&l->entries[out->preview[j]];if((e->favourite&&!x->favourite)||(e->favourite==x->favourite&&e->manual_order<x->manual_order)){insert=j;break;}}
@@ -290,11 +296,11 @@ PlzResult plz_entries_move_to_folder(PlzLibrary*l,const char*const*ids,size_t co
  }
  for(size_t i=0;i<l->count;i++)if(selected[i]){
   PlzEntry*e=&l->entries[i];e->folder=folder;
-  if(e->kind!=PLZ_HOME_BREW)e->on_home=folder==0;
+  if(e->kind!=PLZ_HOME_BREW&&e->kind!=PLZ_ROM_SHORTCUT)e->on_home=folder==0;
  }
  return PLZ_OK;
 }
-PlzResult plz_entry_folder(PlzLibrary*l,const char*p,uint32_t id){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(id&&folder_index(l,id)<0)return PLZ_NOT_FOUND;l->entries[i].folder=id;if(id)l->entries[i].on_home=false;return PLZ_OK;}
+PlzResult plz_entry_folder(PlzLibrary*l,const char*p,uint32_t id){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(id&&folder_index(l,id)<0)return PLZ_NOT_FOUND;l->entries[i].folder=id;if(id&&l->entries[i].kind!=PLZ_ROM_SHORTCUT)l->entries[i].on_home=false;return PLZ_OK;}
 PlzResult plz_entry_favourite(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;l->entries[i].favourite=v;return PLZ_OK;}
 const char *plz_entry_display_name(const PlzEntry*e){if(!e)return "";if(*e->alias)return e->alias;const char*catalog=plz_entry_name_match(e);return catalog?catalog:e->name;}
 PlzResult plz_entry_alias(PlzLibrary*l,const char*p,const char*a){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(!a||(*a&&!valid_name(a)))return PLZ_INVALID;memmove(l->entries[i].alias,a,strlen(a)+1);return PLZ_OK;}
@@ -368,7 +374,8 @@ static PlzConfigResult encode_file(const PlzLibrary*l,const char*path){
  for(size_t i=0;i<l->folder_count;i++)if(l->folders[i].icon)version=5;
  for(size_t i=0;i<l->count;i++)if(l->entries[i].on_home)version=6;
  for(size_t i=0;i<l->folder_count;i++)if(l->folders[i].hidden)version=7;
- write_bytes(&c,version==7?"PLZLIB07":version==6?"PLZLIB06":version==5?"PLZLIB05":version==4?"PLZLIB04":version==3?"PLZLIB03":version==2?"PLZLIB02":"PLZLIB01",8);put32(&c,version);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);if(version>=4)put32(&c,(uint32_t)l->sort);if(version>=5)put32(&c,l->folder_style);
+ for(size_t i=0;i<l->count;i++)if(l->entries[i].kind==PLZ_ROM_SHORTCUT)version=8;
+ write_bytes(&c,version==8?"PLZLIB08":version==7?"PLZLIB07":version==6?"PLZLIB06":version==5?"PLZLIB05":version==4?"PLZLIB04":version==3?"PLZLIB03":version==2?"PLZLIB02":"PLZLIB01",8);put32(&c,version);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);if(version>=4)put32(&c,(uint32_t)l->sort);if(version>=5)put32(&c,l->folder_style);
  for(size_t i=0;i<l->folder_count;i++){
   const PlzFolder*x=&l->folders[i];put32(&c,x->id);put32(&c,x->color);putstr(&c,x->name);if(version>=4)put32(&c,x->manual_order);if(version>=5)put32(&c,x->icon);if(version>=7)put32(&c,x->hidden?1u:0u);
  }
@@ -389,7 +396,7 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
  Codec c={f,UINT32_MAX,true};char magic[8]={0};read_bytes(&c,magic,8);
  uint32_t version=get32(&c),nf=get32(&c),ne=get32(&c),next=get32(&c);
  r=PLZ_CONFIG_INVALID;PlzLibrary*l=NULL;
- if(!c.ok||!((!memcmp(magic,"PLZLIB01",8)&&version==1)||(!memcmp(magic,"PLZLIB02",8)&&version==2)||(!memcmp(magic,"PLZLIB03",8)&&version==3)||(!memcmp(magic,"PLZLIB04",8)&&version==4)||(!memcmp(magic,"PLZLIB05",8)&&version==5)||(!memcmp(magic,"PLZLIB06",8)&&version==6)||(!memcmp(magic,"PLZLIB07",8)&&version==7))||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
+ if(!c.ok||!((!memcmp(magic,"PLZLIB01",8)&&version==1)||(!memcmp(magic,"PLZLIB02",8)&&version==2)||(!memcmp(magic,"PLZLIB03",8)&&version==3)||(!memcmp(magic,"PLZLIB04",8)&&version==4)||(!memcmp(magic,"PLZLIB05",8)&&version==5)||(!memcmp(magic,"PLZLIB06",8)&&version==6)||(!memcmp(magic,"PLZLIB07",8)&&version==7)||(!memcmp(magic,"PLZLIB08",8)&&version==8))||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
  if(ne>capacity){r=PLZ_CONFIG_CAPACITY;goto done;}
  l=plz_library_new(capacity);if(!l){r=PLZ_CONFIG_NO_MEMORY;goto done;}
  l->next_folder=next;
@@ -406,7 +413,7 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
  }
  for(uint32_t i=0;i<ne;i++){
   PlzEntry x={0};uint32_t kind=get32(&c);x.folder=get32(&c);uint32_t flags=get32(&c);
-  if(kind!=PLZ_HOME_BREW&&kind!=PLZ_NUP_INVENTORY&&(version<2||(kind!=PLZ_ARCHIVE_INVENTORY&&kind!=PLZ_INSTALLED_TITLE)))goto done;
+  if(kind!=PLZ_HOME_BREW&&kind!=PLZ_NUP_INVENTORY&&(version<2||(kind!=PLZ_ARCHIVE_INVENTORY&&kind!=PLZ_INSTALLED_TITLE&&(version<8||kind!=PLZ_ROM_SHORTCUT))))goto done;
   x.kind=(PlzEntryKind)kind;
   if((flags&~(version>=6?7u:3u))||((flags&4u)&&kind==PLZ_HOME_BREW)||(x.folder&&folder_index(l,x.folder)<0)||
      !getstr(&c,x.path,sizeof x.path)||!getstr(&c,x.name,sizeof x.name)||

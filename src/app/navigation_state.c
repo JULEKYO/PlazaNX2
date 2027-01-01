@@ -27,6 +27,7 @@ static bool valid_identity(const char*s){
    else if(c=='\\'||c==':'||c=='*'||c=='?'||c=='"'||c=='<'||c=='>'||c=='|')return false;
   }return true;
  }
+ if(plz_rom_shortcut_identity(s))return true;
  if(strncmp(s,"title:",6)||strlen(s)!=22)return false;
  bool nonzero=false;
  for(unsigned i=6;i<22;i++){if(!((s[i]>='0'&&s[i]<='9')||(s[i]>='a'&&s[i]<='f')))return false;nonzero|=s[i]!='0';}

@@ -21,6 +21,7 @@ void plz_rom_view_notice(PlzRomView*,const char*);
 bool plz_rom_view_query(PlzRomView*,const char*);
 PlzRomViewAction plz_rom_view_command(PlzRomView*,PlzRomViewCommand);
 PlzRomViewAction plz_rom_view_touch(PlzRomView*,int,int);
+bool plz_rom_view_focus(PlzRomView*,const char*id);
 const PlzRomEntry *plz_rom_view_selected(const PlzRomView*);
 size_t plz_rom_view_count(const PlzRomView*);
 size_t plz_rom_view_index(const PlzRomView*);

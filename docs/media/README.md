@@ -50,3 +50,7 @@ host captures from the tested original module renderers. The catalog capture
 uses the official public HPAK index; the local package and ROMs are synthetic
 test fixtures, not a downloaded commercial game library. These previews are
 not device screenshots.
+
+## R44
+
+[Six styles](r44-six-styles.jpg) and [large text/contrast QA](r44-visual-qa.jpg) are actual host C render outputs. Test libraries contain fictional data, not commercial artwork. [Spatial scaling lab](r44-spatial-scale-lab.jpg) is a separate synthetic GLES experiment, not a feature of the launcher.

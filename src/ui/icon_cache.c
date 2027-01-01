@@ -12,7 +12,7 @@ static void invalidate(PlzIconCache*c,Slot*s){if(s->occupied&&c->observe)c->obse
 void plz_icon_cache_observe(PlzIconCache*c,PlzIconObserver observe,void*ctx){if(!c)return;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++)if(c->slot[i].occupied&&c->observe)c->observe(c->observer_ctx,&c->slot[i].icon,false);c->observe=observe;c->observer_ctx=ctx;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++)if(c->slot[i].occupied&&observe)observe(ctx,&c->slot[i].icon,true);}
 void plz_icon_cache_clear(PlzIconCache*c){if(c){uint64_t gen=c->generation+1;PlzIconObserver observe=c->observe;void*ctx=c->observer_ctx;for(size_t i=0;i<PLZ_ICON_CACHE_SLOTS;i++)invalidate(c,&c->slot[i]);memset(c,0,sizeof*c);c->generation=gen?gen:1;c->observe=observe;c->observer_ctx=ctx;}}
 void plz_icon_cache_free(PlzIconCache*c){plz_icon_cache_clear(c);free(c);}
-static bool valid_entry(const PlzEntry*e){return e&&e->path[0]&&memchr(e->path,0,sizeof e->path)!=NULL;}
+static bool valid_entry(const PlzEntry*e){return e&&e->kind!=PLZ_ROM_SHORTCUT&&e->path[0]&&memchr(e->path,0,sizeof e->path)!=NULL;}
 /* Catalog eligibility can change on metadata refresh even if the embedded
  * icon availability bit does not. Keep ready/failure entries keyed to that
  * metadata generation; no filesystem check on render thread. */

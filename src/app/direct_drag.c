@@ -102,7 +102,7 @@ PlzResult plz_direct_drag_confirm(PlzDirectDrag*d,PlzDirectDropKind kind,PlzHome
   const PlzEntry*e=plz_entry_find(l,d->picked.path);uint32_t destination=out?0:d->target.folder;
   if(e&&((out&&e->folder==d->scope_folder&&custom_folder(l,d->scope_folder))||(!out&&d->can_folder_drop&&custom_folder(l,d->target.folder)))){
    uint32_t old=e->folder;bool home=e->on_home;const char*paths[]={d->picked.path};r=plz_entries_move_to_folder(l,paths,1,destination);
-   if(r==PLZ_OK){d->undo_folder=true;d->undo_old_folder=old;d->undo_new_folder=destination;d->undo_home=home;d->undo_after_home=e->kind!=PLZ_HOME_BREW&&!destination;}
+   if(r==PLZ_OK){d->undo_folder=true;d->undo_old_folder=old;d->undo_new_folder=destination;d->undo_home=home;d->undo_after_home=e->on_home;}
   }
  }else{
   r=plz_home_placement_move_direct(p,st,v,l,d->from,d->to);
@@ -117,7 +117,7 @@ PlzResult plz_direct_drag_undo(PlzDirectDrag*d,PlzHomePlacement*p,PlzStyle st,co
  if(d->undo_folder){
   const PlzEntry*e=plz_entry_find(l,d->undo_picked.path);
   if(e&&!e->hidden&&!e->content_only&&e->folder==d->undo_new_folder&&e->on_home==d->undo_after_home&&(!d->undo_old_folder||custom_folder(l,d->undo_old_folder))&&
-     (!d->undo_home||e->kind==PLZ_INSTALLED_TITLE||plz_inventory_path_allowed(e->path))){
+     (!d->undo_home||e->kind==PLZ_INSTALLED_TITLE||e->kind==PLZ_ROM_SHORTCUT||plz_inventory_path_allowed(e->path))){
    bool is_game=e->kind!=PLZ_HOME_BREW;
    r=plz_entry_folder(l,e->path,d->undo_old_folder);
    if(r==PLZ_OK&&is_game)r=plz_entry_on_home(l,e->path,d->undo_home);

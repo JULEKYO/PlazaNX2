@@ -77,6 +77,11 @@ bool plz_rom_view_query(PlzRomView*v,const char*q){
     if(n==sizeof v->query)return false;
     memcpy(v->query,q,n+1);v->folders=false;v->category=RV_ALL;v->selected=0;v->active_id[0]=0;return plz_rom_view_sync(v,v->scan);
 }
+bool plz_rom_view_focus(PlzRomView*v,const char*id){
+ if(!v||!id||!plz_rom_catalog_find(v->catalog,id))return false;
+ v->folders=false;v->category=RV_PIN;v->query[0]=0;snprintf(v->active_id,sizeof v->active_id,"%s",id);
+ return plz_rom_view_sync(v,v->scan)&&v->count&&!strcmp(v->rows[v->selected].e->id,id);
+}
 const PlzRomEntry*plz_rom_view_selected(const PlzRomView*v){return v&&!v->folders&&v->selected<v->count?v->rows[v->selected].e:NULL;}
 size_t plz_rom_view_count(const PlzRomView*v){return v?(v->folders?v->category_count:v->count):0;}
 size_t plz_rom_view_index(const PlzRomView*v){return v?(v->folders?v->category_selected:v->selected):0;}

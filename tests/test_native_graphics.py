@@ -3,14 +3,14 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/rom_screen_switch2.c","src/discovery/rom_catalog.c","src/ui/rom_view.c","src/platform/store_worker.c","src/ui/store_view.c","src/addons/addon_package.c","src/addons/hpak_catalog.c","src/platform/switch2_graphics.c","src/app/pc_runtime.c","src/platform/pc_runtime_worker.c","src/ui/pc_runtime_view.c","src/app/session.c","src/app/launch.c","src/app/stream_handoff.c","src/platform/stream_worker.c","src/ui/stream_view.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/local_update_view.c","src/updates/local_update.c","src/app/time_capsule.c","src/ui/time_capsule_view.c","src/platform/rom_screen_switch2.c","src/discovery/rom_catalog.c","src/ui/rom_view.c","src/platform/store_worker.c","src/ui/store_view.c","src/addons/addon_package.c","src/addons/hpak_catalog.c","src/platform/switch2_graphics.c","src/app/pc_runtime.c","src/platform/pc_runtime_worker.c","src/ui/pc_runtime_view.c","src/app/session.c","src/app/launch.c","src/app/stream_handoff.c","src/platform/stream_worker.c","src/ui/stream_view.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c","src/ui/home_toolbar.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/developer_overlay.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
-      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-o",str(exe)],check=True)
+      *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -113,6 +113,9 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert prefs.exists(),"favorite/pin not saved by ROM screen"
     pref=prefs.read_bytes();assert pref[:8]==b"PLZROM01" and pref[76]==3 and hashlib.sha256(pref[:-32]).digest()==pref[-32:]
     assert b"host-fixture" not in pref
+    pin_id=hashlib.sha256(b"sdmc:/roms/a synthetic nes.nes").hexdigest().encode()
+    library=config.parent/"plz-library.v1"
+    assert library.read_bytes()[:8]==b"PLZLIB08" and b"rom:"+pin_id in library.read_bytes()
     bad_core=core.parent/"fceumm_libretro_libnx.nro";bad_core.write_bytes(core_data)
     run("rom_bad_hash",0,"loads=0 system=0")
     bad_core.unlink()
@@ -127,6 +130,27 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("rom_content_changed",0,"loads=0 system=0");assert rom.read_bytes()==b"BAD";rom.write_bytes(rom_data)
     run("rom_search",0,"loads=0 system=0")
     assert prefs.read_bytes()[76]==3,"search selection failed to persist favorite/pin"
+    reset("navigation.v1")
+    run("rom_home_launch",0,"loads=1 system=0")
+    core_data[-1]=1;core.write_bytes(core_data);reset("navigation.v1");run("rom_home_changed",0,"loads=0 system=0");core_data[-1]=0;core.write_bytes(core_data)
+    reset("navigation.v1");core.unlink();run("rom_home_missing",0,"loads=0 system=0");core.write_bytes(core_data);reset("navigation.v1")
+    def rom_pin_flags():
+        raw=library.read_bytes();ver,nf,ne=struct.unpack_from("<III",raw,8);pos=24+(4 if ver>=4 else 0)+(4 if ver>=5 else 0)
+        for _ in range(nf):
+            n=struct.unpack_from("<I",raw,pos+8)[0];pos+=12+n+(4 if ver>=4 else 0)+(4 if ver>=5 else 0)+(4 if ver>=7 else 0)
+        for _ in range(ne):
+            kind,folder,flags,n=struct.unpack_from("<IIII",raw,pos);pos+=16;identity=raw[pos:pos+n];pos+=n;n=struct.unpack_from("<I",raw,pos)[0];pos+=4+n
+            if ver>=3:n=struct.unpack_from("<I",raw,pos)[0];pos+=4+n
+            if ver>=4:pos+=8
+            if identity==b"rom:"+pin_id:assert kind==5;return flags
+        raise AssertionError("durable pin record missing")
+    moved=rom.with_name("Moved ROM.nes");rom.rename(moved)
+    run("rom_home_stale",0,"loads=0 system=0");assert rom_pin_flags()==5 and moved.read_bytes()==rom_data;moved.rename(rom)
+    reset("navigation.v1");run("rom_home_unpin",0,"loads=0 system=0");assert rom_pin_flags()==1
+    run("rom_reindex",0,"loads=0 system=0");assert rom_pin_flags()==1 and prefs.read_bytes()[76]==1
+    run("rom_repin",0,"loads=0 system=0");assert rom_pin_flags()==5 and prefs.read_bytes()[76]==3
+    # Simulate upgrading legacy ROM-only prefs: main library absent, filesystem unchanged.
+    reset("plz-library.v1");reset("navigation.v1");run("rom_reindex",0,"loads=0 system=0");assert rom_pin_flags()==5 and prefs.read_bytes()[76]==3
     run("rom_toolbar_assign",0,"loads=0 system=0")
     tb=(config.parent/"toolbar.v1").read_bytes()
     record=12+5*(4+8*(3+1024))+4;assert tb[record:record+3]==bytes([0,11,27]),"Emulators toolbar feature not assigned"
@@ -168,6 +192,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert native.read_bytes()[60]==77 and marker.read_bytes()==b"Synthetic marker only"
     native.unlink();marker.unlink();runtime.rmdir();reset("navigation.v1");reset("plz-library.v1")
     run("tutorial_reopen",0,"begins=14 ends=14 loads=0")
+    run("time_capsule",0,"TIME_CAPSULE verified offline UI opened")
     assert tutorial.read_bytes()[8]==1
     run("fullscreen",0,"begins=14 ends=14 loads=0")
     run("fallback",0,"begins=14 ends=14 loads=0")
@@ -449,6 +474,34 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("stream_launch",0,"STREAM verified handoff attempts=1 loads=1")
     assert stream_path.read_bytes()==stream
     stream_path.unlink();stream_path.parent.rmdir();reset("navigation.v1");reset("plz-library.v1")
+    # Local updater, real UI + worker; no actual executable replacement.
+    app=config.parent.parent;live=app/"Plaza-NX2.nro"
+    def update_nro(seed,version):
+        b=bytearray(128+56+0x4000);b[0]=seed;b[16:20]=b"NRO0";struct.pack_into("<I",b,24,128)
+        b[128:132]=b"ASET";struct.pack_into("<QQ",b,152,56,0x4000)
+        b[184:184+9]=b"Plaza-NX2";b[184+0x200:184+0x200+9]=b"Plaza-NX2"
+        b[184+0x3060:184+0x3060+len(version)]=version
+        return bytes(b)
+    prior=update_nro(1,b"0.1.0");candidate=update_nro(2,b"0.2.0");live.write_bytes(prior)
+    update_inbox=app/"update-inbox";candidate_path=update_inbox/"switch/Plaza-NX2/Plaza-NX2.nro";candidate_path.parent.mkdir(parents=True)
+    candidate_path.write_bytes(candidate);update_sha=hashlib.sha256(candidate).hexdigest();old_sha=hashlib.sha256(prior).hexdigest()
+    commit="1"*40;(update_inbox/"SHA256SUMS.txt").write_text(f"{update_sha}  switch/Plaza-NX2/Plaza-NX2.nro\n");(update_inbox/"BUILD-COMMIT.txt").write_text(commit+"\n")
+    sentinels={d/"sdmc:/hbmenu.nro":b"root original",d/"sdmc:/save-fixture":b"save original",config.parent/"update-test-pref":b"settings original"}
+    for path,b in sentinels.items():path.write_bytes(b)
+    for mode in ("local_update_probe_cancel","local_update_cancel","local_update_changed"):
+        run(mode,0,"loads=0 system=0")
+        assert not (app/".plaza-update").exists(),mode
+        assert live.read_bytes()==prior and all(path.read_bytes()==b for path,b in sentinels.items())
+        if mode=="local_update_changed":assert candidate_path.read_bytes()[0]==77
+        candidate_path.write_bytes(candidate)
+    run("local_update_stage",0,"loads=0 system=0")
+    tx=app/".plaza-update"/update_sha
+    assert (tx/"candidate.bin").read_bytes()==candidate
+    assert (tx/"request").read_text()==f"PLZUPD1\ncommit {commit}\nold {old_sha} {len(prior)}\nnew {update_sha} {len(candidate)}\nswitch/Plaza-NX2/Plaza-NX2.nro\n"
+    assert live.read_bytes()==prior and not (tx/"previous.bin").exists() and all(path.read_bytes()==b for path,b in sentinels.items())
+    run("local_update_pending",0,"loads=0 system=0")
+    assert live.read_bytes()==prior and (tx/"candidate.bin").read_bytes()==candidate
+    print("PASS native local updater UI: preview cancel, busy cancel, changed SHA rejected, exact stage pending and root/config/save untouched")
     if os.environ.get("PLZ_PREVIEW_DIR"):
         for i,name in enumerate(("File Manager","Audio Studio","Workshop","Clock","Retro Library","System Tools","Puzzle Lab","Photo Gallery","Network Tools","Calculator")):
             demo=bytearray(nro.read_bytes());at=128+56+len(jpeg);demo[at:at+0x200]=bytes(0x200);demo[at:at+len(name)]=name.encode();(nro.parent/f"preview-{i}.nro").write_bytes(demo)

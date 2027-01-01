@@ -38,11 +38,12 @@ void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,P
    txt(p,65,209,1150,32,18,text,e->version[0]?e->version:"Version unavailable");
    txt(p,65,245,1150,38,18,text,e->path);
    rect(p,65,309,1150,230,14,surface);
-   txt(p,80,320,1120,38,21,text,"Custom icon: put your PNG or JPEG under Plaza-NX2/icons/");
+   if(e->kind==PLZ_ROM_SHORTCUT){txt(p,80,320,1120,38,21,text,"ROM shortcut: artwork unknown");txt(p,80,365,1120,36,19,text,"Open to review the verified emulator backend and availability.");}
+   else{txt(p,80,320,1120,38,21,text,"Custom icon: put your PNG or JPEG under Plaza-NX2/icons/");
    txt(p,80,365,1120,36,19,text,key);
    txt(p,80,408,1120,32,19,text,"Add .png or .jpg to this filename; up to 256 KiB / 1024 px.");
    txt(p,80,448,1120,40,18,text,"Refresh library to load it; remove the file to restore the original.");
-   const char*catalog=plz_entry_catalog_icon_key(e);if(catalog){char cover[128];snprintf(cover,sizeof cover,"Optional offline catalog cover: %s.jpg",catalog);txt(p,80,490,1120,36,17,text,cover);}
+   const char*catalog=plz_entry_catalog_icon_key(e);if(catalog){char cover[128];snprintf(cover,sizeof cover,"Optional offline catalog cover: %s.jpg",catalog);txt(p,80,490,1120,36,17,text,cover);}}
   }
   help="A / B  Back";
  }else if(o->stage==PLZ_ORG_CONFIRM){

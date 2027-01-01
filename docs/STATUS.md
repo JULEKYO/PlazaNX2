@@ -188,3 +188,18 @@ spatial scaling/sharpening shader passed actual synthetic host GLES rendering
 and reference comparisons. It is not applied to external games, is not
 FSR/DLSS, and does not perform frame generation.
 See [PC runtime research](PC-RUNTIME-RESEARCH.md).
+
+### R44 development diagnostics
+
+- Actual rendered six-style contact sheets; responsive layout geometry and
+  accessibility checked with 1–500 synthetic entries. No device claim.
+- ROM shortcuts persist independently and point only to recognized local
+  records; exact backend and file checks before handoff.
+- Local CPU NRO update staging is separate from application replacement.
+  Explicit offline apply/rollback uses exact verified manifests.
+- Offline Time Capsule shows source-linked project milestones.
+- Optional read-only FTP is separate from the default native executable;
+  host/native-recording tests do not establish device permission.
+- Optional desktop Spotify companion uses authorized PKCE controls; no
+  console streaming/DRM implementation. Separate GPU scale lab is synthetic:
+  software GLES measurements do not show speedup, so it remains experimental.

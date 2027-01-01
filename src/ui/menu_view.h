@@ -58,6 +58,9 @@ bool plz_menu_down_to_dock(const PlzMenuLayout*l);
 bool plz_menu_enter_dock(const PlzMenuLayout*l,int dx,int dy);
 unsigned plz_menu_dock_step(PlzStyle style,unsigned selected,int dx,int dy,bool*back_to_tiles);
 PlzRect plz_menu_visual_tile_rect(const PlzMenuLayout *layout,unsigned local);
+/* Badge and up to four real miniature covers, bounded to the tile/icon. */
+typedef struct {PlzRect badge,preview[4];} PlzFolderDecorations;
+bool plz_menu_folder_decorations(const PlzMenuLayout*,unsigned local,size_t count,PlzFolderDecorations*);
 bool plz_menu_touch(const PlzMenuLayout *layout,int x,int y,int viewport_w,int viewport_h,size_t *entry);
 void plz_menu_paint_status(const PlzMenuLayout *layout,const PlzCustomColors *custom,const PlzVisualEntry *entries,size_t count,const PlzPaint *paint,const char*clock,const char*date,const char*battery);
 void plz_menu_paint(const PlzMenuLayout *layout,const PlzCustomColors *custom,const PlzVisualEntry *entries,size_t count,const PlzPaint *paint);
