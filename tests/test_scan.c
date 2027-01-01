@@ -24,7 +24,26 @@ static void mkdir_rel(const char*r,const char*n){char p[2048];assert(snprintf(p,
 static void file_rel(const char*r,const char*n,const void*b,size_t bytes){char p[2048];assert(snprintf(p,sizeof p,"%s/%s",r,n)>0);write_file(p,b,bytes);}
 static void remove_rel(const char*r,const char*n){char p[2048];assert(snprintf(p,sizeof p,"%s/%s",r,n)>0);assert(!unlink(p));}
 static void rmdir_rel(const char*r,const char*n){char p[2048];assert(snprintf(p,sizeof p,"%s/%s",r,n)>0);assert(!rmdir(p));}
+static void inventory_exclusions(void){
+ char root[]="/tmp/plz-inventory-XXXXXX";assert(mkdtemp(root));
+ const char*dirs[]={"kaiHEN","kaiHEN/bin","kaiHEN/contents","atmosphere","Nintendo","Games","Games/mods","switch","switch/Plaza-NX2"};
+ for(size_t i=0;i<sizeof dirs/sizeof*dirs;i++)mkdir_rel(root,dirs[i]);
+ unsigned char pfs[96]={0};memcpy(pfs,"PFS0",4);put(pfs,4,1,4);put(pfs,8,1,4);
+ const char*files[]={"kaiHEN/bin/reload.nsp","kaiHEN/contents/exefs.nsp","atmosphere/anything.nsp","Nintendo/internal.nsp","switch/Plaza-NX2/internal.nsp","Games/EXEFS.NSP","Games/reload.nsp","Games/Reloaded.nsp","Games/mods/Real Game.nsp"};
+ for(size_t i=0;i<sizeof files/sizeof*files;i++)file_rel(root,files[i],pfs,sizeof pfs);
+ Counts c={.library=plz_library_new(8)};PlzScan*s=plz_scan_new(root,0,0,found,&c);assert(s&&c.library);
+ PlzScanState st;do{st=plz_scan_step(s,16);}while(st==PLZ_SCAN_ACTIVE);
+ assert(st==PLZ_SCAN_DONE&&c.n==2&&plz_entry_count(c.library)==2);
+ assert(plz_entry_find(c.library,"sdmc:/Games/Reloaded.nsp")&&plz_entry_find(c.library,"sdmc:/Games/mods/Real Game.nsp"));
+ assert(!plz_inventory_path_allowed("sdmc:/kaiHEN/bin/hen/reload.nsp")&&!plz_inventory_path_allowed("sdmc:/Games/EXEFS.NSP"));
+ assert(plz_inventory_path_allowed("sdmc:/Games/reload collection.nsp")&&plz_inventory_path_allowed("sdmc:/kaihen-backups/Game.nsp"));
+ plz_scan_free(s);plz_library_free(c.library);
+ for(size_t i=0;i<sizeof files/sizeof*files;i++)remove_rel(root,files[i]);
+ for(size_t i=sizeof dirs/sizeof*dirs;i>0;i--)rmdir_rel(root,dirs[i-1]);
+ assert(!rmdir(root));
+}
 int main(void){
+ inventory_exclusions();
  char root[]="/tmp/plz-discover-XXXXXX";assert(mkdtemp(root));
  mkdir_rel(root,"switch");mkdir_rel(root,"Games");mkdir_rel(root,"Games/deep");mkdir_rel(root,"switch/nx2-brerun");mkdir_rel(root,"switch/nx2-brerun/saves");
  mkdir_rel(root,"switch/Plaza-NX2");mkdir_rel(root,"switch/Plaza-NX2/icons");mkdir_rel(root,"switch/Plaza-NX2/themes");
@@ -43,7 +62,7 @@ int main(void){
  assert(plz_scan_step(s,0)==PLZ_SCAN_ACTIVE);assert(!plz_scan_stats(s).visited);
  PlzScanState st;unsigned ticks=0;do{st=plz_scan_step(s,1);assert(++ticks<100);}while(st==PLZ_SCAN_ACTIVE);
  assert(st==PLZ_SCAN_DONE&&c.n==5&&c.nro==2&&c.nup==1&&c.bad==1&&c.unsupported==1&&c.backend==1);
- PlzScanStats stats=plz_scan_stats(s);assert(stats.excluded==3&&stats.symlinks==1&&stats.candidates==5);
+ PlzScanStats stats=plz_scan_stats(s);assert(stats.excluded==2&&stats.symlinks==1&&stats.candidates==5);
  assert(plz_entry_count(c.library)==3);assert(plz_entry_find(c.library,"sdmc:/Games/deep/valid.NUP")->kind==PLZ_NUP_INVENTORY);assert(!plz_entry_find(c.library,"sdmc:/switch/nx2-brerun/saves/secret.nup"));plz_library_free(c.library);
  plz_scan_free(s);puts("PASS: header-only mixed NRO/NUP scan, nested path, case-insensitive extensions, backend save exclusion, safe shortcut probe, symlink skip");
  s=plz_scan_new(root,1,0,NULL,NULL);do{st=plz_scan_step(s,16);}while(st==PLZ_SCAN_ACTIVE);assert(st==PLZ_SCAN_PARTIAL&&plz_scan_stats(s).depth_skipped);plz_scan_free(s);

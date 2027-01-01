@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 static NWindow win;
-static unsigned loops,begins,ends,loads,system_launches,storage_reads;
+static unsigned loops,begins,ends,loads,system_launches,storage_reads,sd_opens,sd_closes,sd_reads,fs_inits,fs_exits;
 u32 __nx_applet_exit_mode;static unsigned reload_requests,old_polls,new_polls;static bool home_held,sleep_held;
 static bool custom_icon_drawn,background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero;
 static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[3];
@@ -32,7 +32,8 @@ Result appletSetAutoSleepDisabled(bool hold){assert(hot_mode());sleep_held=hold;
 NWindow*nwindowGetDefault(void){return mode("windowfail")?NULL:&win;}
 Result framebufferCreate(Framebuffer*f,NWindow*w,u32 width,u32 height,u32 format,u32 n){
  assert(w==&win&&format==PIXEL_FORMAT_RGBA_8888&&n==2);
- if(mode("createfail"))return 1;
+ if(mode("createfail")||(mode("fallback")&&width==1920))return 1;
+ assert((width==1920&&height==1080)||(width==1280&&height==720));
  f->width=width;f->height=height;f->stride=width*4+32;f->ready=true;return 0;
 }
 Result framebufferMakeLinear(Framebuffer*f){
@@ -48,15 +49,20 @@ void framebufferEnd(Framebuffer*f){
  assert(f->in_frame);f->in_frame=false;ends++;
  unsigned char*p=f->pixels;
  if(mode("icon")&&!icon_drawn){for(u32 yy=0;yy<f->height&&!icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>220&&q[1]<115&&q[2]<100){icon_drawn=true;break;}}}
- if(mode("background")){unsigned char*q=p+(size_t)130*f->stride+640*4;if(ends==1){assert(q[2]>150&&q[2]>q[0]+50);background_drawn=true;}if(ends==2){assert(!(q[2]>150&&q[2]>q[0]+50));background_changed=true;}}
+ if(mode("background")){unsigned char*q=p+(size_t)(f->height/8)*f->stride+(f->width/2)*4;if(ends==1){assert(q[2]>150&&q[2]>q[0]+50);background_drawn=true;}if(ends==2){assert(!(q[2]>150&&q[2]>q[0]+50));background_changed=true;}}
  if(mode("customicon")&&!custom_icon_drawn){for(u32 yy=0;yy<f->height&&!custom_icon_drawn;yy++)for(u32 xx=0;xx<f->width;xx++){unsigned char*q=p+(size_t)yy*f->stride+(size_t)xx*4;if(q[0]>245&&q[1]<10&&q[2]>245){custom_icon_drawn=true;break;}}}
+ if(mode("fullscreen")||mode("fallback")){assert(!(p[0]==0x14&&p[1]==0x1d&&p[2]==0x2a));assert(f->width==(mode("fallback")?1280u:1920u));}
+ if(mode("dock")&&(ends==5||ends==6)){
+  unsigned row=ends==5?0:1;unsigned char*q=p+(size_t)((92+54*row+2)*f->height/720)*f->stride+(size_t)(640*f->width/1280)*4;
+  assert(q[2]>q[0]+40&&q[2]>q[1]+40);
+ }
  assert(p[3]==255);
  for(u32 y=0;y<f->height;y++)for(u32 x=f->width*4;x<f->stride;x++)assert(p[(size_t)y*f->stride+x]==0x5a);
 }
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
  printf("HOST_GRAPHICS_CLOSE begins=%u ends=%u loads=%u system=%u\n",begins,ends,loads,system_launches);
- if(mode("system"))assert(storage_reads==4);
+ if(mode("system"))assert(storage_reads==6&&sd_opens==3&&sd_closes==3&&sd_reads==6&&fs_inits==3&&fs_exits==3);
  if(mode("audio"))assert(audio_started&&audio_stopped&&audio_nonzero&&audio_submitted>=3);
  if(hot_mode()){
   assert(!home_held&&!sleep_held&&!loads);
@@ -75,16 +81,20 @@ void padInitializeDefault(PadState*p){p->frame=0;}
 void padUpdate(PadState*p){p->frame++;}
 u64 padGetButtons(const PadState*p){return mode("recovery")&&p->frame==1?HidNpadButton_L|HidNpadButton_R:0;}
 u64 padGetButtonsDown(PadState*p){
- if(hot_mode()){if(p->frame==1)return HidNpadButton_Plus;if(p->frame==2||p->frame==4||p->frame==5)return HidNpadButton_Down;if(p->frame==3||p->frame==6)return HidNpadButton_A;if(p->frame==8)return mode("hotcancel")?HidNpadButton_B:HidNpadButton_A;if(p->frame==22&&!mode("hotcancel"))return HidNpadButton_A;return 0;}
+ if(hot_mode()){if(p->frame==1)return HidNpadButton_Plus;if(p->frame==2||p->frame==3)return HidNpadButton_Up;if(p->frame==4)return HidNpadButton_A;if(p->frame==8)return mode("hotcancel")?HidNpadButton_B:HidNpadButton_A;if(p->frame==22&&!mode("hotcancel"))return HidNpadButton_A;return 0;}
+ if(mode("themegrid")||mode("theme_custom")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame==2||p->frame==4)return HidNpadButton_A;if(p->frame==3)return mode("themegrid")?HidNpadButton_Down:HidNpadButton_Up;if(p->frame==5)return HidNpadButton_B;return 0;}
+
  if(mode("recovery"))return p->frame==9?HidNpadButton_Plus:0;
  if(mode("background"))return p->frame==2?HidNpadButton_R:0;
  if(mode("launch"))return p->frame==8?HidNpadButton_A:0;
  if(mode("mouse")||mode("touch")||mode("customicon"))return 0;
  if(mode("joymouse"))return p->frame==5||p->frame==7?HidNpadButton_L:0;
  if(mode("system")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=5)return HidNpadButton_Down;if(p->frame==6)return HidNpadButton_A;if(p->frame==7)return HidNpadButton_X;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==10)return HidNpadButton_Plus;if(p->frame==11)return HidNpadButton_Up;if(p->frame==12)return HidNpadButton_A;return 0;}
- if(mode("layout")){if(p->frame==1||p->frame==10)return HidNpadButton_Plus;if(p->frame==2||p->frame==3||p->frame==11)return HidNpadButton_Up;if(p->frame==4||p->frame==8||p->frame==12)return HidNpadButton_A;if(p->frame==5||p->frame==7)return HidNpadButton_Right;if(p->frame==6)return HidNpadButton_Down;return 0;}
+ if(mode("layout")){if(p->frame==1)return HidNpadButton_Plus;if(p->frame>=2&&p->frame<=6)return HidNpadButton_Down;if(p->frame==7||p->frame==11)return HidNpadButton_A;if(p->frame==8||p->frame==10)return HidNpadButton_Right;if(p->frame==9)return HidNpadButton_Down;if(p->frame==12)return HidNpadButton_Plus;if(p->frame==13)return HidNpadButton_Up;if(p->frame==14)return HidNpadButton_A;return 0;}
+ if(mode("fullscreen")||mode("fallback"))return 0;
+ if(mode("dock")){if(p->frame==4)return HidNpadButton_Down;if(p->frame==5)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_Down;if(p->frame==7)return HidNpadButton_A;if(p->frame==8||p->frame==9)return HidNpadButton_B;return 0;}
  if(mode("audio")){if(p->frame==1||p->frame==10)return HidNpadButton_Plus;if(p->frame==2||p->frame==3||p->frame==5)return HidNpadButton_Down;if(p->frame==4||p->frame==7||p->frame==12)return HidNpadButton_A;if(p->frame==6)return HidNpadButton_Right;if(p->frame==8||p->frame==9)return HidNpadButton_B;if(p->frame==11)return HidNpadButton_Up;return 0;}
- if(mode("installed")){if(p->frame>=5&&p->frame<=7)return HidNpadButton_B;return p->frame==8?HidNpadButton_A:0;}
+ if(mode("installed")){if(p->frame==7)return HidNpadButton_Down;return p->frame==8?HidNpadButton_A:0;}
  if(mode("org")){
   if(p->frame==7)return HidNpadButton_Minus;
   if(p->frame==8||p->frame==9)return HidNpadButton_A;
@@ -133,13 +143,16 @@ Result nsListApplicationRecord(NsApplicationRecord*r,s32 cap,s32 offset,s32*out)
  return 0;
 }
 Result nsGetApplicationControlData(NsApplicationControlSource source,u64 id,NsApplicationControlData*d,size_t size,u64*actual){
- assert(mode("installed")&&source==NsApplicationControlSource_Storage&&size==sizeof*d);
+ assert(mode("installed")&&(source==NsApplicationControlSource_Storage||source==NsApplicationControlSource_StorageOnly)&&size==sizeof*d);
  if(id==0x111){strcpy(d->nacp.lang_data.lang[0].name,"Alpha system game");strcpy(d->nacp.lang_data.lang[0].author,"Publisher");d->nacp.apparent_platform=0;}
  else if(id==0x222){d->nacp.titles_data_format=1;d->nacp.apparent_platform=1;}
  else return 1;
  strcpy(d->nacp.display_version,"1.0");d->icon[0]=255;d->icon[1]=216;d->icon[2]=255;*actual=sizeof(NacpStruct)+3;return 0;
 }
+Result nsGetApplicationControlData2(NsApplicationControlSource source,u64 id,NsApplicationControlData*d,size_t size,uint8_t flag,uint8_t idx,u64*actual,u32*unk){assert(flag<=1&&idx<=1);*unk=0;return nsGetApplicationControlData(source,id,d,size,actual);}
 Result nsGetApplicationDesiredLanguage(NacpStruct*n,NacpLanguageEntry**e){assert(n->titles_data_format==0);*e=&n->lang_data.lang[0];return 0;}
+Result pdmqryInitialize(void){return mode("installed")?0:1;}void pdmqryExit(void){assert(mode("installed"));}
+Result pdmqryQueryLastPlayTime(bool flag,PdmLastPlayTime*p,const u64*id,s32 count,s32*n){assert(!flag&&count==1);*n=1;*p=(PdmLastPlayTime){.application_id=*id,.last_played_minutes=20,.flag=1};return 0;}
 AppletType appletGetAppletType(void){return AppletType_Application;}
 Result appletRequestLaunchApplication(u64 id,AppletStorage*s){assert(mode("installed")&&id==0x111&&!s);system_launches++;return 0;}
 
@@ -150,7 +163,13 @@ Result timeToCalendarTimeWithMyRule(u64 stamp,TimeCalendarTime*c,TimeCalendarAdd
 Result psmInitialize(void){return mode("system")?0:1;}void psmExit(void){assert(mode("system"));}
 Result psmGetBatteryChargePercentage(u32*out){*out=78;return 0;}
 Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*out){out->battery_charging=true;return 0;}
-Result nsGetStorageSize(NcmStorageId id,s64*total,s64*free){assert(mode("system"));storage_reads++;*total=id==NcmStorageId_BuiltInUser?1000:2000;*free=500;return 0;}
+Result nsGetStorageSize(NcmStorageId id,s64*total,s64*free){if(!mode("system"))return 1;storage_reads++;if(id==NcmStorageId_SdCard)return 1;*total=1000;*free=500;return 0;}
+FsFileSystem*fsdevGetDeviceFileSystem(const char*name){assert(!strcmp(name,"sdmc"));return NULL;}
+Result fsInitialize(void){if(!mode("system"))return 1;fs_inits++;return 0;}void fsExit(void){assert(mode("system"));fs_exits++;}
+Result fsOpenSdCardFileSystem(FsFileSystem*s){assert(mode("system"));sd_opens++;s->open=1;return 0;}
+void fsFsClose(FsFileSystem*s){assert(s->open);s->open=0;sd_closes++;}
+Result fsFsGetTotalSpace(FsFileSystem*s,const char*p,s64*v){assert(s->open&&!strcmp(p,"/"));sd_reads++;*v=2000;return 0;}
+Result fsFsGetFreeSpace(FsFileSystem*s,const char*p,s64*v){assert(s->open&&!strcmp(p,"/"));sd_reads++;*v=500;return 0;}
 u64 armGetSystemTick(void){return loops*(mode("hotstuck")?UINT64_C(20000000000):mode("mouse")||mode("joymouse")||mode("touch")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
 
 /* Real host worker threads and recording audio service doubles. */
@@ -175,12 +194,12 @@ Result audoutGetReleasedAudioOutBuffer(AudioOutBuffer**b,u32*n){if(!audio_count)
 Result audoutFlushAudioOutBuffers(bool*flushed){audio_count=0;*flushed=true;return 0;}
 
 /* Pointer API recording doubles; physical sensors are not claimed. */
-Result padPointerInitialize(PadPointer*p,s32 w,s32 h){assert(!mode("recovery"));assert(w==1280&&h==720);memset(p,0,sizeof*p);return mode("joymouse")?0:1;}
-void padPointerUpdate(PadPointer*p,const PadState*pad){assert(mode("joymouse"));p->engaged=p->active=pad->frame>=3;p->x=905;p->y=232;p->delta_x=pad->frame==3?1:0;p->buttons_old=p->buttons_cur;p->buttons_cur=(pad->frame==5||pad->frame==7)?1:0;}
+Result padPointerInitialize(PadPointer*p,s32 w,s32 h){assert(!mode("recovery"));assert((w==1920&&h==1080)||(w==1280&&h==720));memset(p,0,sizeof*p);return mode("joymouse")?0:1;}
+void padPointerUpdate(PadPointer*p,const PadState*pad){assert(mode("joymouse"));p->engaged=p->active=pad->frame>=3;p->x=1410;p->y=315;p->delta_x=pad->frame==3?1:0;p->buttons_old=p->buttons_cur;p->buttons_cur=(pad->frame==5||pad->frame==7)?1:0;}
 u32 padPointerGetButtonsDown(const PadPointer*p){return p->buttons_cur&~p->buttons_old;}
 void padPointerExit(PadPointer*p){(void)p;assert(mode("joymouse"));}
 void hidInitializeMouse(void){assert(!mode("recovery"));}
-size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if(!mode("mouse")||loops<3)return 0;memset(m,0,sizeof*m);m->attributes=HidMouseAttribute_IsConnected;m->sampling_number=loops;if(loops==3){m->delta_x=265;m->delta_y=-128;}if(loops==5||loops==7)m->buttons=1;return 1;}
-Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert(w==1280&&h==720);return mode("touch")?0:1;}
+size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if(!mode("mouse")||loops<3)return 0;memset(m,0,sizeof*m);m->attributes=HidMouseAttribute_IsConnected;m->sampling_number=loops;if(loops==3){m->delta_x=450;m->delta_y=-225;}if(loops==5||loops==7)m->buttons=1;return 1;}
+Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert((w==1920&&h==1080)||(w==1280&&h==720));return mode("touch")?0:1;}
 void hidInitializeTouchScreen(void){assert(mode("touch"));}
-size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&mode("touch"));memset(t,0,sizeof*t);t->sampling_number=loops;if(loops==4||loops==6){t->count=1;t->touches[0].x=905;t->touches[0].y=232;}return 1;}
+size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&mode("touch"));memset(t,0,sizeof*t);t->sampling_number=loops;if(loops==4||loops==6){t->count=1;t->touches[0].x=1410;t->touches[0].y=315;}return 1;}

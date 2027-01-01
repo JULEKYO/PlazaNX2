@@ -1,10 +1,11 @@
 # Portable audio core (clean rewrite)
 
-This is the original Plaza-NX2 portable PCM mixer, not a physical audio-device driver. It reads a user's existing local WAV in binary read-only mode; no music, game sounds, or Nintendo assets are bundled, fetched, synthesized or reconstructed. No code converts or decodes Opus. A separately licensed, audited Opus decoder with its notices and target build test would be needed. Unless/until that dependency is integrated and hardware-verified, an OPUS file is explicitly reported unsupported; users may supply their own compatible WAV.
+This is the original Plaza-NX2 portable PCM mixer, not a physical audio-device driver. It reads a user's existing local WAV or, when linked to the official libopusfile port, Ogg Opus in read-only mode. No music, game sounds, or Nintendo assets are bundled, fetched, synthesized or reconstructed. A build without the codec explicitly reports Opus unsupported; users may supply compatible WAV.
 
 ## Supported audio
 
 - RIFF/WAVE PCM format 1, signed little-endian 16-bit, mono/stereo; sample rate 48,000 Hz or 44,100 Hz.
+- Optional genuine Ogg Opus via libopusfile, seekable single-link mono/stereo, at most 256 MiB local file; decoded in bounded blocks at 48 kHz, with pre-skip/end trim and loop handled through library APIs.
 - Interleaved stereo PCM16 output at 48,000 Hz; mono duplicates channels. 44.1 kHz uses integer-phase linear interpolation, including between final and first frame of loops.
 - Normal WAV chunks may be reordered; unknown chunks skipped with padding. RIFF size, chunk lengths, format consistency and sample alignment checked. Duplicate fmt/data, empty/truncated data, invalid lengths rejected. Maximum 512 chunks; no arbitrary decompression. Stable regular input files only (no directory/FIFO/device).
 - Music loops at its data boundary. Crossfading replacement and fade-out use 0–10,000 ms durations. An invalid replacement leaves the old playback position and gains unchanged.
@@ -15,7 +16,7 @@ This is the original Plaza-NX2 portable PCM mixer, not a physical audio-device d
 
 Include `src/audio/mixer.c` and its header in the native target. Create one `PlazaAudioMixer`, play a selected user file with `plazaAudioPlayMusic(m,path,fade_ms)` and queue `plazaAudioRender(m,buffer,frames)` as interleaved stereo PCM16 to the documented audio API. The caller should keep device-ready buffers queued and account for filesystem latency; the portable renderer may do synchronous file reads and seeks during render, so do not call it from an interrupt callback or a latency-critical UI thread. Serialize commands and rendering in one audio owner/worker (not thread-safe). Frames per call at most 4096. Stop/close before application handoff and destroy at shutdown; native device ownership and return cleanup are separate tests.
 
-The caller chooses music/SFX paths from user themes and global configuration and can reload the same path live by calling PlayMusic again. Automatic file-watch notifications, theme catalogs, path fallback resolution, audio-device queue and end-to-end NRO playback are not implemented here.
+The caller chooses music/SFX paths from user themes and global configuration and can reload the same path live by calling PlayMusic again. Automatic file-watch notifications and end-to-end physical audio verification are still separate work. The native worker owns local path resolution and the device queue.
 
 Use only audio supplied by users or otherwise authorized assets. Do not copy console files into the repository or automatic downloads.
 
@@ -54,3 +55,41 @@ The native adapter recording test runs a real host worker, loads synthetic
 WAV data, checks page alignment and nonzero PCM submission, saved preference
 bytes and orderly teardown. Physical audio service behavior, latency, route
 changes, alternate local track picker and final device playback remain pending.
+
+
+## R34 local music compatibility and diagnostics
+
+Search order: style theme directory under `sdmc:/switch/Plaza-NX2/themes/<style>/`,
+then `sdmc:/switch/Plaza-NX2/`, then original `sdmc:/config/plazanx2/`.
+Each accepts `music.wav`, `menu.wav`, `music.opus`, `menu.opus` in that order.
+The original local file remains untouched; X in Settings → Audio explicitly
+reloads it. A bad override may fall back to a valid lower-priority source.
+If all files fail, the prior valid stream is kept. The settings view reports
+missing file, read error, unsupported/corrupt file, disabled Opus decoder,
+selected local source and audio IPC failure separately. Until at least one
+submitted buffer is returned, output is starting; an approximately two-second
+absence of returned buffers is reported and polling continues for recovery.
+A returned buffer is not by itself proof of audible physical output.
+
+The real optional Opus path compiles with `PLZ_HAVE_OPUSFILE` and the official
+devkitPro `switch-opusfile`, `switch-libopus`, `switch-libogg` packages; use the
+portlibs headers (including opus subdirectory) and link `-lopusfile -lopus
+-logg -lm`. No protected sound asset is included. Respect codec and dependency
+redistribution notices. Primary sources:
+[devkitPro opusfile port](https://github.com/devkitPro/pacman-packages/blob/master/switch/opusfile/PKGBUILD),
+[libopusfile](https://opus-codec.org/docs/opusfile_api-0.12/).
+
+Host actual decoder verification against official signed Debian libopusfile
+0.12: a privately synthetic 3,000-frame Ogg Opus noise fixture encoded with
+ffmpeg decoded within two PCM LSB of direct libopusfile output; two loops of
+3,000 frames and one-shot EOF passed strict C11 and ASan/UBSan. Source selection
+tests passed linked and unlinked (including both older/new menu.opus paths).
+No owner-provided music bytes were used in these host tests. The licensed
+native build and physical Switch 2 audio playback remain separate verification.
+
+Audio → Music source supports Default / theme and Homebrew Channel. The second
+option only reads a user-supplied `homebrew-channel.wav` or
+`homebrew-channel.opus` placed under `switch/Plaza-NX2/` (or legacy config).
+No soundtrack is shipped; a missing selected file stops the previous track
+and shows the missing-file instructions. The choice saves alongside both gains,
+and pre-existing audio.v1 preferences default to Default / theme.

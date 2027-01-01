@@ -39,6 +39,7 @@ typedef struct PlazaAudioMixer PlazaAudioMixer;
  * commands with rendering; do not call into this object concurrently.
  * Read-only user-provided local WAV (RIFF PCM16, mono/stereo, 48k or 44.1k).
  */
+bool plazaAudioOpusAvailable(void); /* true only in linked opusfile build */
 PlazaAudioMixer *plazaAudioCreate(void);
 void plazaAudioDestroy(PlazaAudioMixer *m);
 /* Open/validate new track before replacing old. Invalid file leaves old track

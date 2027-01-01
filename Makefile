@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -25,6 +25,9 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_nup_metadata
 	./$(BUILD)/test_pointer_input
 	./$(BUILD)/test_background
+	./$(BUILD)/test_music_source
+	./$(BUILD)/test_sd_fallback
+	python3 tests/test_installed_ns.py
 	python3 tests/test_native_smoke.py
 	python3 tests/test_native_graphics.py
 	python3 tests/test_device_package.py
@@ -135,5 +138,15 @@ test-sanitize:
 $(BUILD)/test_background: src/ui/background.c src/ui/icon_decode.c src/ui/raster.c src/ui/menu_view.c tests/test_background.c tests/icon_fixtures.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/background.c src/ui/icon_decode.c src/ui/raster.c src/ui/menu_view.c tests/test_background.c -o $@
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/audio src/audio/mixer.c src/audio/music_source.c tests/test_music_source.c -o $(BUILD)/test_music_source_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_music_source_sanitize
+$(BUILD)/test_music_source: src/audio/mixer.c src/audio/music_source.c tests/test_music_source.c src/audio/music_source.h
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/audio src/audio/mixer.c src/audio/music_source.c tests/test_music_source.c -o $@
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Itests/native_graphics_stub -Isrc/platform -Isrc/app src/platform/system_switch2.c src/app/system_status.c tests/test_sd_fallback.c -o $(BUILD)/test_sd_fallback_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_sd_fallback_sanitize
+$(BUILD)/test_sd_fallback: src/platform/system_switch2.c src/app/system_status.c tests/test_sd_fallback.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Itests/native_graphics_stub -Isrc/platform -Isrc/app src/platform/system_switch2.c src/app/system_status.c tests/test_sd_fallback.c -o $@
 clean:
 	rm -rf $(BUILD)

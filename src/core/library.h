@@ -13,9 +13,12 @@ typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PL
 typedef enum { PLZ_PLATFORM_UNKNOWN, PLZ_PLATFORM_SWITCH1, PLZ_PLATFORM_SWITCH2 } PlzGamePlatform;
 typedef enum { PLZ_SORT_DISCOVERY,PLZ_SORT_NAME_ASC,PLZ_SORT_NAME_DESC,PLZ_SORT_FAVOURITES,PLZ_SORT_CATEGORY,PLZ_SORT_RECENT,PLZ_SORT_COUNT } PlzSortMode;
 typedef enum { PLZ_OK, PLZ_INVALID, PLZ_EXISTS, PLZ_NOT_FOUND, PLZ_LIMIT, PLZ_NO_MEMORY } PlzResult;
-typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available,content_only;char alias[PLZ_NAME_CAP];uint32_t manual_order,last_used; } PlzEntry;
+typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available,content_only;char alias[PLZ_NAME_CAP];uint32_t manual_order,last_used;bool play_age_known;uint32_t play_age_minutes; } PlzEntry;
 typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color,manual_order;unsigned icon; } PlzFolder;
 typedef struct PlzLibrary PlzLibrary;
+/* Inventory visibility only; does not remove legacy config rows. */
+bool plz_inventory_reserved_relative(const char*relative);
+bool plz_inventory_path_allowed(const char*path);
 void plz_display_text(char*out,size_t cap,const char*in,size_t input_cap);
 PlzLibrary *plz_library_new(size_t capacity);
 void plz_library_free(PlzLibrary *library);
@@ -41,6 +44,8 @@ PlzSortMode plz_library_sort_mode(const PlzLibrary*library);
 PlzResult plz_library_set_sort(PlzLibrary*library,PlzSortMode mode);
 PlzResult plz_folder_swap_order(PlzLibrary*library,uint32_t a,uint32_t b);
 PlzResult plz_entry_swap_order(PlzLibrary*library,const char*a,const char*b);
+/* Current-session OS play history; not serialized. */
+PlzResult plz_entry_play_age(PlzLibrary*library,const char*identity,bool known,uint32_t minutes);
 PlzResult plz_entry_record_launch(PlzLibrary*library,const char*identity);
 PlzResult plz_folder_delete(PlzLibrary *library,uint32_t id);
 PlzResult plz_entry_folder(PlzLibrary *library,const char *path,uint32_t folder);

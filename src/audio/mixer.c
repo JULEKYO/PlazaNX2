@@ -5,6 +5,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef PLZ_HAVE_OPUSFILE
+#include <opus/opusfile.h>
+#endif
 
 #define BLOCK_FRAMES 256u
 #define RIFF_CHUNK_LIMIT 512u
@@ -12,6 +15,10 @@
 
 typedef struct {
     FILE *file;
+#ifdef PLZ_HAVE_OPUSFILE
+    OggOpusFile *opus;
+    opus_int16 opus_pcm[BLOCK_FRAMES * 2u];
+#endif
     long data_offset;
     uint64_t total_frames;
     uint64_t unread_frames;
@@ -42,7 +49,23 @@ static int16_t sample16(const unsigned char *p) {
     if(u>=32768u) x-=65536;
     return (int16_t)x;
 }
+static bool voiceActive(const Voice *v) {
+#ifdef PLZ_HAVE_OPUSFILE
+    if(v->opus) return true;
+#endif
+    return v->file!=NULL;
+}
+bool plazaAudioOpusAvailable(void) {
+#ifdef PLZ_HAVE_OPUSFILE
+    return true;
+#else
+    return false;
+#endif
+}
 static void closeVoice(Voice *v) {
+#ifdef PLZ_HAVE_OPUSFILE
+    if(v->opus) op_free(v->opus);
+#endif
     if(v->file) fclose(v->file);
     memset(v,0,sizeof *v);
 }
@@ -55,6 +78,28 @@ static void countAdd(uint64_t *value,uint64_t n) {
 
 /* Return 1 frame, 0 end of one-shot, -1 I/O failure. */
 static int sourceFrame(Voice *v,int16_t out[2]) {
+#ifdef PLZ_HAVE_OPUSFILE
+    if(v->opus) {
+        if(v->cursor==v->loaded) {
+            int n=op_read_stereo(v->opus,v->opus_pcm,(int)(BLOCK_FRAMES*2u));
+            if(n==0 && v->loop) {
+                /* A single bounded retry after seek; never spin on an empty
+                   or corrupt file. libopusfile handles pre-skip and end trim. */
+                if(op_pcm_seek(v->opus,0)!=0) return -1;
+                n=op_read_stereo(v->opus,v->opus_pcm,(int)(BLOCK_FRAMES*2u));
+                if(n<=0) return -1;
+            }
+            if(n<=0) return n==0?0:-1;
+            if((unsigned)n>BLOCK_FRAMES) return -1;
+            v->loaded=(unsigned)n;
+            v->cursor=0;
+        }
+        out[0]=v->opus_pcm[v->cursor*2u];
+        out[1]=v->opus_pcm[v->cursor*2u+1u];
+        ++v->cursor;
+        return 1;
+    }
+#endif
     if(v->cursor==v->loaded) {
         if(!v->unread_frames) {
             if(!v->loop) return 0;
@@ -75,6 +120,37 @@ static int sourceFrame(Voice *v,int16_t out[2]) {
     return 1;
 }
 
+#ifdef PLZ_HAVE_OPUSFILE
+static PlazaAudioResult openOpus(Voice *v,const char *path,bool loop) {
+    closeVoice(v);
+    int err=0;
+    v->opus=op_open_file(path,&err);
+    if(!v->opus) {
+        if(err==OP_EREAD) return PLAZA_AUDIO_IO_ERROR;
+        if(err==OP_ENOTFORMAT || err==OP_EVERSION || err==OP_EIMPL) return PLAZA_AUDIO_UNSUPPORTED_WAV;
+        return PLAZA_AUDIO_MALFORMED_WAV;
+    }
+    if(!op_seekable(v->opus) || op_link_count(v->opus)!=1) {
+        closeVoice(v);return PLAZA_AUDIO_UNSUPPORTED_WAV;
+    }
+    int channels=op_channel_count(v->opus,0);
+    if(channels<1 || channels>2) {
+        closeVoice(v);return PLAZA_AUDIO_UNSUPPORTED_WAV;
+    }
+    if(op_pcm_total(v->opus,0)<=0) {
+        closeVoice(v);return PLAZA_AUDIO_MALFORMED_WAV;
+    }
+    op_set_dither_enabled(v->opus,0); /* deterministic int16 loop/seek */
+    v->channels=2;v->rate=PLAZA_AUDIO_RATE;v->loop=loop;v->gain=Q16;
+    if(sourceFrame(v,v->cur)!=1) {closeVoice(v);return PLAZA_AUDIO_IO_ERROR;}
+    int next=sourceFrame(v,v->next);
+    if(next<0) {closeVoice(v);return PLAZA_AUDIO_IO_ERROR;}
+    v->next_valid=next==1;
+    if(!v->next_valid) memcpy(v->next,v->cur,sizeof v->cur);
+    return PLAZA_AUDIO_OK;
+}
+#endif
+
 /* Parse RIFF chunks in bounded space and cap count. Never extract or rewrite. */
 static PlazaAudioResult openVoice(Voice *v,const char *path,bool loop) {
     memset(v,0,sizeof *v);
@@ -93,6 +169,12 @@ static PlazaAudioResult openVoice(Voice *v,const char *path,bool loop) {
     long actual=ftell(f);
     if(actual<0 || fseek(f,0,SEEK_SET)) {err=PLAZA_AUDIO_IO_ERROR;goto fail;}
     if(actual<12 || fread(h,1,12,f)!=12) goto fail;
+    #ifdef PLZ_HAVE_OPUSFILE
+    /* The library indexes seekable streams. Keep malformed/untrusted file
+       scanning bounded by a conservative maximum input file size. */
+    if(!memcmp(h,"OggS",4) && (uint64_t)actual<=256u*1024u*1024u)
+        return openOpus(v,path,loop);
+#endif
     if(memcmp(h,"RIFF",4)||memcmp(h+8,"WAVE",4)) {err=PLAZA_AUDIO_UNSUPPORTED_WAV;goto fail;}
     uint64_t end=(uint64_t)le32(h+4)+8u;
     if(end<12 || end>(uint64_t)actual) goto fail;
@@ -158,7 +240,7 @@ static void advanceFade(Voice *v) {
  * drift. A loop's next sample may be the first frame across the boundary.
  * One-shot playback ends exactly when its source phase reaches the end. */
 static void renderVoice(PlazaAudioMixer *m,Voice *v,unsigned volume,int32_t mix[2]) {
-    if(!v->file) return;
+    if(!voiceActive(v)) return;
     if(!v->gain && v->fade_to==0 && v->fade_done==v->fade_total) {closeVoice(v);return;}
     for(unsigned c=0;c<2;++c) {
         int32_t delta=(int32_t)v->next[c]-(int32_t)v->cur[c];
@@ -197,7 +279,7 @@ PlazaAudioResult plazaAudioPlayMusic(PlazaAudioMixer *m,const char *path,unsigne
     PlazaAudioResult r=openVoice(&new_voice,path,true);
     if(r!=PLAZA_AUDIO_OK) return r;
     unsigned frames=fadeFrames(ms);
-    if(m->music.file) {
+    if(voiceActive(&m->music)) {
         /* Only one retiring track to bound memory and file descriptors.
            Preserve an in-progress retiring track if no current track exists. */
         closeVoice(&m->retiring);
@@ -216,7 +298,7 @@ PlazaAudioResult plazaAudioStopMusic(PlazaAudioMixer *m,unsigned ms) {
     if(!m || ms>PLAZA_AUDIO_MAX_FADE_MS) return PLAZA_AUDIO_INVALID_ARGUMENT;
     unsigned frames=fadeFrames(ms);
     Voice *v[2]={&m->music,&m->retiring};
-    for(unsigned i=0;i<2;++i) if(v[i]->file) {
+    for(unsigned i=0;i<2;++i) if(voiceActive(v[i])) {
         if(!frames) closeVoice(v[i]); else setFade(v[i],0,frames);
     }
     return PLAZA_AUDIO_OK;
@@ -224,7 +306,7 @@ PlazaAudioResult plazaAudioStopMusic(PlazaAudioMixer *m,unsigned ms) {
 PlazaAudioResult plazaAudioPlaySfx(PlazaAudioMixer *m,const char *path) {
     if(!m || !path || !*path) return PLAZA_AUDIO_INVALID_ARGUMENT;
     for(unsigned i=0;i<PLAZA_AUDIO_SFX_VOICES;++i)
-        if(!m->sfx[i].file) return openVoice(&m->sfx[i],path,false);
+        if(!voiceActive(&m->sfx[i])) return openVoice(&m->sfx[i],path,false);
     return PLAZA_AUDIO_BUSY;
 }
 void plazaAudioStopSfx(PlazaAudioMixer *m) {
@@ -255,9 +337,9 @@ PlazaAudioStats plazaAudioStats(const PlazaAudioMixer *m) {
     PlazaAudioStats s={0};
     if(m) {
         s.rendered_frames=m->rendered;s.clipped_samples=m->clipped;s.stream_errors=m->errors;
-        s.music_active=m->music.file||m->retiring.file;
+        s.music_active=voiceActive(&m->music)||voiceActive(&m->retiring);
         s.music_gain_percent=m->music_gain;s.sfx_gain_percent=m->sfx_gain;
-        for(unsigned i=0;i<PLAZA_AUDIO_SFX_VOICES;++i) if(m->sfx[i].file) ++s.sfx_active;
+        for(unsigned i=0;i<PLAZA_AUDIO_SFX_VOICES;++i) if(voiceActive(&m->sfx[i])) ++s.sfx_active;
     }
     return s;
 }

@@ -1,0 +1,1 @@
+Unmodified SVG icons from [Lucide 0.468.0](https://github.com/lucide-icons/lucide/tree/0.468.0/icons), ISC; see LICENSE. Generated alpha masks in src/ui/dock_icons.inc, using tools/generate_dock_icons.py. No Nintendo graphics or logos bundled.

@@ -3,7 +3,7 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/switch2_graphics.c","src/app/session.c","src/app/launch.c","src/app/library_view.c","src/app/organization.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/music_source.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
@@ -29,6 +29,20 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("createfail",2)
     run("linearfail",3,"begins=0 ends=0 loads=0")
     run("beginfail",5,"begins=0 ends=0 loads=0")
+    run("fullscreen",0,"begins=14 ends=14 loads=0")
+    run("fallback",0,"begins=14 ends=14 loads=0")
+    run("dock",0,"begins=14 ends=14 loads=0")
+    run("themegrid",0,"begins=14 ends=14 loads=0")
+    layout_file=config.parent/"layout.v1"
+    assert "enabled=1" in layout_file.read_text() and "columns=6" in layout_file.read_text() and "rows=2" in layout_file.read_text()
+    config.unlink();layout_file.unlink()
+    theme_custom=config.parent.parent/"themes/Custom"
+    theme_custom.mkdir(parents=True)
+    (theme_custom/"layout.cfg").write_text("version=1\nenabled=1\ncolumns=4\nrows=2\n")
+    run("theme_custom",0,"begins=14 ends=14 loads=0")
+    assert "enabled=1" in layout_file.read_text() and "columns=4" in layout_file.read_text()
+    config.unlink();layout_file.unlink();(theme_custom/"layout.cfg").unlink()
+
     run("cancel",0,"begins=11 ends=11 loads=0")
     assert not config.exists()
     theme=config.parent.parent/"themes/Switch2"
@@ -77,7 +91,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("audio",0,"begins=11 ends=11 loads=0 system=0")
     prefs=(config.parent/"audio.v1").read_bytes()
     assert prefs.startswith(b"PLZAUD01") and prefs[8]==75
-    run("layout",0,"begins=11 ends=11 loads=0")
+    run("layout",0,"begins=13 ends=13 loads=0")
     layout_saved=(config.parent/"layout.v1").read_text()
     assert "enabled=1" in layout_saved and "columns=6" in layout_saved
     assert config.read_bytes()==saved and hashlib.sha256(nro.read_bytes()).hexdigest()==expected

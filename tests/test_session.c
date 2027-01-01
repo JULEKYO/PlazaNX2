@@ -9,7 +9,32 @@
 static void file(const char*path,const void*b,size_t n){FILE*f=fopen(path,"wb");assert(f);assert(fwrite(b,1,n,f)==n);assert(!fclose(f));}
 static void path(char*out,const char*root,const char*rel){assert(snprintf(out,1024,"%s/%s",root,rel)>0);}
 static void complete(PlzSession*s){for(unsigned n=0;n<100;n++){if(plz_session_scan_state(s)!=PLZ_SCAN_ACTIVE)return;plz_session_tick(s,4);}assert(!"scan timeout");}
+static void favourite_import_fixture(void){
+ char tmp[]="/tmp/plz-stars-XXXXXX";assert(mkdtemp(tmp));char sd[1024],cfg[1024],sw[1024],a[1024],bdir[1024],c[1024],d[1024],f[1024];
+ path(sd,tmp,"sd");path(cfg,tmp,"cfg");assert(!mkdir(sd,0700)&&!mkdir(cfg,0700));path(sw,sd,"switch");assert(!mkdir(sw,0700));
+ path(a,sw,"Same");path(bdir,sw,"Single");path(c,sw,"Ambiguous");path(d,sw,"Cached");assert(!mkdir(a,0700)&&!mkdir(bdir,0700)&&!mkdir(c,0700)&&!mkdir(d,0700));
+ unsigned char nro[128]={0};memcpy(nro+16,"NRO0",4);nro[24]=128;
+ const char*apps[]={"Same/Same.nro","Same/Other.nro","Single/Renamed.nro","Ambiguous/A.nro","Ambiguous/B.nro","Cached/Cached.nro"};
+ for(size_t i=0;i<sizeof apps/sizeof*apps;i++){path(f,sw,apps[i]);file(f,nro,sizeof nro);}
+ const char*marks[]={".Same.star",".Single.star",".Ambiguous.star","Cached/.Cached.nro.star"};
+ for(size_t i=0;i<sizeof marks/sizeof*marks;i++){path(f,sw,marks[i]);file(f,"",0);}
+ /* Old Plaza library already knows Cached, favourite false: preserve it until
+    a deliberate import asks to restore all actual HBMenu stars. */
+ PlzLibrary*l=plz_library_new(32);assert(l&&plz_entry_discover(l,"sdmc:/switch/Cached/Cached.nro","Cached",PLZ_HOME_BREW)==PLZ_OK&&plz_library_save(l,cfg)==PLZ_CONFIG_OK);plz_library_free(l);
+ PlzSession*s=plz_session_new(sd,cfg,32);assert(s);complete(s);l=plz_session_library(s);
+ assert(plz_entry_find(l,"sdmc:/switch/Same/Same.nro")->favourite&&!plz_entry_find(l,"sdmc:/switch/Same/Other.nro")->favourite);
+ assert(plz_entry_find(l,"sdmc:/switch/Single/Renamed.nro")->favourite&&!plz_entry_find(l,"sdmc:/switch/Ambiguous/A.nro")->favourite&&!plz_entry_find(l,"sdmc:/switch/Ambiguous/B.nro")->favourite);
+ assert(!plz_entry_find(l,"sdmc:/switch/Cached/Cached.nro")->favourite);
+ assert(plz_session_import_hbmenu_favourites(s)==1&&plz_entry_find(l,"sdmc:/switch/Cached/Cached.nro")->favourite);
+ assert(plz_entry_favourite(l,"sdmc:/switch/Same/Same.nro",false)==PLZ_OK&&plz_session_save(s)==PLZ_CONFIG_OK);plz_session_free(s);
+ s=plz_session_new(sd,cfg,32);assert(s);complete(s);assert(!plz_entry_find(plz_session_library(s),"sdmc:/switch/Same/Same.nro")->favourite);
+ assert(plz_session_import_hbmenu_favourites(s)==1);plz_session_free(s);
+ for(size_t i=0;i<sizeof marks/sizeof*marks;i++){path(f,sw,marks[i]);struct stat st;assert(!lstat(f,&st)&&st.st_size==0&&!unlink(f));}
+ for(size_t i=0;i<sizeof apps/sizeof*apps;i++){path(f,sw,apps[i]);assert(!unlink(f));}
+ path(f,cfg,"plz-library.v1");assert(!unlink(f));path(f,cfg,"plz-library.v1.bak");assert(!unlink(f));assert(!rmdir(a)&&!rmdir(bdir)&&!rmdir(c)&&!rmdir(d)&&!rmdir(sw)&&!rmdir(sd)&&!rmdir(cfg)&&!rmdir(tmp));
+}
 int main(void){
+ favourite_import_fixture();
  char root[]="/tmp/plz-session-XXXXXX";assert(mkdtemp(root));char sd[1024],config[1024],sw[1024],nro[1024],cfg[1024],bak[1024],game[1024],out[1024];
  path(sd,root,"sd");path(config,root,"config");assert(!mkdir(sd,0700)&&!mkdir(config,0700));
  path(sw,sd,"switch");assert(!mkdir(sw,0700));path(nro,sw,"Test.nro");char marker[1024];path(marker,sw,".Test.nro.star");file(marker,"",0);path(game,sd,"test.nup");

@@ -11,6 +11,19 @@
 #define STBI_MAX_DIMENSIONS 2048
 #define STB_IMAGE_IMPLEMENTATION
 #include "../../third_party/stb/stb_image.h"
+bool plz_icon_encoded_valid(const unsigned char*data,size_t size,bool full){
+ if(!data||size<8||size>256u*1024u||size>INT_MAX)return false;
+ int w,h,n;if(!stbi_info_from_memory(data,(int)size,&w,&h,&n)||w<=0||h<=0||w>1024||h>1024)return false;
+ if(!full)return true;
+ unsigned char*src=stbi_load_from_memory(data,(int)size,&w,&h,&n,4);if(!src)return false;
+ stbi_image_free(src);return true;
+}
+bool plz_nacp_inflate_titles(const unsigned char*data,size_t size,unsigned char*out,size_t cap){
+ if(!data||!out||size==0||size>0x2ffeu||cap!=0x6000u)return false;
+ memset(out,0,cap);
+ int n=stbi_zlib_decode_noheader_buffer((char*)out,(int)cap,(const char*)data,(int)size);
+ if(n!=(int)cap){memset(out,0,cap);return false;}return true;
+}
 bool plz_icon_decode(const unsigned char*data,size_t size,PlzIcon*out){
  if(!out)return false;
  out->w=out->h=0;

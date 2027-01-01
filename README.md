@@ -10,9 +10,7 @@
 
 Plaza-NX2 aims to make your homebrew library feel like your own console dashboard: familiar layouts, personal themes, organized applications and a unified library of supported games.
 
-<img src="docs/media/menu-preview.jpg" alt="Six Plaza-NX2 layout previews" width="100%">
-
-*Source-rendered development previews. Not screenshots from physical hardware.*
+*The dashboard is being revised following the first physical device test.*
 
 </div>
 
@@ -25,7 +23,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | NRO, NUP, NSP, NSZ and XCI inventory | Read-only header recognition and bounded NUP metadata/cover reading; host-tested |
 | Switch 1 / Switch 2 / unknown game categories | Native NS adapter exercised against host doubles; console verification pending |
 | Ordinary NRO launch handoff | Host-tested adapter; physical loader test pending |
-| Local WAV music and sound effects | Mixer and native audio worker exercised against host recording doubles; physical playback pending |
+| Local WAV / Ogg Opus music and sound effects | Mixer and native audio worker exercised against host recording doubles; physical playback pending |
 | In-menu Update Center | Menu, release parser and direct kaiHEN 1.0.0 Hot Reload and ordinary BreRun NRO handoff host-tested; native HTTPS and installation pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
 | Declarative custom layouts and adjustable 3DS grid | Host-tested editor and persistence |
@@ -35,13 +33,15 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 
 The launcher does not include commercial games, firmware, keys or proprietary music. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
 
-For a custom cover, open Library tools → Information / custom icon. Copy your PNG/JPEG to `switch/Plaza-NX2/icons/<displayed key>.png` (maximum 256 KiB and 1024 × 1024); refresh the library. Invalid or removed files restore the embedded cover or default monogram. No source game or NRO is changed.
+For a custom cover, open Library tools → Information / custom icon. Copy your PNG/JPEG to `switch/Plaza-NX2/icons/<displayed key>.png` (maximum 256 KiB and 1024 × 1024); refresh the library. Invalid or removed files restore the embedded cover or generic application/game icon. No source game or NRO is changed.
 
-Use the library context menu to rename an entry’s display label (without renaming its file), restore the original label, or change a virtual folder color and icon from eight original symbols. Folder presentation selects classic handheld folders or rounded plaza panels independently of the six menu styles. Select manual order and use Move earlier/later in Library tools to reorder entries or folders. Recently requested order tracks accepted launch requests, not confirmed game execution.
+Use the library context menu to rename an entry’s display label (without renaming its file), restore the original label, or change a virtual folder color and icon from eight original symbols. Folder presentation selects classic handheld folders or rounded plaza panels independently of the six menu styles. Select manual order and use Move earlier/later in Library tools to reorder entries or folders. Homebrew defaults to favourites first and then alphabetically. Automatically generated Switch games and Switch 2 games folders use system play history when available, with accepted launch requests as a separately tracked fallback.
 
 Hold L+R while opening Plaza to enter a read-only recovery session: default visuals, no custom assets/audio, game scanning, system title service or optional pointer devices. B or PLUS exits recovery. See [device test instructions](docs/DEVICE-TEST.pl.md).
 
-Existing compatible HBMenu `.filename.nro.star` files are imported for newly discovered ordinary NROs. Library tools → Import HBMenu favourites explicitly imports existing markers into Plaza. Removing a Plaza favourite does not remove a marker from HBMenu, and a normal rescan respects Plaza’s choice. See the [upstream marker convention](https://github.com/switchbrew/nx-hbmenu/blob/master/common/menu-entry.c#L574-L581).
+Existing compatible HBMenu `.filename.nro.star` files are imported for newly discovered ordinary NROs. Library → Import HBMenu favourites explicitly imports existing markers into Plaza. Removing a Plaza favourite does not remove a marker from HBMenu, and a normal rescan respects Plaza’s choice. See the [upstream marker convention](https://github.com/switchbrew/nx-hbmenu/blob/master/common/menu-entry.c#L574-L581).
+
+Audio → Music source supports Default / theme and Homebrew Channel. Add your own `menu.opus` or `music.wav` and optional `homebrew-channel.opus` or `homebrew-channel.wav` to `switch/Plaza-NX2/`. Audio content is not bundled.
 
 ## Project status
 
@@ -83,7 +83,7 @@ make -f Makefile.graphics-switch2
 
 Expected output: `build/switch2-graphics/PlazaNX2-graphics-smoke.nro`. See [toolchain and smoke testing](docs/SWITCH2-SMOKE.md) and [graphics diagnostic controls](docs/GRAPHICS-SMOKE.md).
 
-If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. No current rewrite build has been verified on physical hardware.
+If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. The first physical test exposed regressions; the revised candidate still needs acceptance.
 
 ## Documentation
 

@@ -1,13 +1,13 @@
 # Plaza-NX2 – test na konsoli (osobna aplikacja)
 
-To jest kandydat do pierwszego testu na fizycznym Switchu 2, NIE finalny release
+To jest kandydat do kolejnego testu na fizycznym Switchu 2, NIE finalny release
 i NIE zamiennik hbmenu.nro na tym etapie.
 
 ## Instalacja (odwracalna)
 1. Zrób kopię potrzebnych danych karty microSD własnym, sprawdzonym sposobem.
    W szczególności zachowaj obecny hbmenu.nro i zapisy gier. Nie importuj ani
    nie przenoś zapisów w ramach testu. Plaza nie wymaga ich modyfikacji.
-2. Skopiuj jedynie `switch/Plaza-NX2/Plaza-NX2.nro` z archiwum na kartę SD
+2. Skopiuj `switch/Plaza-NX2/Plaza-NX2.nro` i dołączony `sfx/click.wav` z archiwum na kartę SD
    pod tą samą ścieżką. Jeżeli plik już istnieje, zachowaj jego kopię pod
    inną nazwą poza katalogiem switch. Pozostaw wszystkie inne pliki bez zmian.
 3. Uruchom Plaza-NX2 z obecnego hbmenu, tak jak zwykłe homebrew.
@@ -16,13 +16,17 @@ i NIE zamiennik hbmenu.nro na tym etapie.
 - [ ] Plaza startuje, wczytuje bibliotekę, nie zawiesza się.
 - [ ] D-pad / analog, A, B, PLUS i Y działają; mysz USB, Joy-Con 2 pointer
   oraz dotyk sprawdź tylko wtedy, gdy masz je pod ręką.
-- [ ] L/R zmienia sześć stylów; ikony i napisy nie nachodzą na siebie.
+- [ ] Obraz wypełnia ekran; ikony NRO i dostępne okładki zainstalowanych gier, tytuły i wolne miejsce microSD są poprawne.
+- [ ] D-pad w dół wybiera dolny pasek; A otwiera Library, Folders, Themes, Audio lub Settings. B wraca, nie wychodzi do HOME.
+- [ ] Themes: Original +, Original Grid +, pozostałe style, Custom theme; ikony i napisy nie nachodzą na siebie.
+- [ ] Library: ulubione HBMenu, potem alfabet; Folders: Switch games / Switch 2 games według historii grania. Brak plików technicznych reload.nsp i exefs.nsp.
+- [ ] Audio: własny menu.opus lub music.wav w switch/Plaza-NX2; opcja Homebrew Channel czyta własny homebrew-channel.opus/.wav. Wybór i głośność zapisują się.
 - [ ] Zmień kolor lub kolejność ikon, zapisz, wyjdź w Settings → Exit,
   uruchom Plaza ponownie i sprawdź, czy ustawienie pozostało.
 - [ ] Wyjdź i uruchom ponownie jeszcze raz (stary launcher miał problem z wyjściem).
 - [ ] Opcjonalnie otwórz jedno nieszkodliwe, działające wcześniej NRO przez A.
   Nie używaj na razie do testu gry z ważnym zapisem Ocarina of Time.
-- [ ] Dopiero po zaliczeniu poprzednich punktów, bez aktywnej gry lub ważnego zapisu, otwórz Settings → Updates → kaiHEN → A. Najpierw sprawdź B (anuluj). Następnie, tylko na działającym kaiHEN 1.0.0, potwierdź A. HEN powinien się przeładować, a Plaza wrócić do HOME. Nie jest to automatyczna aktualizacja. Jeżeli wynik nie jest potwierdzony, nie ponawiaj bez diagnozy; może być potrzebny zwykły restart.
+- [ ] Dopiero po zaliczeniu poprzednich punktów, bez aktywnej gry lub ważnego zapisu, otwórz Settings → Reload kaiHEN → A. Najpierw sprawdź B (anuluj). Następnie, tylko na działającym kaiHEN 1.0.0, potwierdź A. HEN powinien się przeładować, a Plaza wrócić do HOME. Nie jest to automatyczna aktualizacja. Jeżeli wynik nie jest potwierdzony, nie ponawiaj bez diagnozy; może być potrzebny zwykły restart.
 - [ ] Wyjdź i uruchom Plaza, trzymając L+R. Powinien pojawić się napis RECOVERY.
   To sesja tymczasowa bez muzyki, customów, gier i zmian konfiguracji.
   B lub PLUS kończy recovery. Ponowny normalny start przywraca ustawienia.

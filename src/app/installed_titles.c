@@ -25,10 +25,10 @@ void plz_installed_tick(PlzInstalledCatalog*c,PlzLibrary*l){
  PlzInstalledMetadata m={0};bool found=c->provider.metadata&&c->provider.metadata(c->provider.ctx,id,&m);
  char name[PLZ_NAME_CAP],identity[23];snprintf(identity,sizeof identity,"title:%016" PRIx64,id);
  plz_installed_display_text(name,sizeof name,found?m.name:NULL,sizeof m.name);
- if(!*name)snprintf(name,sizeof name,"Title %016" PRIx64,id);
+ if(!*name)snprintf(name,sizeof name,"Unknown title");
  PlzGamePlatform platform=found&&(unsigned)m.platform<=PLZ_PLATFORM_SWITCH2?m.platform:PLZ_PLATFORM_UNKNOWN;
  if(plz_entry_discover_installed(l,id,name,platform)!=PLZ_OK)return;
- if(found){char publisher[PLZ_NAME_CAP],version[24];plz_installed_display_text(publisher,sizeof publisher,m.publisher,sizeof m.publisher);plz_installed_display_text(version,sizeof version,m.version,sizeof m.version);(void)plz_entry_metadata(l,identity,publisher,version,m.icon_available);}
+ if(found){char publisher[PLZ_NAME_CAP],version[24];plz_installed_display_text(publisher,sizeof publisher,m.publisher,sizeof m.publisher);plz_installed_display_text(version,sizeof version,m.version,sizeof m.version);(void)plz_entry_metadata(l,identity,publisher,version,m.icon_available);(void)plz_entry_play_age(l,identity,m.play_age_known,m.play_age_minutes);}
  c->ids[c->count++]=id;c->revision++;
 }
 bool plz_installed_fresh(const PlzInstalledCatalog*c,const char*identity){uint64_t id=0;return c&&plz_installed_id(identity,&id)&&known(c,id);}

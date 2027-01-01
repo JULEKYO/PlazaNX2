@@ -26,7 +26,13 @@ production release requires a real Switch 2 build, a safe separate-app test,
 repeatable startup/exit, working documented actions and installation/recovery
 instructions.
 
-V1 candidate scope is now frozen. Unsupported runtime integrations, automatic
+The first physical R33 candidate was rejected because of library metadata,
+visuals, navigation, audio and theme regressions. R34 addresses these with
+full-screen 1080p rendering (720p fallback), real dock navigation, NACP
+metadata decoding, HBMenu marker import, automatic game folders, actual PDM
+play history where available, local Opus playback and a Homebrew Channel
+local music option. These changes require fresh native build and device validation.
+Unsupported runtime integrations, automatic
 installation, extended archive handling, custom fonts/animation and more
 advanced features remain explicitly deferred; they are not claimed as tested.
 Release acceptance requires a current native build and physical Switch 2

@@ -72,21 +72,50 @@ static PlzHeaderStatus header(const char*path,PlzEntryKind kind,uint64_t*bytes){
  if(le32(b+76))return PLZ_HEADER_UNSUPPORTED;
  return PLZ_HEADER_RECOGNIZED;
 }
-/* Original hbmenu marker format: .filename.star beside the NRO. See upstream
-   common/menu-entry.c. Read metadata only; never open, create, or delete marks. */
+/* Official ounce-hbmenu (17c8be969c8a29b0a49335181b35064904f126ff,
+   common/menu-entry.c): the marker is .filename.star beside the selected NRO.
+   Collapsing a directory replaces its path with the actual NRO before marking.
+   A genuine folder also has .dirname.star beside that folder; accept that
+   legacy folder star only if it now resolves to this exact app under the
+   upstream matching-name / single non-hidden NRO rule. Read stat only. */
 static bool marker_local(const char*local){
  const char*name=strrchr(local,'/');if(!name||!name[1])return false;name++;
  char path[ROOT_CAP+PLZ_PATH_CAP];size_t prefix_len=(size_t)(name-local);
  int n=snprintf(path,sizeof path,"%.*s.%s.star",(int)prefix_len,local,name);
  struct stat st;return n>0&&(size_t)n<sizeof path&&!lstat(path,&st)&&S_ISREG(st.st_mode);
 }
+static bool marker_for_nro(const char*rel,const char*local){
+ if(marker_local(local))return true;
+ /* No root marker or private backend folder import. */
+ if(!prefix(rel,"switch")||!strchr(rel,'/')||!strchr(strchr(rel,'/')+1,'/'))return false;
+ const char*slash=strrchr(local,'/');if(!slash||!slash[1])return false;
+ const char*filename=slash+1;char dir[ROOT_CAP+PLZ_PATH_CAP],matching[ROOT_CAP+PLZ_PATH_CAP];size_t len=(size_t)(slash-local);
+ if(!len||len>=sizeof dir||filename[0]=='.')return false;
+ memcpy(dir,local,len);dir[len]=0;
+ if(!marker_local(dir))return false;
+ const char*dirname=strrchr(dir,'/');if(!dirname||!dirname[1])return false;dirname++;
+ int n=snprintf(matching,sizeof matching,"%s/%s.nro",dir,dirname);if(n<=0||(size_t)n>=sizeof matching)return false;
+ struct stat st;
+ if(!lstat(matching,&st))return S_ISREG(st.st_mode)&&equals(matching,local);
+ /* The original menu counts any nonhidden entry with .nro suffix before
+    checking file type. Honor ambiguity and cap directory work. */
+ DIR*d=opendir(dir);if(!d)return false;unsigned count=0,visited=0;bool found=false;struct dirent*entry;
+ while((entry=readdir(d))){
+  if(++visited>4096){found=false;break;}
+  if(entry->d_name[0]=='.'||!suffix(entry->d_name,".nro"))continue;
+  if(++count>1){found=false;break;}
+  found=equals(entry->d_name,filename);
+ }
+ closedir(d);return count==1&&found;
+}
 static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kind){
  char canonical[PLZ_PATH_CAP];int n=snprintf(canonical,sizeof canonical,"sdmc:/%s",rel);
  if(n<0||(size_t)n>=sizeof canonical){s->stats.depth_skipped++;return;}
+ if(kind!=PLZ_HOME_BREW&&!plz_inventory_path_allowed(canonical)){s->stats.excluded++;return;}
  const char*name=strrchr(rel,'/');name=name?name+1:rel;
  PlzScanItem item={.path=canonical,.display_name=name,.kind=kind};
  item.status=header(local,kind,&item.bytes);
- if(!s->recovery&&item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW)item.hbmenu_favourite=marker_local(local);
+ if(!s->recovery&&item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW)item.hbmenu_favourite=marker_for_nro(rel,local);
  PlzNroMetadata meta={0};
  if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW&&plz_nro_metadata_read(local,&meta,NULL,0,NULL)){
   if(*meta.name)item.display_name=meta.name;
@@ -103,7 +132,8 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
 /* Private profile roots are never traversed, even if they contain files
    with a game-like suffix; only the backend's known ordinary NRO is probed. */
 static bool backend_root(const char*r){return equals(r,"switch/nx2-brerun")||equals(r,"switch/nx2-brerun-test")||equals(r,"iz2s/modules/nx2-brerun")||equals(r,"iz2s/modules/nx2-brerun-test");}
-static bool reserved(const char*r){return prefix(r,"Nintendo")||suffix(r,".nxbrerun")||prefix(r,"BreRun")||prefix(r,"switch/Plaza-NX2/config")||prefix(r,"switch/Plaza-NX2/themes")||prefix(r,"switch/Plaza-NX2/icons")||prefix(r,"switch/Plaza-NX2/sfx")||prefix(r,"switch/Plaza-NX2/cache")||prefix(r,"switch/Plaza-NX2/backups")||prefix(r,"switch/Plaza-NX2/logs")||prefix(r,"config/plazanx2")||prefix(r,"config/plazanx2-rewrite")||backend_root(r);}
+static bool reserved(const char*r){return plz_inventory_reserved_relative(r)||suffix(r,".nxbrerun")||backend_root(r);}
+
 PlzScan *plz_scan_new_mode(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,bool recovery){
  if(!root||!*root||strlen(root)>=ROOT_CAP)return NULL;
  PlzScan*s=calloc(1,sizeof*s);if(!s)return NULL;strcpy(s->root,root);
@@ -181,7 +211,7 @@ bool plz_scan_revalidate_nro(const char*root,const char*canonical){
 bool plz_scan_hbmenu_favourite(const char*root,const char*canonical){
  if(!plz_scan_revalidate_nro(root,canonical))return false;
  char path[ROOT_CAP+PLZ_PATH_CAP];int n=snprintf(path,sizeof path,"%s%s%s",root,root[strlen(root)-1]=='/'?"":"/",canonical+6);
- return n>0&&(size_t)n<sizeof path&&marker_local(path);
+ return n>0&&(size_t)n<sizeof path&&marker_for_nro(canonical+6,path);
 }
 
 bool plz_scan_read_nro_icon(const char*root,const char*canonical,unsigned char*icon,size_t cap,size_t*size){

@@ -6,7 +6,7 @@
 #include <string.h>
 int main(int argc,char**argv){
  if(argc!=2)return 2;
- const int w=1280,h=720;
+ const int w=1920,h=1080;
  unsigned char*p=malloc((size_t)w*h*4);if(!p)return 1;
  PlzVisualEntry sample[]={
   {"File Manager","Homebrew",0x497baf,"FM",true,NULL,0,0,0},{"Audio Studio","Homebrew",0x745aaa,"AU",false,NULL,0,0,0},
@@ -23,7 +23,7 @@ int main(int argc,char**argv){
   PlzRaster r;PlzMenuLayout l;
   if(!plz_raster_init(&r,p,(size_t)w*4,w,h)||!plz_menu_layout((PlzStyle)s,sizeof sample/sizeof sample[0],1,&l)){free(p);return 1;}
   plz_raster_clear(&r,0x141d2a);PlzPaint paint=plz_raster_paint(&r);
-  plz_menu_paint(&l,NULL,sample,sizeof sample/sizeof sample[0],&paint);
+  l.category="Homebrew";l.dock_focus=true;l.dock_selected=5;plz_menu_paint_status(&l,NULL,sample,sizeof sample/sizeof sample[0],&paint,"21:05","Fri Jan 1","Battery 78%");
   char path[512];int n=snprintf(path,sizeof path,"%s/style-%u.ppm",argv[1],s);
   if(n<=0||n>=(int)sizeof path){free(p);return 1;}
   FILE*f=fopen(path,"wb");if(!f){free(p);return 1;}
