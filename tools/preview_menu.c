@@ -1,0 +1,24 @@
+/* SPDX-License-Identifier: ISC */
+#include "menu_view.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)ctx;printf("R %d %d %d %d %d %06x\n",r.x,r.y,r.w,r.h,radius,color);}
+static void text(void*ctx,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*label){(void)ctx;printf("T %d %d %d %d %d %06x %d %s\n",r.x,r.y,r.w,r.h,size,color,align,label);}
+int main(int argc,char**argv){
+ if(argc<2||argc>3)return 1;
+ int style=atoi(argv[1]);if(style<0||style>=PLZ_STYLE_COUNT)return 1;
+ const PlzVisualEntry examples[]={
+  {"Homebrew Store","Homebrew",0x507be2,"H",false},{"Vanilla-NX2","Homebrew",0x168fbc,"V",true},{"File Manager","Homebrew",0xd89534,"F",false},
+  {"BreRun","Homebrew shortcut",0x744bac,"B",false},{"Media Player","Homebrew",0xda626c,"M",false},{"Settings","Homebrew",0x6a7c91,"S",false},
+  {"Retro Library","Folder",0x35a28b,"R",true},{"Diagnostics","Homebrew",0x345f89,"D",false},{"Theme Studio","Homebrew",0xce6fa5,"T",false},
+  {"Gallery","Homebrew",0x5aab61,"G",false},{"Audio Tools","Folder",0xc2774b,"A",false},{"Game Library","Folder",0x6a5abd,"L",false},
+  {"Network Tools","Homebrew",0x6889b5,"N",false},{"Utilities","Folder",0x88919c,"U",false},{"Demo Scene","Homebrew",0x6f94a4,"D",false},
+  {"Example One","Homebrew",0x6a807d,"E",false}
+ };
+ PlzCustomColors color={0};
+ if(argc==3&&!strcmp(argv[2],"custom")){plz_custom_color_set(&color,PLZ_BG,"#21152F");plz_custom_color_set(&color,PLZ_SURFACE,"#322643");plz_custom_color_set(&color,PLZ_ACCENT,"#FFB84C");plz_custom_color_set(&color,PLZ_TEXT,"#FFF4E8");plz_custom_color_set(&color,PLZ_MUTED,"#D0A9DC");}
+ PlzMenuLayout l;if(!plz_menu_layout((PlzStyle)style,sizeof examples/sizeof examples[0],1,&l))return 1;
+ PlzPaint p={rect,text,NULL};plz_menu_paint(&l,&color,examples,sizeof examples/sizeof examples[0],&p);
+ return 0;
+}
