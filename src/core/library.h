@@ -8,9 +8,10 @@
 #define PLZ_NAME_CAP 96
 #define PLZ_LIBRARY_MAX 4096
 #define PLZ_FOLDER_MAX 128
-typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2 } PlzEntryKind;
+typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PLZ_INSTALLED_TITLE=4 } PlzEntryKind;
+typedef enum { PLZ_PLATFORM_UNKNOWN, PLZ_PLATFORM_SWITCH1, PLZ_PLATFORM_SWITCH2 } PlzGamePlatform;
 typedef enum { PLZ_OK, PLZ_INVALID, PLZ_EXISTS, PLZ_NOT_FOUND, PLZ_LIMIT, PLZ_NO_MEMORY } PlzResult;
-typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden; } PlzEntry;
+typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden; PlzGamePlatform platform; } PlzEntry;
 typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color; } PlzFolder;
 typedef struct PlzLibrary PlzLibrary;
 PlzLibrary *plz_library_new(size_t capacity);
@@ -21,6 +22,10 @@ const PlzEntry *plz_entry_at(const PlzLibrary *library,size_t index);
 const PlzFolder *plz_folder_at(const PlzLibrary *library,size_t index);
 const PlzEntry *plz_entry_find(const PlzLibrary *library,const char *path);
 PlzResult plz_entry_discover(PlzLibrary *library,const char *path,const char *name,PlzEntryKind kind);
+/* Platform is verified current-session metadata, never inferred from extension.
+ * Installed titles have a separate, non-filesystem identity. */
+PlzResult plz_entry_game_platform(PlzLibrary *library,const char *identity,PlzGamePlatform platform);
+PlzResult plz_entry_discover_installed(PlzLibrary *library,uint64_t title_id,const char *name,PlzGamePlatform platform);
 PlzResult plz_folder_create(PlzLibrary *library,const char *name,uint32_t color,uint32_t *id);
 PlzResult plz_folder_rename(PlzLibrary *library,uint32_t id,const char *name);
 PlzResult plz_folder_delete(PlzLibrary *library,uint32_t id);

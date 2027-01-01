@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -14,6 +14,7 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_library_view
 	./$(BUILD)/test_raster
 	./$(BUILD)/test_mixer
+	./$(BUILD)/test_game_library
 	python3 tests/test_native_smoke.py
 	python3 tests/test_native_graphics.py
 $(BUILD)/test_library: src/core/library.c src/core/library.h tests/test_library.c
@@ -46,6 +47,9 @@ $(BUILD)/test_raster: src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c tes
 $(BUILD)/test_mixer: src/audio/mixer.c tests/test_mixer.c src/audio/mixer.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/audio src/audio/mixer.c tests/test_mixer.c -o $@
+$(BUILD)/test_game_library: src/core/library.c src/discovery/scan.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/discovery/scan.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c -o $@
 test-sanitize:
 	mkdir -p $(BUILD)
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library.c -o $(BUILD)/test_library_sanitize
@@ -68,5 +72,7 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/audio src/audio/mixer.c tests/test_mixer.c -o $(BUILD)/test_mixer_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_mixer_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/discovery/scan.c src/app/session.c src/app/launch.c src/app/library_view.c tests/test_game_library.c -o $(BUILD)/test_game_library_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_game_library_sanitize
 clean:
 	rm -rf $(BUILD)

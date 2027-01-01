@@ -13,7 +13,10 @@ static bool include(const PlzLibraryView*v,const PlzEntry*e){
  switch(v->kind){
  case PLZ_VIEW_ALL:return true;
  case PLZ_VIEW_HOMEBREW:return e->kind==PLZ_HOME_BREW;
- case PLZ_VIEW_GAMES:return e->kind==PLZ_NUP_INVENTORY;
+ case PLZ_VIEW_GAMES:return e->kind!=PLZ_HOME_BREW;
+ case PLZ_VIEW_SWITCH1:return e->kind!=PLZ_HOME_BREW&&e->platform==PLZ_PLATFORM_SWITCH1;
+ case PLZ_VIEW_SWITCH2:return e->kind!=PLZ_HOME_BREW&&e->platform==PLZ_PLATFORM_SWITCH2;
+ case PLZ_VIEW_UNKNOWN_GAMES:return e->kind!=PLZ_HOME_BREW&&e->platform==PLZ_PLATFORM_UNKNOWN;
  case PLZ_VIEW_FAVOURITES:return e->favourite;
  case PLZ_VIEW_FOLDER:return e->folder==v->folder;
  default:return false;

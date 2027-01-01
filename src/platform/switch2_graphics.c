@@ -10,6 +10,7 @@
 #include <stdlib.h>
 #include <sys/stat.h>
 #include "session.h"
+#include "library_view.h"
 #include "launch.h"
 #include "appearance.h"
 #include "raster.h"
@@ -23,6 +24,8 @@ typedef struct {
  PlzVisualEntry *visual;
  const PlzEntry **entry;
  size_t count,selected;
+ uint64_t last_candidates;
+ PlzLibraryView library_view;
  PlzAppearance appearance,editing;
  PlzColorEditor editor;
  bool show_editor;
@@ -33,17 +36,28 @@ static bool ensure_directory(const char *path){
  if(mkdir(path,0777)!=0&&errno!=EEXIST)return false;
  return stat(path,&s)==0&&S_ISDIR(s.st_mode);
 }
+static const char*view_name(PlzViewKind k){
+ switch(k){case PLZ_VIEW_ALL:return "All";case PLZ_VIEW_HOMEBREW:return "Homebrew";case PLZ_VIEW_GAMES:return "Games";case PLZ_VIEW_FAVOURITES:return "Favourites";case PLZ_VIEW_HIDDEN:return "Hidden";case PLZ_VIEW_FOLDERS:return "Folders";case PLZ_VIEW_FOLDER:return "Folder";case PLZ_VIEW_SWITCH1:return "Switch 1";case PLZ_VIEW_SWITCH2:return "Switch 2";case PLZ_VIEW_UNKNOWN_GAMES:return "Unknown games";default:return "All";}
+}
 static void entries(View*v,PlzSession*s){
- v->count=0;PlzLibrary*l=plz_session_library(s);
- for(size_t i=0;i<plz_entry_count(l);i++){
-  const PlzEntry*e=plz_entry_at(l,i);if(!e||e->hidden)continue;
-  const bool hb=e->kind==PLZ_HOME_BREW;
-  v->entry[v->count]=e;
-  v->visual[v->count++]=(PlzVisualEntry){e->name,hb?"Homebrew NRO":"NUP inventory only",
-     hb?0x4879bb:0x556b78,hb?"HB":"NUP",e->favourite};
+ PlzLibrary*l=plz_session_library(s);
+ if(!plz_library_view_rebuild(&v->library_view,l))plz_library_view_select(&v->library_view,l,PLZ_VIEW_ALL,0);
+ v->count=v->library_view.count;v->selected=v->library_view.selected;v->last_candidates=plz_session_scan_stats(s).candidates;
+ for(size_t i=0;i<v->count;i++){
+  const PlzEntry*e=plz_library_view_entry(&v->library_view,l,i);
+  const PlzFolder*f=plz_library_view_folder(&v->library_view,l,i);
+  v->entry[i]=e;
+  if(f){v->visual[i]=(PlzVisualEntry){f->name,"Virtual folder",f->color?f->color:0xb38b42,"F",false};continue;}
+  if(!e){v->visual[i]=(PlzVisualEntry){"Unavailable","Unknown",0x555555,"?",false};continue;}
+  bool hb=e->kind==PLZ_HOME_BREW;
+  const char*kind=hb?"Homebrew NRO":e->kind==PLZ_INSTALLED_TITLE?"Installed title (inventory)":e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 inventory":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory":"Game inventory - unknown";
+  v->visual[i]=(PlzVisualEntry){e->name,kind,hb?0x4879bb:0x556b78,hb?"HB":"G",e->favourite};
  }
- if(v->count==0)v->selected=0;
- else if(v->selected>=v->count)v->selected=v->count-1;
+}
+static void cycle_view(View*v,PlzLibrary*l){
+ const PlzViewKind order[]={PLZ_VIEW_ALL,PLZ_VIEW_HOMEBREW,PLZ_VIEW_GAMES,PLZ_VIEW_SWITCH1,PLZ_VIEW_SWITCH2,PLZ_VIEW_UNKNOWN_GAMES,PLZ_VIEW_FAVOURITES,PLZ_VIEW_FOLDERS,PLZ_VIEW_HIDDEN};
+ if(v->library_view.kind==PLZ_VIEW_FOLDER){plz_library_view_select(&v->library_view,l,PLZ_VIEW_FOLDERS,0);return;}
+ for(size_t i=0;i<sizeof order/sizeof order[0];i++)if(v->library_view.kind==order[i]){plz_library_view_select(&v->library_view,l,order[(i+1)%(sizeof order/sizeof order[0])],0);return;}
 }
 static const char*save_status(PlzAppearanceResult r){
  switch(r){case PLZ_APPEAR_OK:return "Appearance saved";case PLZ_APPEAR_BACKUP:return "Appearance backup";case PLZ_APPEAR_MISSING:return "No appearance settings";case PLZ_APPEAR_INVALID:return "Appearance invalid: not overwritten";case PLZ_APPEAR_IO:return "Appearance I/O unavailable";}return "Appearance unknown";
@@ -68,17 +82,30 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   if(keys&HidNpadButton_X)plz_color_editor_reset(&v->editing,&v->editor);
   return false;
  }
+ PlzLibrary*l=plz_session_library(s);
+ if(keys&HidNpadButton_B){cycle_view(v,l);entries(v,s);return false;}
+ if((keys&HidNpadButton_X)&&v->count&&v->entry[v->selected]){
+  PlzResult r=plz_library_view_toggle_favourite(&v->library_view,l);
+  if(r==PLZ_OK){
+   PlzConfigResult saved=dir_ok?plz_session_save(s):PLZ_CONFIG_IO;
+   snprintf(v->notice,sizeof v->notice,"%s",saved==PLZ_CONFIG_OK?"Favourite saved":"Favourite changed in memory - not saved");
+  }
+  entries(v,s);return false;
+ }
  if(keys&HidNpadButton_Y){
   v->editing=v->appearance;plz_color_editor_start(&v->editor);v->show_editor=true;return false;
  }
  if(keys&HidNpadButton_L)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+PLZ_STYLE_COUNT-1)%PLZ_STYLE_COUNT));
  if(keys&HidNpadButton_R)plz_appearance_style(&v->appearance,(PlzStyle)((v->appearance.style+1)%PLZ_STYLE_COUNT));
- if(keys&HidNpadButton_Minus){(void)plz_session_rescan(s);v->selected=0;}
+ if(keys&HidNpadButton_Minus){(void)plz_session_rescan(s);v->library_view.selected=0;entries(v,s);}
  int dx=!!(keys&HidNpadButton_AnyRight)-!!(keys&HidNpadButton_AnyLeft);
  int dy=!!(keys&HidNpadButton_AnyDown)-!!(keys&HidNpadButton_AnyUp);
  int p=!!(keys&HidNpadButton_ZR)-!!(keys&HidNpadButton_ZL);
- if(dx||dy||p)v->selected=plz_menu_move(v->appearance.style,v->count,v->selected,dx,dy,p);
+ if(dx||dy||p){v->selected=plz_menu_move(v->appearance.style,v->count,v->selected,dx,dy,p);plz_library_view_choose(&v->library_view,v->selected);}
  if((keys&HidNpadButton_A)&&v->count){
+  const PlzFolder*f=plz_library_view_folder(&v->library_view,l,v->selected);
+  if(f){plz_library_view_select(&v->library_view,l,PLZ_VIEW_FOLDER,f->id);entries(v,s);return false;}
+  if(!v->entry[v->selected]||v->entry[v->selected]->kind!=PLZ_HOME_BREW){snprintf(v->notice,sizeof v->notice,"Inventory only - open existing BreRun for supported games");return false;}
   const PlzLoader loader={loader_available,loader_set_next,NULL};
   PlzLaunchResult r=plz_launch_homebrew(s,v->entry[v->selected]->path,&loader);
   if(r==PLZ_LAUNCH_READY)return true;
@@ -101,9 +128,9 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
   plz_menu_paint(&layout,&v->appearance.palettes[v->appearance.style],v->visual,v->count,&p);
  label(&overlay,12,2,1256,40,18,0xf4f7ff,v->show_editor?
    "GRAPHICS SMOKE | A Save colors | B Cancel | + Exit":
-   "GRAPHICS SMOKE | L/R Styles | D-pad Navigate | ZL/ZR Page | A NRO | Y Colors | - Rescan | + Exit");
+   "L/R Style | D-pad Move | ZL/ZR Page | B View | X Favourite | Y Colors | A Open | - Rescan | + Exit");
  PlzScanStats stat=plz_session_scan_stats(s);char text[160];
- snprintf(text,sizeof text,"%zu visible | %" PRIu64 " scanned | %s",v->count,stat.visited,*v->notice?v->notice:"No NUP launch or FPS claim");
+ snprintf(text,sizeof text,"%s | %zu visible | %" PRIu64 " scanned | %s",view_name(v->library_view.kind),v->count,stat.visited,*v->notice?v->notice:"No NUP launch or FPS claim");
  label(&overlay,12,678,1256,40,16,0xf4f7ff,text);return true;
 }
 int main(void){
@@ -120,14 +147,16 @@ int main(void){
  View*v=calloc(1,sizeof *v);int result=0;
  if(v){v->visual=calloc(PLZ_LIBRARY_MAX,sizeof *v->visual);v->entry=calloc(PLZ_LIBRARY_MAX,sizeof *v->entry);}
  if(!v||!v->visual||!v->entry||!s){result=4;goto cleanup;}
- plz_appearance_defaults(&v->appearance);
+ plz_appearance_defaults(&v->appearance);plz_library_view_init(&v->library_view);
  if(dir_ok){PlzAppearanceResult a=plz_appearance_load(&v->appearance,CONFIG_DIR);snprintf(v->notice,sizeof v->notice,"%s",save_status(a));}
+ entries(v,s);
  PadState pad;padConfigureInput(1,HidNpadStyleSet_NpadStandard);padInitializeDefault(&pad);
  while(appletMainLoop()){
   padUpdate(&pad);u64 keys=padGetButtonsDown(&pad);
   if(keys&HidNpadButton_Plus)break;
   if(plz_session_scan_state(s)==PLZ_SCAN_ACTIVE)plz_session_tick(s,4);
-  entries(v,s);if(handle(v,s,keys,dir_ok))break;
+  if(v->last_candidates!=plz_session_scan_stats(s).candidates)entries(v,s);
+  if(handle(v,s,keys,dir_ok))break;
   uint32_t stride=0;void*pix=framebufferBegin(&framebuffer,&stride);
   if(!pix){result=5;break;}
   bool ok=frame(pix,stride,v,s);

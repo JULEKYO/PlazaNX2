@@ -40,7 +40,7 @@ static PlzHeaderStatus header(const char*path,PlzEntryKind kind,uint64_t*bytes){
  flags|=O_NOFOLLOW;
 #endif
  int fd=open(path,flags);if(fd<0)return PLZ_HEADER_UNREADABLE;
- struct stat st;unsigned char b[128];size_t used=0;size_t need=kind==PLZ_HOME_BREW?32:sizeof b;
+ struct stat st;unsigned char b[0x104];size_t used=0;size_t need=kind==PLZ_HOME_BREW?32:kind==PLZ_ARCHIVE_INVENTORY?(suffix(path,".xci")?0x104:16):128;
  if(fstat(fd,&st)||!S_ISREG(st.st_mode)||st.st_size<0){close(fd);return PLZ_HEADER_UNREADABLE;}*bytes=(uint64_t)st.st_size;
  if(*bytes<need){close(fd);return PLZ_HEADER_MALFORMED;}
  while(used<need){ssize_t n=read(fd,b+used,need-used);if(n<0&&errno==EINTR)continue;if(n<=0){close(fd);return PLZ_HEADER_UNREADABLE;}used+=(size_t)n;}
@@ -50,6 +50,12 @@ static PlzHeaderStatus header(const char*path,PlzEntryKind kind,uint64_t*bytes){
      Recognition is not execution permission or full binary validation. */
   if(memcmp(b+16,"NRO0",4))return PLZ_HEADER_MALFORMED;
   uint32_t size=le32(b+24);return size>=0x80&&size<=*bytes?PLZ_HEADER_RECOGNIZED:PLZ_HEADER_MALFORMED;
+ }
+ if(kind==PLZ_ARCHIVE_INVENTORY){
+  if(suffix(path,".xci"))return *bytes>=0x200&&!memcmp(b+0x100,"HEAD",4)?PLZ_HEADER_RECOGNIZED:PLZ_HEADER_MALFORMED;
+  if(memcmp(b,"PFS0",4))return PLZ_HEADER_MALFORMED;
+  uint64_t count=le32(b+4),str=le32(b+8);
+  return count&&count<=100000&&str&&16+count*24+str<=*bytes?PLZ_HEADER_RECOGNIZED:PLZ_HEADER_MALFORMED;
  }
  /* NUP v1 superblock magic/extent only. No TOC, program or game data is read. */
  if(memcmp(b,"NUP",3))return PLZ_HEADER_MALFORMED;
@@ -72,7 +78,7 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
 /* Private profile roots are never traversed, even if they contain files
    with a game-like suffix; only the backend's known ordinary NRO is probed. */
 static bool backend_root(const char*r){return equals(r,"switch/nx2-brerun")||equals(r,"switch/nx2-brerun-test")||equals(r,"iz2s/modules/nx2-brerun")||equals(r,"iz2s/modules/nx2-brerun-test");}
-static bool reserved(const char*r){return prefix(r,"BreRun")||prefix(r,"switch/Plaza-NX2/config")||prefix(r,"config/plazanx2")||prefix(r,"config/plazanx2-rewrite")||backend_root(r);}
+static bool reserved(const char*r){return prefix(r,"Nintendo")||suffix(r,".nxbrerun")||prefix(r,"BreRun")||prefix(r,"switch/Plaza-NX2/config")||prefix(r,"config/plazanx2")||prefix(r,"config/plazanx2-rewrite")||backend_root(r);}
 PlzScan *plz_scan_new(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context){
  if(!root||!*root||strlen(root)>=ROOT_CAP)return NULL;
  PlzScan*s=calloc(1,sizeof*s);if(!s)return NULL;strcpy(s->root,root);
@@ -108,6 +114,7 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
    if(s->count>s->depth)s->stats.depth_skipped++;else push(s,rel);
   }else if(S_ISREG(st.st_mode)){
    if(suffix(rel,".nup"))emit_file(s,rel,path,PLZ_NUP_INVENTORY);
+   else if((suffix(rel,".nsp")||suffix(rel,".nsz")||suffix(rel,".xci"))&&!suffix(rel,".update.nsp")&&!suffix(rel,".update.nsz")&&!suffix(rel,".update.xci"))emit_file(s,rel,path,PLZ_ARCHIVE_INVENTORY);
    else if(prefix(rel,"switch")&&suffix(rel,".nro"))emit_file(s,rel,path,PLZ_HOME_BREW);
   }
  }

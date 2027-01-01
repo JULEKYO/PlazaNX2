@@ -26,3 +26,5 @@ Install only as a separate user-test NRO under an ordinary fresh SD `switch/` su
 `python3 tests/test_native_graphics.py` compiles the actual clean session, graphics adapter, appearance editor, launcher and raster against recording stubs for platform APIs only. Tests verify graphics initialization/failure cleanup, matched begin/end and unchanged stride padding, color cancel/save, fresh NRO request and orderly cleanup, and unchanged synthetic SD file. These are control-flow tests, not libounce compilation, emulator or console evidence.
 
 No native compiler or actual GPU/display/loader was available in the work environment. Native libounce compile and physical launch/render/5× exit/reentry/attached application return all remain unverified. A hardware issue should be reported, not bypassed by modifying system software.
+
+R11 adds the controller-driven category filter cycle (B), folder entry (A), and explicit favourite changes (X), written through the existing guarded library config. A recording-stub test verifies the actual persisted favourite flag. Game inventory is never sent to the NRO loader. The raster labels stay in designated bands.

@@ -12,7 +12,7 @@ CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
 BUILD := build/switch2-graphics
 TARGET := $(BUILD)/PlazaNX2-graphics-smoke
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
-SMOKE_SOURCES := src/platform/switch2_graphics.c src/app/session.c src/app/launch.c src/core/library.c src/discovery/scan.c src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c
+SMOKE_SOURCES := src/platform/switch2_graphics.c src/app/session.c src/app/launch.c src/app/library_view.c src/core/library.c src/discovery/scan.c src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c
 OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(SMOKE_SOURCES))
 CPPFLAGS += -I$(LIBNX)/include -Isrc/app -Isrc/core -Isrc/discovery -Isrc/ui
 CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -O2 -ffunction-sections -fdata-sections -MMD -MP

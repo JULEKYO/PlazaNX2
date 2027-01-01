@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "library.h"
 #include <stdio.h>
+#include <inttypes.h>
 #include <errno.h>
 #include <sys/stat.h>
 #ifndef __SWITCH__
@@ -15,7 +16,14 @@ static unsigned char fold(unsigned char x){return x>='A'&&x<='Z'?(unsigned char)
 static bool equal_fold(const char *a,const char *b){while(*a&&*b)if(fold((unsigned char)*a++)!=fold((unsigned char)*b++))return false;return *a==*b;}
 static bool valid_name(const char *s){size_t n=bounded_len(s,PLZ_NAME_CAP);if(!n||n==PLZ_NAME_CAP)return false;for(size_t i=0;i<n;i++)if((unsigned char)s[i]<32||(unsigned char)s[i]==127||s[i]=='/'||s[i]=='\\')return false;return true;}
 static bool valid_path(const char *p,PlzEntryKind k){
- size_t n=bounded_len(p,PLZ_PATH_CAP);if(n<10||n>=PLZ_PATH_CAP||memcmp(p,"sdmc:/",6))return false;
+ size_t n=bounded_len(p,PLZ_PATH_CAP);
+ if(k==PLZ_INSTALLED_TITLE){
+  if(n!=22||memcmp(p,"title:",6))return false;
+  bool nonzero=false;
+  for(size_t i=6;i<n;i++){char c=p[i];if(!((c>='0'&&c<='9')||(c>='a'&&c<='f')))return false;if(c!='0')nonzero=true;}
+  return nonzero;
+ }
+ if(n<10||n>=PLZ_PATH_CAP||memcmp(p,"sdmc:/",6))return false;
  size_t start=6;
  for(size_t i=6;i<=n;i++){
   unsigned char c=(unsigned char)p[i];
@@ -24,6 +32,7 @@ static bool valid_path(const char *p,PlzEntryKind k){
  }
  if(k==PLZ_HOME_BREW)return equal_fold(p+n-4,".nro");
  if(k==PLZ_NUP_INVENTORY)return equal_fold(p+n-4,".nup");
+ if(k==PLZ_ARCHIVE_INVENTORY)return equal_fold(p+n-4,".nsp")||equal_fold(p+n-4,".nsz")||equal_fold(p+n-4,".xci");
  return false;
 }
 PlzLibrary *plz_library_new(size_t cap){if(!cap||cap>PLZ_LIBRARY_MAX)return NULL;PlzLibrary*l=calloc(1,sizeof*l);if(!l)return NULL;l->entries=calloc(cap,sizeof*l->entries);if(!l->entries){free(l);return NULL;}l->capacity=cap;l->next_folder=1;return l;}
@@ -35,9 +44,22 @@ const PlzFolder *plz_folder_at(const PlzLibrary*l,size_t i){return l&&i<l->folde
 static ptrdiff_t find_index(const PlzLibrary*l,const char*p){if(!l||!p||bounded_len(p,PLZ_PATH_CAP)>=PLZ_PATH_CAP)return -1;for(size_t i=0;i<l->count;i++)if(equal_fold(l->entries[i].path,p))return (ptrdiff_t)i;return -1;}
 const PlzEntry *plz_entry_find(const PlzLibrary*l,const char*p){ptrdiff_t i=find_index(l,p);return i<0?NULL:&l->entries[i];}
 PlzResult plz_entry_discover(PlzLibrary*l,const char*p,const char*n,PlzEntryKind k){if(!l||!valid_path(p,k)||!valid_name(n))return PLZ_INVALID;ptrdiff_t i=find_index(l,p);
- if(i>=0){/* Refresh metadata only. Never lose user organization. */if(l->entries[i].kind!=k)return PLZ_INVALID;strcpy(l->entries[i].name,n);return PLZ_OK;}
+ if(i>=0){/* Refresh metadata only. Never lose user organization. */if(l->entries[i].kind!=k)return PLZ_INVALID;strcpy(l->entries[i].name,n);l->entries[i].platform=PLZ_PLATFORM_UNKNOWN;return PLZ_OK;}
  if(l->count==l->capacity)return PLZ_LIMIT;
  PlzEntry*e=&l->entries[l->count++];strcpy(e->path,p);strcpy(e->name,n);e->kind=k;return PLZ_OK;
+}
+PlzResult plz_entry_game_platform(PlzLibrary*l,const char*identity,PlzGamePlatform platform){
+ if((unsigned)platform>PLZ_PLATFORM_SWITCH2)return PLZ_INVALID;
+ ptrdiff_t i=find_index(l,identity);if(i<0)return PLZ_NOT_FOUND;
+ PlzEntry*e=&l->entries[i];if(e->kind==PLZ_HOME_BREW)return PLZ_INVALID;
+ e->platform=platform;return PLZ_OK;
+}
+PlzResult plz_entry_discover_installed(PlzLibrary*l,uint64_t title_id,const char*name,PlzGamePlatform platform){
+ if(!title_id||(unsigned)platform>PLZ_PLATFORM_SWITCH2)return PLZ_INVALID;
+ char identity[23];int n=snprintf(identity,sizeof identity,"title:%016" PRIx64,title_id);
+ if(n!=22)return PLZ_INVALID;
+ PlzResult r=plz_entry_discover(l,identity,name,PLZ_INSTALLED_TITLE);
+ return r==PLZ_OK?plz_entry_game_platform(l,identity,platform):r;
 }
 static ptrdiff_t folder_index(const PlzLibrary*l,uint32_t id){if(!l||!id)return -1;for(size_t i=0;i<l->folder_count;i++)if(l->folders[i].id==id)return(ptrdiff_t)i;return -1;}
 static bool folder_name_exists(const PlzLibrary*l,const char*n,uint32_t ignore){for(size_t i=0;i<l->folder_count;i++)if(l->folders[i].id!=ignore&&equal_fold(l->folders[i].name,n))return true;return false;}
@@ -109,7 +131,8 @@ static PlzConfigResult encode_file(const PlzLibrary*l,const char*path){
  /* Exclusive creation avoids replacing an existing temp file. */
  FILE*f=fopen(path,"wbx");if(!f)return PLZ_CONFIG_IO;
  Codec c={f,UINT32_MAX,true};
- write_bytes(&c,"PLZLIB01",8);put32(&c,1);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);
+ bool v2=false;for(size_t i=0;i<l->count;i++)if(l->entries[i].kind>=PLZ_ARCHIVE_INVENTORY)v2=true;
+ write_bytes(&c,v2?"PLZLIB02":"PLZLIB01",8);put32(&c,v2?2:1);put32(&c,(uint32_t)l->folder_count);put32(&c,(uint32_t)l->count);put32(&c,l->next_folder);
  for(size_t i=0;i<l->folder_count;i++){
   const PlzFolder*x=&l->folders[i];put32(&c,x->id);put32(&c,x->color);putstr(&c,x->name);
  }
@@ -132,7 +155,7 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
  Codec c={f,UINT32_MAX,true};char magic[8]={0};read_bytes(&c,magic,8);
  uint32_t version=get32(&c),nf=get32(&c),ne=get32(&c),next=get32(&c);
  r=PLZ_CONFIG_INVALID;PlzLibrary*l=NULL;
- if(!c.ok||memcmp(magic,"PLZLIB01",8)||version!=1||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
+ if(!c.ok||!((!memcmp(magic,"PLZLIB01",8)&&version==1)||(!memcmp(magic,"PLZLIB02",8)&&version==2))||nf>PLZ_FOLDER_MAX||ne>PLZ_LIBRARY_MAX)goto done;
  if(ne>capacity){r=PLZ_CONFIG_CAPACITY;goto done;}
  l=plz_library_new(capacity);if(!l){r=PLZ_CONFIG_NO_MEMORY;goto done;}
  l->next_folder=next;
@@ -145,7 +168,7 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
  }
  for(uint32_t i=0;i<ne;i++){
   PlzEntry x={0};uint32_t kind=get32(&c);x.folder=get32(&c);uint32_t flags=get32(&c);
-  if(kind!=PLZ_HOME_BREW&&kind!=PLZ_NUP_INVENTORY)goto done;
+  if(kind!=PLZ_HOME_BREW&&kind!=PLZ_NUP_INVENTORY&&(version!=2||(kind!=PLZ_ARCHIVE_INVENTORY&&kind!=PLZ_INSTALLED_TITLE)))goto done;
   x.kind=(PlzEntryKind)kind;
   if((flags&~3u)||(x.folder&&folder_index(l,x.folder)<0)||
      !getstr(&c,x.path,sizeof x.path)||!getstr(&c,x.name,sizeof x.name)||

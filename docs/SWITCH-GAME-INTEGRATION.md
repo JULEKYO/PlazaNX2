@@ -50,7 +50,17 @@ platform or compatibility guarantee.
 6. Unsupported routes must not delay the entire Plaza release. State the
    actual limitations in the release notes and keep normal homebrew working.
 
-Current state: R9 has a unified path library and read-only NRO/NUP header
-inventory; NUP platform is unknown. Actual BreRun shortcut handoff and
-installed-title native APIs still need a console test. Switch-specific
-category classification, metadata and archive coverage are subsequent steps.
+Current state R11: the unified library accepts typed NUP, NSP/NSZ/XCI
+inventory and separate installed-title identities, with Switch 1/2/Unknown
+filters. Archive header recognition is deliberately limited to PFS0 container
+bounds and XCI HEAD recognition ([XCI format](https://switchbrew.org/wiki/XCI),
+[NSZ container format](https://github.com/nicoboss/nsz/blob/master/docs/formats.md)).
+No content is decrypted, read or executed. Private backend/import and Nintendo
+directories are skipped, as are recognizable update suffixes; split/archive
+sets are not consolidated yet. The category requires fresh trusted platform
+metadata from a provider; host tests use synthetic records. Native installed-title
+enumeration and actual backend platform metadata still need implementation and
+console testing. Metadata remains session-local, reset on rescan; favourite and
+folder membership persist by source identity. The old v1 config records remain
+readable; a new record kind uses a v2 header within the same Plaza-owned file
+with the same verified backup boundary. No game save format changes.
