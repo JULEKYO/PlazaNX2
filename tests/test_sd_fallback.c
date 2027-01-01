@@ -10,6 +10,9 @@ Result timeInitialize(void){return 1;}void timeExit(void){assert(0);}
 Result timeGetCurrentTime(TimeType t,u64*out){(void)t;(void)out;return 1;}
 Result timeToCalendarTimeWithMyRule(u64 t,TimeCalendarTime*c,TimeCalendarAdditionalInfo*i){(void)t;(void)c;(void)i;return 1;}
 Result psmInitialize(void){return 1;}void psmExit(void){assert(0);}
+Result tsInitialize(void){return 1;}void tsExit(void){assert(0);}
+Result tsOpenSession(TsSession*s,u32 code){(void)s;(void)code;return 1;}Result tsSessionGetTemperature(TsSession*s,float*v){(void)s;(void)v;return 1;}void tsSessionClose(TsSession*s){(void)s;assert(0);}
+Result tcInitialize(void){return 1;}void tcExit(void){assert(0);}Result tcGetSkinTemperatureMilliC(s32*v){(void)v;return 1;}
 Result psmGetBatteryChargePercentage(u32*p){(void)p;return 1;}Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*f){(void)f;return 1;}
 u64 armGetSystemTick(void){return 0;}u64 armTicksToNs(u64 t){return t;}
 Result nsInitialize(void){return scenario==2?1:0;}void nsExit(void){assert(scenario!=2);}

@@ -24,14 +24,14 @@ for cp in chars:
         a=alpha[i];n=1
         while i+n<len(alpha) and alpha[i+n]==a and n<16:n+=1
         blob.append(a*16+n-1);i+=n
-    records.append((cp,off,len(blob)-off,x0,y0,w,h,advance))
+    records.append((cp,off,len(blob)-off,x0,y0,w,h,advance,FONT_SIZE))
 assert len(blob)<65536
 ascent,descent=font.getmetrics()
 lines=["/* Generated Plaza Sans glyph masks from the licensed DejaVu Sans.",
        " * See licenses/DEJAVU-FONT.txt; no proprietary console art or font. */",
        "#define PLZ_FONT_SIZE %d"%FONT_SIZE,"#define PLZ_FONT_ASCENT %d"%ascent,
        "#define PLZ_FONT_DESCENT %d"%descent,
-       "typedef struct {uint16_t cp,offset,length;int8_t x,y;uint8_t w,h;uint16_t advance64;} PlzGlyph;",
+       "typedef struct {uint32_t cp;uint16_t offset,length;int8_t x,y;uint8_t w,h;uint16_t advance64;uint8_t em;} PlzGlyph;",
        "static const PlzGlyph plz_glyphs[] = {"]
 for row in records:lines.append(" {"+",".join(str(x) for x in row)+"},")
 lines += ["};","static const uint8_t plz_font_data[] = {"]

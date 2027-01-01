@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -30,7 +30,7 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_home_view
 	./$(BUILD)/test_config_fat_replace
 	./$(BUILD)/test_menu_r36
-	./$(BUILD)/test_raster_sampling
+	./$(BUILD)/test_raster_sampling parallel
 	./$(BUILD)/test_accessibility
 	./$(BUILD)/test_controls_tutorial
 	./$(BUILD)/test_search
@@ -49,6 +49,14 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_system_icons
 	./$(BUILD)/test_home_placement_view
 	./$(BUILD)/test_pointer_drag
+	./$(BUILD)/test_title_catalog
+	./$(BUILD)/test_catalog_cover
+	./$(BUILD)/test_quick_startup
+	./$(BUILD)/test_raster_japanese
+	./$(BUILD)/test_raster_perf 12 parallel
+	./$(BUILD)/test_system_temperature
+	./$(BUILD)/test_raster_worker
+	./$(BUILD)/test_raster_worker_native
 	python3 tests/test_audio_timing.py
 	python3 tests/test_installed_ns.py
 	python3 tests/test_native_smoke.py
@@ -169,8 +177,8 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_home_view_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c tests/test_menu_r36.c  -o $(BUILD)/test_menu_r36_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_menu_r36_sanitize
-	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/raster.c tests/test_raster_sampling.c  -o $(BUILD)/test_raster_sampling_sanitize
-	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_sampling_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -DPLZ_RASTER_PARALLEL -Isrc/ui src/ui/raster.c src/ui/raster_worker.c tests/test_raster_sampling.c  -o $(BUILD)/test_raster_sampling_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_sampling_sanitize parallel
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/accessibility.c src/ui/menu_view.c tests/test_accessibility.c -Wl,--wrap=rename -o $(BUILD)/test_accessibility_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_accessibility_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/controls.c src/ui/tutorial.c src/ui/menu_view.c src/ui/accessibility.c tests/test_controls_tutorial.c -Wl,--wrap=rename -o $(BUILD)/test_controls_tutorial_sanitize
@@ -199,7 +207,7 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_diagnostics_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -D_POSIX_C_SOURCE=200809L -Itests/cartridge_ns_stub src/app/cartridge.c src/platform/cartridge_ns.c tests/test_cartridge.c -Wl,--wrap=rename -o $(BUILD)/test_cartridge_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_cartridge_sanitize
-	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/ui src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c  -o $(BUILD)/test_icon_state_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/ui src/core/library.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c  -o $(BUILD)/test_icon_state_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_icon_state_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_system_icons.c  -o $(BUILD)/test_system_icons_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_system_icons_sanitize
@@ -207,6 +215,22 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_home_placement_view_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Itests/native_graphics_stub -Isrc/ui -Isrc/platform src/ui/menu_view.c src/ui/pointer_input.c src/platform/pointer_switch2.c tests/test_pointer_drag.c -o $(BUILD)/test_pointer_drag_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_pointer_drag_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c tests/test_title_catalog.c -o $(BUILD)/test_title_catalog_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_title_catalog_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/ui -Itests src/core/library.c src/core/sha256.c src/ui/icon_override.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_catalog_cover.c -o $(BUILD)/test_catalog_cover_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_catalog_cover_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c tests/test_quick_startup.c -o $(BUILD)/test_quick_startup_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_quick_startup_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -D_POSIX_C_SOURCE=200809L -Isrc/core -Isrc/discovery -Isrc/ui src/core/library.c src/discovery/nro_metadata.c tests/test_raster_japanese.c -o $(BUILD)/test_raster_japanese_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_japanese_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -DPLZ_RASTER_PARALLEL -Isrc/ui src/ui/raster.c src/ui/raster_worker.c tests/test_raster_perf.c -o $(BUILD)/test_raster_perf_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_perf_sanitize 4 parallel
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Itests/native_graphics_stub -Isrc/platform -Isrc/app src/platform/system_switch2.c src/app/system_status.c tests/test_system_temperature.c -o $(BUILD)/test_system_temperature_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_system_temperature_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -Isrc/ui src/ui/raster_worker.c tests/test_raster_worker.c -o $(BUILD)/test_raster_worker_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_worker_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -pthread -DPLZ_RASTER_NATIVE_TEST -Itests/raster_worker_native_stub -Isrc/ui src/ui/raster_worker.c tests/test_raster_worker_native.c -o $(BUILD)/test_raster_worker_native_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_raster_worker_native_sanitize
 $(BUILD)/test_background: src/ui/background.c src/ui/icon_decode.c src/ui/raster.c src/ui/menu_view.c tests/test_background.c tests/icon_fixtures.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/background.c src/ui/icon_decode.c src/ui/raster.c src/ui/menu_view.c tests/test_background.c -o $@
@@ -225,9 +249,9 @@ $(BUILD)/test_home_view: src/core/library.c src/app/library_view.c src/app/organ
 $(BUILD)/test_menu_r36: src/ui/menu_view.c tests/test_menu_r36.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c tests/test_menu_r36.c  -o $@
-$(BUILD)/test_raster_sampling: src/ui/raster.c tests/test_raster_sampling.c
+$(BUILD)/test_raster_sampling: src/ui/raster.c src/ui/raster_worker.c tests/test_raster_sampling.c
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/raster.c tests/test_raster_sampling.c  -o $@
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_RASTER_PARALLEL -Isrc/ui src/ui/raster.c src/ui/raster_worker.c tests/test_raster_sampling.c  -o $@
 $(BUILD)/test_accessibility: src/ui/accessibility.c src/ui/menu_view.c tests/test_accessibility.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/accessibility.c src/ui/menu_view.c tests/test_accessibility.c -Wl,--wrap=rename -o $@
@@ -270,9 +294,9 @@ $(BUILD)/test_diagnostics: src/core/library.c src/app/diagnostics.c src/ui/diagn
 $(BUILD)/test_cartridge: src/app/cartridge.c src/platform/cartridge_ns.c tests/test_cartridge.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -D_POSIX_C_SOURCE=200809L -Itests/cartridge_ns_stub src/app/cartridge.c src/platform/cartridge_ns.c tests/test_cartridge.c -Wl,--wrap=rename -o $@
-$(BUILD)/test_icon_state: src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c
+$(BUILD)/test_icon_state: src/core/library.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c  -o $@
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui src/core/library.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_state.c  -o $@
 $(BUILD)/test_system_icons: src/ui/menu_view.c src/ui/raster.c tests/test_system_icons.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_system_icons.c  -o $@
@@ -286,3 +310,35 @@ $(BUILD)/test_home_placement_view: src/ui/menu_view.c src/ui/pointer_input.c src
 $(BUILD)/test_pointer_drag: src/ui/menu_view.c src/ui/pointer_input.c src/platform/pointer_switch2.c tests/test_pointer_drag.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Itests/native_graphics_stub -Isrc/ui -Isrc/platform src/ui/menu_view.c src/ui/pointer_input.c src/platform/pointer_switch2.c tests/test_pointer_drag.c -o $@
+
+$(BUILD)/test_title_catalog: src/core/library.c src/app/library_view.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c tests/test_title_catalog.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c tests/test_title_catalog.c -o $@
+
+$(BUILD)/test_catalog_cover: src/core/library.c src/core/sha256.c src/ui/icon_override.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_catalog_cover.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Itests src/core/library.c src/core/sha256.c src/ui/icon_override.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_catalog_cover.c -o $@
+
+$(BUILD)/test_quick_startup: src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c tests/test_quick_startup.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c tests/test_quick_startup.c -o $@
+
+$(BUILD)/test_raster_japanese: src/core/library.c src/discovery/nro_metadata.c tests/test_raster_japanese.c src/ui/raster.c src/ui/plaza_font.inc $(wildcard src/ui/japanese_font/*.inc)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -D_POSIX_C_SOURCE=200809L -Isrc/core -Isrc/discovery -Isrc/ui src/core/library.c src/discovery/nro_metadata.c tests/test_raster_japanese.c -o $@
+
+$(BUILD)/test_raster_perf: src/ui/raster.c src/ui/raster_worker.c tests/test_raster_perf.c src/ui/raster.c src/ui/plaza_font.inc $(wildcard src/ui/japanese_font/*.inc)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_RASTER_PARALLEL -Isrc/ui src/ui/raster.c src/ui/raster_worker.c tests/test_raster_perf.c -o $@
+
+$(BUILD)/test_system_temperature: src/platform/system_switch2.c src/app/system_status.c tests/test_system_temperature.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Itests/native_graphics_stub -Isrc/platform -Isrc/app src/platform/system_switch2.c src/app/system_status.c tests/test_system_temperature.c -o $@
+
+$(BUILD)/test_raster_worker: src/ui/raster_worker.c tests/test_raster_worker.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -Isrc/ui src/ui/raster_worker.c tests/test_raster_worker.c -o $@
+
+$(BUILD)/test_raster_worker_native: src/ui/raster_worker.c tests/test_raster_worker_native.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_RASTER_NATIVE_TEST -Itests/raster_worker_native_stub -Isrc/ui src/ui/raster_worker.c tests/test_raster_worker_native.c -o $@

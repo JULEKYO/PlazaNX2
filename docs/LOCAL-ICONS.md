@@ -26,3 +26,41 @@ Host tests use synthetic flat-color JPEG/PNG files, real NRO ASET bytes,
 malformed sections, cache behavior and exact rendered pixel checks, including
 the actual native graphics adapter against recording stubs. Native hardware
 performance and supported local art coverage still require physical testing.
+
+## Local cover override and title-name match (R39)
+
+A missing NUP metadata icon remains missing: a recognized title name does not
+supply publisher artwork or prove the package's platform. The existing local
+cover override is deliberately independent of the title catalog. On a PC,
+use artwork you are entitled to use and open **Library tools → Information /
+custom icon** for the selected entry. Copy a PNG/JPEG (at most 256 KiB and
+1024 × 1024 pixels) to `switch/Plaza-NX2/icons/<displayed key>.png` (or `.jpg` /
+`.jpeg`) on the SD card, then refresh the library. The displayed key is SHA-256
+of the ASCII-case-folded source identity, not the display title; a renamed user
+alias does not alter it. Missing or invalid artwork falls back to the original
+local metadata icon or generic icon. No source package is modified.
+
+For **The Legend of Zelda: Ocarina of Time**, Nintendo's [official product
+page](https://www.nintendo.com/us/store/products/the-legend-of-zelda-ocarina-of-time-switch-2/)
+has the publisher's presentation images. The project provides only the source
+link, does not redistribute those images, and does not connect the console to
+external services. A personal local cover is supplied by the user. Existing
+user display aliases remain supported for arbitrary local titles; aliases do
+not create verified or advisory platform evidence. The built-in catalog is
+extensible through exact reviewed publisher-name records in `library.c`.
+
+For the eligible Ocarina of Time Switch 2 catalog entry, a path-independent
+local cover filename is also supported:
+
+`switch/Plaza-NX2/icons/catalog-ocarina-of-time-switch2.jpg`
+
+PNG/JPEG alternatives with the same stem are supported. The ordinary per-path
+hashed override takes priority; the catalog cover is only considered for an
+exact eligible name match or an agreeing verified title/platform. A verified
+conflicting platform, content-only record, arbitrary display alias or unrelated
+entry never receives this cover. The filename is stable across SD folder
+locations, including `roms/` and valid split NUP paths. The optional file is
+not included in the repository or release. Local covers are read before the
+persistent embedded-artwork cache and are not written into it. If replacing
+or adding a cover while Plaza is running, explicitly refresh the selected icon
+or the library so the in-memory ready/failed result is rebuilt.

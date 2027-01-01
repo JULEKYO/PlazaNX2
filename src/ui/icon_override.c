@@ -28,8 +28,10 @@ bool plz_icon_override_read(const char*root,const PlzEntry*e,unsigned char*out,s
  if(lstat(directory,&ds)||!S_ISDIR(ds.st_mode))return false;
 #endif
  static const char*ext[]={"png","jpg","jpeg"};
+ const char*keys[]={key,plz_entry_catalog_icon_key(e)};
+ for(unsigned k=0;k<2;k++){if(!keys[k])continue;
  for(unsigned i=0;i<3;i++){
-  char path[2048];int len=snprintf(path,sizeof path,"%s/icons/%s.%s",root,key,ext[i]);if(len<0||(size_t)len>=sizeof path)return false;
+  char path[2048];int len=snprintf(path,sizeof path,"%s/icons/%s.%s",root,keys[k],ext[i]);if(len<0||(size_t)len>=sizeof path)return false;
   int flags=O_RDONLY|O_NONBLOCK;
 #ifdef O_NOFOLLOW
   flags|=O_NOFOLLOW;
@@ -39,6 +41,6 @@ bool plz_icon_override_read(const char*root,const PlzEntry*e,unsigned char*out,s
   FILE*f=fdopen(fd,"rb");if(!f){close(fd);continue;}size_t size=(size_t)st.st_size;
   bool ok=fread(out,1,size,f)==size&&!ferror(f);if(fclose(f))ok=false;
   if(ok){*n=size;return true;}
- }
+ }}
  return false;
 }

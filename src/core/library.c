@@ -39,7 +39,7 @@ bool plz_inventory_private_relative(const char*rel){
 }
 bool plz_nup_library_relative(const char*rel){
  if(!rel)return false;
- const char*roots[]={"Games","nx2-relink","iz2s/modules/nx2-brerun","nx2-brerun/games","nx2","switch/nx2-brerun","switch/nx2-relink"};
+ const char*roots[]={"Games","roms","nx2-relink","iz2s/modules/nx2-brerun","nx2-brerun/games","nx2","switch/nx2-brerun","switch/nx2-relink"};
  for(size_t i=0;i<sizeof roots/sizeof*roots;i++)if(path_prefix(rel,roots[i]))return true;
  return false;
 }
@@ -90,6 +90,85 @@ static bool valid_path(const char *p,PlzEntryKind k){
  if(k==PLZ_ARCHIVE_INVENTORY)return equal_fold(p+n-4,".nsp")||equal_fold(p+n-4,".nsz")||equal_fold(p+n-4,".xci");
  return false;
 }
+/* Small, explicit publisher title catalog for organization only. Keep the
+ * verified package field independent; aliases are whole normalized strings,
+ * never substring matches, arbitrary user aliases or numeric title IDs.
+ * Source: Nintendo official announcement, 2026-11-05, Switch 2 exclusive
+ * https://www.nintendo.com/us/whatsnew/its-time-experience-the-legend-of-zelda-ocarina-of-time-reborn-exclusively-for-nintendo-switch-2/ */
+typedef struct {PlzGamePlatform platform;const char*title,*icon_key;const char*const*aliases;size_t alias_count;} NameCatalog;
+static const char*const oot_aliases[]={
+ "the legend of zelda ocarina of time","legend of zelda ocarina of time","zelda ocarina of time","ocarina of time",
+ "the legend of zelda ocarina of time remake","legend of zelda ocarina of time remake","zelda ocarina of time remake","ocarina of time remake",
+ "the legend of zelda ocarina of time reborn","legend of zelda ocarina of time reborn","zelda ocarina of time reborn","ocarina of time reborn",
+ "the legend of zelda ocarina of time switch 2","legend of zelda ocarina of time switch 2","zelda ocarina of time switch 2","ocarina of time switch 2",
+ "the legend of zelda ocarina of time nintendo switch 2","legend of zelda ocarina of time nintendo switch 2","zelda ocarina of time nintendo switch 2","ocarina of time nintendo switch 2"
+};
+static const NameCatalog name_catalog[]={ {PLZ_PLATFORM_SWITCH2,"The Legend of Zelda: Ocarina of Time","catalog-ocarina-of-time-switch2",oot_aliases,sizeof oot_aliases/sizeof oot_aliases[0]} };
+static bool span_suffix(const char*s,size_t n,const char*end){size_t m=strlen(end);return n>=m&&component(s+n-m,m,end);}
+static bool hex_digit(char c){return(c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F');}
+/* Remove only exact recognized terminal container suffixes and bracketed
+ * filename metadata [16 hexadecimal characters] / [v digits]. No arbitrary
+ * words such as Update, DLC, Demo, fan ports, editions, or extra titles. */
+static size_t strip_catalog_suffix(const char*s,size_t n){
+ static const char*const endings[]={".nup.part00",".nup.part01",".nup.part0",".nup.part1",".nup.000",".nup.001",".nup.00",".nup.01",".nup.aa",".part00.nup",".part01.nup",".part0.nup",".part1.nup",".000.nup",".001.nup",".00.nup",".01.nup",".nu0",".nup"};
+ for(size_t i=0;i<sizeof endings/sizeof endings[0];i++)if(span_suffix(s,n,endings[i])){n-=strlen(endings[i]);break;}
+ while(n&&s[n-1]==' ')n--;
+ for(unsigned tags=0;tags<2&&n&&s[n-1]==']';tags++){
+  size_t open=n-1;while(open&&s[open]!='[')open--;if(s[open]!='[')break;
+  size_t body=n-open-2;bool ok=body==16;
+  if(ok){for(size_t i=0;i<body;i++)if(!hex_digit(s[open+1+i])){ok=false;break;}}
+  if(!ok&&body>=2&&body<=11&&(s[open+1]=='v'||s[open+1]=='V')){ok=true;for(size_t i=1;i<body;i++)if(s[open+1+i]<'0'||s[open+1+i]>'9'){ok=false;break;}}
+  if(!ok)break;
+  n=open;while(n&&s[n-1]==' ')n--;
+ }
+ return n;
+}
+static bool normalize_catalog(const char*s,size_t n,char out[PLZ_NAME_CAP*2]){
+ n=strip_catalog_suffix(s,n);size_t pos=0;bool gap=false;
+ for(size_t i=0;i<n;i++){
+  unsigned char c=(unsigned char)s[i];if(c>='A'&&c<='Z')c=(unsigned char)(c-'A'+'a');
+  if((c>='a'&&c<='z')||(c>='0'&&c<='9')){if(gap&&pos){if(pos+1>=PLZ_NAME_CAP*2)return false;out[pos++]=' ';}gap=false;if(pos+1>=PLZ_NAME_CAP*2)return false;out[pos++]=(char)c;}
+  else if(c==' '||c=='-'||c=='_'||c==':'||c=='.')gap=true;
+  else if(c==0xc2&&i+1<n&&(unsigned char)s[i+1]==0xae)i++;
+  else if(c==0xe2&&i+2<n&&(unsigned char)s[i+1]==0x84&&(unsigned char)s[i+2]==0xa2)i+=2;
+  else if(c==0xe2&&i+2<n&&(unsigned char)s[i+1]==0x80&&((unsigned char)s[i+2]==0x93||(unsigned char)s[i+2]==0x94)){gap=true;i+=2;}
+  else return false;
+ }
+ out[pos]=0;return pos!=0;
+}
+static uint16_t name_match_span(const char*s,size_t n){char normalized[PLZ_NAME_CAP*2];if(!normalize_catalog(s,n,normalized))return 0;
+ for(size_t i=0;i<sizeof name_catalog/sizeof name_catalog[0];i++)for(size_t j=0;j<name_catalog[i].alias_count;j++)if(!strcmp(normalized,name_catalog[i].aliases[j]))return(uint16_t)(i+1);
+ return 0;
+}
+static uint16_t discover_name_catalog(const PlzEntry*e){
+ if(!e)return 0;
+ if(e->kind==PLZ_INSTALLED_TITLE)return name_match_span(e->name,strlen(e->name));
+ if(e->kind!=PLZ_NUP_INVENTORY||!plz_inventory_path_allowed(e->path)||!plz_nup_candidate_path(e->path))return 0;
+ uint16_t match=name_match_span(e->name,strlen(e->name));if(match)return match;
+ const char*slash=strrchr(e->path,'/');const char*name=slash?slash+1:e->path;size_t n=strlen(name);
+ match=name_match_span(name,n);if(match)return match;
+ /* Numeric split root is a known format of the existing scanner. Only its
+    immediate parent is eligible, never arbitrary ancestor directories. */
+ if(slash&&first_number(name,n)){const char*start=slash;while(start>e->path&&start[-1]!='/')start--;return name_match_span(start,(size_t)(slash-start));}
+ return 0;
+}
+static const NameCatalog*entry_name_catalog(const PlzEntry*e){
+ if(!e||e->kind!=PLZ_NUP_INVENTORY||e->content_only||e->platform!=PLZ_PLATFORM_UNKNOWN||!e->name_catalog||e->name_catalog>sizeof name_catalog/sizeof name_catalog[0])return NULL;
+ return &name_catalog[e->name_catalog-1];
+}
+PlzGamePlatform plz_entry_suggested_platform(const PlzEntry*e){const NameCatalog*c=entry_name_catalog(e);return c?c->platform:PLZ_PLATFORM_UNKNOWN;}
+PlzGamePlatform plz_entry_organization_platform(const PlzEntry*e){return !e?PLZ_PLATFORM_UNKNOWN:e->platform!=PLZ_PLATFORM_UNKNOWN?e->platform:plz_entry_suggested_platform(e);}
+const char*plz_entry_name_match(const PlzEntry*e){const NameCatalog*c=entry_name_catalog(e);return c?c->title:NULL;}
+const char*plz_entry_catalog_icon_key(const PlzEntry*e){
+ if(!e||e->content_only)return NULL;
+ const NameCatalog*c=entry_name_catalog(e);if(c)return c->icon_key;
+ /* Verified platform must agree with the exact catalog title. No arbitrary
+    user alias, unverified system record, or other platform gets this key. */
+ uint16_t id=0;
+ if(e->kind==PLZ_NUP_INVENTORY||e->kind==PLZ_INSTALLED_TITLE)id=e->name_catalog;
+ if(!id||id>sizeof name_catalog/sizeof name_catalog[0])return NULL;
+ c=&name_catalog[id-1];return e->platform==c->platform?c->icon_key:NULL;
+}
 PlzLibrary *plz_library_new(size_t cap){if(!cap||cap>PLZ_LIBRARY_MAX)return NULL;PlzLibrary*l=calloc(1,sizeof*l);if(!l)return NULL;l->entries=calloc(cap,sizeof*l->entries);if(!l->entries){free(l);return NULL;}l->capacity=cap;l->next_folder=1;l->sort=PLZ_SORT_NAME_ASC;return l;}
 void plz_library_free(PlzLibrary*l){if(l){free(l->entries);free(l);}}
 size_t plz_entry_count(const PlzLibrary*l){return l?l->count:0;}
@@ -99,9 +178,9 @@ const PlzFolder *plz_folder_at(const PlzLibrary*l,size_t i){return l&&i<l->folde
 static ptrdiff_t find_index(const PlzLibrary*l,const char*p){if(!l||!p||bounded_len(p,PLZ_PATH_CAP)>=PLZ_PATH_CAP)return -1;for(size_t i=0;i<l->count;i++)if(equal_fold(l->entries[i].path,p))return (ptrdiff_t)i;return -1;}
 const PlzEntry *plz_entry_find(const PlzLibrary*l,const char*p){ptrdiff_t i=find_index(l,p);return i<0?NULL:&l->entries[i];}
 PlzResult plz_entry_discover(PlzLibrary*l,const char*p,const char*n,PlzEntryKind k){if(!l||!valid_path(p,k)||!valid_name(n))return PLZ_INVALID;ptrdiff_t i=find_index(l,p);
- if(i>=0){/* Refresh metadata only. Never lose user organization. */if(l->entries[i].kind!=k)return PLZ_INVALID;strcpy(l->entries[i].name,n);l->entries[i].platform=PLZ_PLATFORM_UNKNOWN;l->entries[i].publisher[0]=0;l->entries[i].version[0]=0;l->entries[i].icon_available=false;l->entries[i].content_only=false;l->entries[i].play_age_known=false;l->entries[i].play_age_minutes=0;return PLZ_OK;}
+ if(i>=0){/* Refresh metadata only. Never lose user organization. */if(l->entries[i].kind!=k)return PLZ_INVALID;strcpy(l->entries[i].name,n);l->entries[i].platform=PLZ_PLATFORM_UNKNOWN;l->entries[i].publisher[0]=0;l->entries[i].version[0]=0;l->entries[i].icon_available=false;l->entries[i].content_only=false;l->entries[i].play_age_known=false;l->entries[i].play_age_minutes=0;l->entries[i].name_catalog=discover_name_catalog(&l->entries[i]);return PLZ_OK;}
  if(l->count==l->capacity)return PLZ_LIMIT;
- PlzEntry*e=&l->entries[l->count++];strcpy(e->path,p);strcpy(e->name,n);e->kind=k;e->manual_order=(uint32_t)l->count;return PLZ_OK;
+ PlzEntry*e=&l->entries[l->count++];strcpy(e->path,p);strcpy(e->name,n);e->kind=k;e->manual_order=(uint32_t)l->count;e->name_catalog=discover_name_catalog(e);return PLZ_OK;
 }
 PlzResult plz_entry_game_platform(PlzLibrary*l,const char*identity,PlzGamePlatform platform){
  if((unsigned)platform>PLZ_PLATFORM_SWITCH2)return PLZ_INVALID;
@@ -188,7 +267,7 @@ PlzResult plz_entries_move_to_folder(PlzLibrary*l,const char*const*ids,size_t co
 }
 PlzResult plz_entry_folder(PlzLibrary*l,const char*p,uint32_t id){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(id&&folder_index(l,id)<0)return PLZ_NOT_FOUND;l->entries[i].folder=id;if(id)l->entries[i].on_home=false;return PLZ_OK;}
 PlzResult plz_entry_favourite(PlzLibrary*l,const char*p,bool v){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;l->entries[i].favourite=v;return PLZ_OK;}
-const char *plz_entry_display_name(const PlzEntry*e){return !e?"":*e->alias?e->alias:e->name;}
+const char *plz_entry_display_name(const PlzEntry*e){if(!e)return "";if(*e->alias)return e->alias;const char*catalog=plz_entry_name_match(e);return catalog?catalog:e->name;}
 PlzResult plz_entry_alias(PlzLibrary*l,const char*p,const char*a){ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;if(!a||(*a&&!valid_name(a)))return PLZ_INVALID;memmove(l->entries[i].alias,a,strlen(a)+1);return PLZ_OK;}
 PlzResult plz_entry_on_home(PlzLibrary*l,const char*p,bool value){
  ptrdiff_t i=find_index(l,p);if(i<0)return PLZ_NOT_FOUND;PlzEntry*e=&l->entries[i];

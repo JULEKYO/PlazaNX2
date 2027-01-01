@@ -133,7 +133,9 @@ unsigned plz_accessibility_repeat_delay_ms(const PlzAccessibility*p){
 bool plz_accessibility_background_enabled(const PlzAccessibility*p){return !plz_accessibility_valid(p)||(!p->reduced_motion&&p->background_animations);}
 static void rect(const PlzPaint*p,int x,int y,int w,int h,int radius,uint32_t c){p->rect(p->ctx,(PlzRect){x,y,w,h},radius,c);}
 static void txt(const PlzPaint*p,int x,int y,int w,int h,unsigned px,uint32_t c,const char*s){p->text(p->ctx,(PlzRect){x,y,w,h},(int)px,c,PLZ_TEXT_LEFT,s);}
-static void display_value(const PlzAccessibility*p,size_t i,char*out,size_t cap){
+void plz_accessibility_field_value_text(const PlzAccessibility*p,size_t i,char*out,size_t cap){
+ if(!out||!cap)return;
+ out[0]=0;if(!plz_accessibility_valid(p)||i>=ACC_FIELDS)return;
  unsigned v=field(p,i);
  if(bool_field(i))snprintf(out,cap,"%s",v?"On":"Off");
  else if(i==5){static const char*const names[]={"Theme","Sky blue","Amber","Purple"};snprintf(out,cap,"%s",names[v]);}
@@ -151,7 +153,7 @@ void plz_accessibility_paint(const PlzAccessibility*p,size_t selected,const PlzP
   int y=86+(int)(j-first)*66;bool active=j==selected;int border=active?(p->strong_outlines?6:3):0;
   if(border)rect(paint,64,y,1152,60,12,accent);
   rect(paint,64+border,y+border,1152-border*2,60-border*2,10,surface);
-  char value[32];display_value(p,j,value,sizeof value);
+  char value[32];plz_accessibility_field_value_text(p,j,value,sizeof value);
   unsigned px=plz_accessibility_text_px(p,20,28);
   txt(paint,85,y+5,35,50,px,text,active?">":"");
   txt(paint,122,y+5,805,50,px,text,labels[j]);

@@ -4,6 +4,7 @@
 #include <string.h>
 #include <stdatomic.h>
 #include "plaza_font.inc"
+#include "japanese_font/plaza_jp_font.inc"
 #define GLYPH_MAX 64
 #define LABEL_CAP 1024
 #define GLYPH_CACHE_SLOTS 64u
@@ -26,6 +27,7 @@ bool plz_raster_init(PlzRaster*r,void*p,size_t stride,int w,int h){
  if(!vw||!vh){memset(r,0,sizeof *r);return false;}
  r->view_w=vw;r->view_h=vh;r->offset_x=(w-vw)/2;r->offset_y=(h-vh)/2;return true;
 }
+void plz_raster_set_worker(PlzRaster*r,PlzRasterWorker*w){if(r)r->worker=w;}
 static void fill(PlzRaster*r,int x,int y,int w,uint32_t c){
  if(y<0||y>=r->height)return;
  int a=max_i(0,x),b=min_i(r->width,x+w);if(a>=b)return;
@@ -68,10 +70,14 @@ static void draw_rect(void*ctx,PlzRect logical,int radius,uint32_t color){
  }
 }
 static const PlzGlyph* glyph(uint32_t cp){
+ if(cp>=32&&cp<127)return &plz_glyphs[cp-32];
  size_t lo=0,hi=sizeof plz_glyphs/sizeof plz_glyphs[0];
  while(lo<hi){size_t m=(lo+hi)/2;if(plz_glyphs[m].cp<cp)lo=m+1;else hi=m;}
  if(lo<sizeof plz_glyphs/sizeof plz_glyphs[0]&&plz_glyphs[lo].cp==cp)return &plz_glyphs[lo];
- return &plz_glyphs['?'-32]; /* ASCII is the contiguous first range. */
+ lo=0;hi=sizeof plz_jp_rows/sizeof plz_jp_rows[0];
+ while(lo<hi){size_t m=(lo+hi)/2;if(plz_jp_rows[m].glyph.cp<cp)lo=m+1;else hi=m;}
+ if(lo<PLZ_JP_COUNT&&plz_jp_rows[lo].glyph.cp==cp)return &plz_jp_rows[lo].glyph;
+ return &plz_glyphs['?'-32]; /* Genuine missing glyph only. */
 }
 static size_t codepoint(const unsigned char*s,size_t n,uint32_t*cp){
  if(!n){*cp='?';return 0;}
@@ -83,10 +89,34 @@ static size_t codepoint(const unsigned char*s,size_t n,uint32_t*cp){
  if((k==3&&v<0x800)||(k==4&&v<0x10000)||(v>=0xd800&&v<=0xdfff)||v>0x10ffff){*cp='?';return 1;}
  *cp=v;return k;
 }
-static int advance(const PlzGlyph*g,int size){return max_i(1,(g->advance64*size+PLZ_FONT_SIZE*32)/(PLZ_FONT_SIZE*64));}
+static int advance(const PlzGlyph*g,int size){return g->advance64?max_i(1,(g->advance64*size+g->em*32)/(g->em*64)):0;}
+static int base64_value(unsigned char c){
+ if(c>='A'&&c<='Z')return c-'A';
+ if(c>='a'&&c<='z')return c-'a'+26;
+ if(c>='0'&&c<='9')return c-'0'+52;
+ if(c=='+')return 62;
+ if(c=='/')return 63;
+ return -1;
+}
+static bool unpack_japanese(const PlzGlyph*g,uint8_t*alpha){
+ size_t total=(size_t)g->w*g->h,bytes=(total+3)/4,pos=0;
+ if(g->offset>=PLZ_JP_COUNT||g!=&plz_jp_rows[g->offset].glyph)return false;
+ const char*packed=plz_jp_rows[g->offset].packed;
+ if(g->length!=(bytes+2)/3*4||g->length>PLZ_JP_MAX_ENCODED||strlen(packed)!=g->length)return false;
+ for(size_t i=0;i<g->length;i+=4){
+  int a=base64_value((unsigned char)packed[i]),b=base64_value((unsigned char)packed[i+1]);
+  int c=packed[i+2]=='='?0:base64_value((unsigned char)packed[i+2]),d=packed[i+3]=='='?0:base64_value((unsigned char)packed[i+3]);
+  if(a<0||b<0||c<0||d<0)return false;
+  unsigned v=((unsigned)a<<18)|((unsigned)b<<12)|((unsigned)c<<6)|(unsigned)d;
+  for(unsigned j=0;j<3&&pos<total;j++)for(unsigned k=0;k<4&&pos<total;k++)alpha[pos++]=(uint8_t)(((v>>(22-j*8-k*2))&3u)*85u);
+ }
+ return pos==total;
+}
 static bool unpack(const PlzGlyph*g,uint8_t*alpha){
  size_t total=(size_t)g->w*g->h,pos=0;
- if(g->w>GLYPH_MAX||g->h>GLYPH_MAX||(size_t)g->offset+g->length>sizeof plz_font_data)return false;
+ if(g->w>GLYPH_MAX||g->h>GLYPH_MAX)return false;
+ if(g->em!=PLZ_FONT_SIZE)return unpack_japanese(g,alpha);
+ if((size_t)g->offset+g->length>sizeof plz_font_data)return false;
  for(size_t i=0;i<g->length;i++){
   unsigned b=plz_font_data[g->offset+i],n=(b&15)+1;
   if(n>total-pos)return false;
@@ -112,25 +142,45 @@ static void mix_pixel(uint8_t*p,uint32_t c,unsigned a){
  p[1]=(uint8_t)(((c>>8&255)*a+p[1]*inv+127)/255);
  p[2]=(uint8_t)(((c&255)*a+p[2]*inv+127)/255);p[3]=255;
 }
-static unsigned sample(const uint8_t*a,int w,int h,int x,int y,int dw,int dh){
- /* Pixel-centre bilinear sampling with clamped edge coordinates. */
- int sx=((2*x+1)*w*128/dw)-128,sy=((2*y+1)*h*128/dh)-128;
- sx=max_i(0,min_i(sx,(w-1)*256));sy=max_i(0,min_i(sy,(h-1)*256));
- int ix=sx/256,iy=sy/256,fx=sx%256,fy=sy%256,nx=min_i(ix+1,w-1),ny=min_i(iy+1,h-1);
- unsigned a0=(unsigned)a[iy*w+ix]*(256-fx)+(unsigned)a[iy*w+nx]*fx;
- unsigned a1=(unsigned)a[ny*w+ix]*(256-fx)+(unsigned)a[ny*w+nx]*fx;
+void plz_raster_overlay_rect(PlzRaster*r,PlzRect logical,uint32_t color,unsigned alpha){
+ PlzRect box;if(!r||!r->pixels||!alpha||!map_rect(r,logical,&box))return;if(alpha>255)alpha=255;
+ int x0=box.x<0?0:box.x,y0=box.y<0?0:box.y,x1=box.x+box.w,y1=box.y+box.h;if(x1>r->width)x1=r->width;if(y1>r->height)y1=r->height;
+ if(x0>=x1||y0>=y1)return;
+ for(int y=y0;y<y1;y++){uint8_t*p=r->pixels+(size_t)y*r->stride+(size_t)x0*4;for(int x=x0;x<x1;x++,p+=4)mix_pixel(p,color,alpha);}
+}
+
+/* Axis positions are separable. Compute horizontal mapping once per draw
+ * (bounded by the clipped physical viewport), vertical once per row.
+ * Keep the original fixed-point clamping and pixel-centre rounding. */
+#define PHYSICAL_MAX 4096u
+static uint32_t axis_fp(int coordinate,unsigned size,int destination){
+ int pos=(int)(((int64_t)2*coordinate+1)*size*128/destination-128);
+ return (uint32_t)max_i(0,min_i(pos,((int)size-1)*256));
+}
+static unsigned sample_row(const uint8_t*top,const uint8_t*bottom,unsigned sw,uint32_t sx,unsigned fy){
+ unsigned ix=sx>>8,fx=sx&255,nx=ix+1<sw?ix+1:ix;
+ unsigned a0=(unsigned)top[ix]*(256-fx)+(unsigned)top[nx]*fx;
+ unsigned a1=(unsigned)bottom[ix]*(256-fx)+(unsigned)bottom[nx]*fx;
  return (a0*(256-fy)+a1*fy+32768)/65536;
 }
 static void draw_glyph(PlzRaster*r,PlzRect clip,const PlzGlyph*g,int pen,int baseline,int size,uint32_t c){
  if(!g->w||!g->h)return;
- int w=max_i(1,(g->w*size+PLZ_FONT_SIZE/2)/PLZ_FONT_SIZE),h=max_i(1,(g->h*size+PLZ_FONT_SIZE/2)/PLZ_FONT_SIZE);
- int x=pen+g->x*size/PLZ_FONT_SIZE,y=baseline+g->y*size/PLZ_FONT_SIZE;
+ int w=max_i(1,(g->w*size+g->em/2)/g->em),h=max_i(1,(g->h*size+g->em/2)/g->em);
+ int x=pen+g->x*size/g->em,y=baseline+g->y*size/g->em;
  int x0=max_i(x,clip.x),x1=min_i(x+w,clip.x+clip.w),y0=max_i(y,clip.y),y1=min_i(y+h,clip.y+clip.h);
  if(x0>=x1||y0>=y1)return;
  uint8_t alpha[GLYPH_MAX*GLYPH_MAX];if(!cached_alpha(g,alpha))return;
+ /* A glyph cannot exceed 64*512/24 pixels even at maximum text size;
+    clipping ensures the array is always sufficient. */
+ uint32_t axis[GLYPH_MAX*512/24+1];
+ unsigned cols=(unsigned)(x1-x0);
+ if(cols>sizeof axis/sizeof axis[0])return;
+ for(unsigned i=0;i<cols;i++)axis[i]=axis_fp(x0+(int)i-x,g->w,w);
  for(int py=y0;py<y1;py++){
+  uint32_t sy=axis_fp(py-y,g->h,h);unsigned iy=sy>>8,ny=iy+1<g->h?iy+1:iy;
+  const uint8_t*top=alpha+iy*g->w,*bottom=alpha+ny*g->w;
   uint8_t*dst=r->pixels+(size_t)py*r->stride+(size_t)x0*4;
-  for(int px=x0;px<x1;px++,dst+=4)mix_pixel(dst,c,sample(alpha,g->w,g->h,px-x,py-y,w,h));
+  for(unsigned i=0;i<cols;i++,dst+=4)mix_pixel(dst,c,sample_row(top,bottom,g->w,axis[i],sy&255));
  }
 }
 static void draw_text(void*ctx,PlzRect logical,int font_px,uint32_t color,PlzTextAlign align,const char*label){
@@ -153,36 +203,77 @@ static void draw_text(void*ctx,PlzRect logical,int font_px,uint32_t color,PlzTex
  for(size_t i=0;i<count;i++){draw_glyph(r,clip,run[i],pen,baseline,size,color);pen+=advance(run[i],size);}
  if(truncate)for(unsigned i=0;i<3;i++){draw_glyph(r,clip,dot,pen,baseline,size,color);pen+=advance(dot,size);}
 }
-typedef struct {unsigned lo,hi,frac;} AxisSample;
-static AxisSample image_axis(int coordinate,unsigned size,int destination){
- int pos=(int)(((int64_t)2*coordinate+1)*size*128/destination-128);
- pos=max_i(0,min_i(pos,((int)size-1)*256));
- unsigned lo=(unsigned)pos/256u;
- return (AxisSample){lo,lo+1u<size?lo+1u:lo,(unsigned)pos%256u};
-}
 static unsigned image_component(const uint8_t*a,const uint8_t*b,const uint8_t*c,const uint8_t*d,unsigned fx,unsigned fy,unsigned channel){
  unsigned top=(unsigned)a[channel]*(256-fx)+(unsigned)b[channel]*fx;
  unsigned bottom=(unsigned)c[channel]*(256-fx)+(unsigned)d[channel]*fx;
  return (top*(256-fy)+bottom*fy+32768)/65536;
+}
+static int image_inset(PlzRect p,int y,int round){
+ int ly=y-p.y,dy=ly<round?round-1-ly:ly>=p.h-round?ly-(p.h-round):0;
+ if(!dy)return 0;
+ int lo=0,hi=round;
+ while(lo<hi){int m=(lo+hi+1)/2;if(m*m+dy*dy<=round*round)lo=m;else hi=m-1;}
+ /* The old image corner test allowed equality at radius; unlike rects,
+    edge coordinate starts at round-1. Preserve precisely that boundary. */
+ return max_i(0,round-1-lo);
+}
+typedef struct {
+ PlzRaster*r;PlzRect p,fit,q;const uint8_t*rgba;unsigned w,h;
+ int round,dw,dh;const uint32_t*axis;
+} ImageRows;
+static void image_rows(const void*ctx,int first,int end_y){
+ const ImageRows*j=ctx;PlzRaster*r=j->r;PlzRect p=j->p,fit=j->fit,q=j->q;
+ const uint8_t*rgba=j->rgba;unsigned w=j->w,h=j->h;int round=j->round,dw=j->dw,dh=j->dh;const uint32_t*axis=j->axis;
+ if(dw==(int)w&&dh==(int)h){
+  for(int y=first;y<end_y;y++){
+   int inset=image_inset(p,y,round),start=max_i(q.x,p.x+inset),end=min_i(q.x+q.w,p.x+p.w-inset);
+   if(start>=end)continue;
+   const uint8_t*src=rgba+((size_t)(y-fit.y)*w+(size_t)(start-fit.x))*4;
+   uint8_t*dst=r->pixels+(size_t)y*r->stride+(size_t)start*4;
+   for(int x=start;x<end;x++,src+=4,dst+=4){
+    if(src[3]==255)memcpy(dst,src,4);
+    else mix_pixel(dst,((uint32_t)src[0]<<16)|((uint32_t)src[1]<<8)|src[2],src[3]);
+   }
+  }
+  return;
+ }
+ for(int y=first;y<end_y;y++){
+  int inset=image_inset(p,y,round),start=max_i(q.x,p.x+inset),end=min_i(q.x+q.w,p.x+p.w-inset);
+  if(start>=end)continue;
+  uint32_t sy=axis_fp(y-fit.y,h,dh);unsigned iy=sy>>8,fy=sy&255,ny=iy+1<h?iy+1:iy;
+  const uint8_t*top=rgba+(size_t)iy*w*4,*bottom=rgba+(size_t)ny*w*4;
+  uint8_t*dst=r->pixels+(size_t)y*r->stride+(size_t)start*4;
+  for(int x=start;x<end;x++,dst+=4){
+   uint32_t sx=axis[x-q.x];unsigned ix=sx>>8,fx=sx&255,nx=ix+1<w?ix+1:ix;
+   const uint8_t*a=top+(size_t)ix*4,*b=top+(size_t)nx*4,*c=bottom+(size_t)ix*4,*d=bottom+(size_t)nx*4;
+   unsigned alpha=(a[3]==255&&b[3]==255&&c[3]==255&&d[3]==255)?255:image_component(a,b,c,d,fx,fy,3);
+   if(!alpha)continue;
+   unsigned red=image_component(a,b,c,d,fx,fy,0),green=image_component(a,b,c,d,fx,fy,1),blue=image_component(a,b,c,d,fx,fy,2);
+   if(alpha==255){dst[0]=(uint8_t)red;dst[1]=(uint8_t)green;dst[2]=(uint8_t)blue;dst[3]=255;}
+   else mix_pixel(dst,(red<<16)|(green<<8)|blue,alpha);
+  }
+ }
 }
 static void draw_image(void*ctx,PlzRect logical,int radius,const uint8_t*rgba,unsigned w,unsigned h){
  PlzRaster*r=ctx;PlzRect p;if(!r||!r->pixels||!rgba||!w||!h||w>2048||h>2048||!map_rect(r,logical,&p))return;
  int dw=p.w,dh=p.h;if((int64_t)dw*h>(int64_t)dh*w)dw=(int)((int64_t)dh*w/h);else dh=(int)((int64_t)dw*h/w);
  if(dw<=0||dh<=0)return;
  PlzRect fit={p.x+(p.w-dw)/2,p.y+(p.h-dh)/2,dw,dh};PlzRect q=clip_view(r,fit);
+ if(!q.w||!q.h||(unsigned)q.w>PHYSICAL_MAX)return;
  int round=min_i(max_i(0,min_i(radius,8192))*r->view_h/PLZ_VIEW_H,min_i(p.w,p.h)/2);
- for(int y=q.y;y<q.y+q.h;y++){
-  AxisSample sy=image_axis(y-fit.y,h,dh);const uint8_t*top=rgba+(size_t)sy.lo*w*4,*bottom=rgba+(size_t)sy.hi*w*4;
-  for(int x=q.x;x<q.x+q.w;x++){
-  int lx=x-p.x,ly=y-p.y,dx=lx<round?round-1-lx:lx>=p.w-round?lx-(p.w-round):0,dy=ly<round?round-1-ly:ly>=p.h-round?ly-(p.h-round):0;
-  if(dx&&dy&&dx*dx+dy*dy>round*round)continue;
-  if(dw==(int)w&&dh==(int)h){const uint8_t*src=rgba+((size_t)(y-fit.y)*w+(size_t)(x-fit.x))*4;uint8_t*dst=r->pixels+(size_t)y*r->stride+(size_t)x*4;if(src[3]==255){memcpy(dst,src,4);continue;}mix_pixel(dst,((uint32_t)src[0]<<16)|((uint32_t)src[1]<<8)|src[2],src[3]);continue;}
-  AxisSample sx=image_axis(x-fit.x,w,dw);const uint8_t*a=top+(size_t)sx.lo*4,*b=top+(size_t)sx.hi*4,*c=bottom+(size_t)sx.lo*4,*d=bottom+(size_t)sx.hi*4;
-  unsigned alpha=image_component(a,b,c,d,sx.frac,sy.frac,3);if(!alpha)continue;
-  uint8_t*dst=r->pixels+(size_t)y*r->stride+(size_t)x*4;
-  uint32_t color=(image_component(a,b,c,d,sx.frac,sy.frac,0)<<16)|(image_component(a,b,c,d,sx.frac,sy.frac,1)<<8)|image_component(a,b,c,d,sx.frac,sy.frac,2);
-  if(alpha==255){dst[0]=(uint8_t)(color>>16);dst[1]=(uint8_t)(color>>8);dst[2]=(uint8_t)color;dst[3]=255;}else mix_pixel(dst,color,alpha);
-  }
- }
+ uint32_t axis[PHYSICAL_MAX];bool scaled=dw!=(int)w||dh!=(int)h;
+ if(scaled)for(int i=0;i<q.w;i++)axis[i]=axis_fp(q.x+i-fit.x,w,dw);
+ ImageRows j={r,p,fit,q,rgba,w,h,round,dw,dh,scaled?axis:NULL};
+ #ifdef PLZ_RASTER_PARALLEL
+ /* Avoid parallel writes when source aliases the target, or if work is
+    too small to amortize wakeup. Caller still owns immutable source until
+    this synchronous callback returns. */
+ uintptr_t src=(uintptr_t)rgba,dst=(uintptr_t)r->pixels;
+ size_t src_bytes=(size_t)w*h*4u,dst_bytes=r->stride*(size_t)r->height;
+ bool disjoint=(src<=dst?dst-src>=src_bytes:src-dst>=dst_bytes);
+ if(scaled&&r->worker&&disjoint&&q.h>=32&&(size_t)q.w*q.h>=32768u&&
+    plz_raster_worker_run(r->worker,image_rows,&j,q.y,q.y+q.h/2,q.y+q.h))return;
+ #endif
+ image_rows(&j,q.y,q.y+q.h);
 }
 PlzPaint plz_raster_paint(PlzRaster*r){return(PlzPaint){draw_rect,draw_text,r,draw_image};}

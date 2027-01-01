@@ -56,6 +56,7 @@ jobs:
           python3 ci/package_device_test.py --nro build/switch2-graphics/PlazaNX2-graphics-smoke.nro --out device-test --commit "$GITHUB_SHA"
           cp LICENSE.md device-test/
           cp licenses/DEJAVU-FONT.txt device-test/
+          cp licenses/PLAZA-JP-OFL.txt device-test/
           cp third_party/stb/LICENSE device-test/STB-LICENSE.txt
           cp third_party/kaihen-1.0.0/LICENSE device-test/KAIHEN-LICENSE.txt
           cp third_party/lucide/LICENSE device-test/LUCIDE-LICENSE.txt

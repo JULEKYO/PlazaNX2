@@ -34,7 +34,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Local theme background images | JPEG/PNG, aspect-fit and live reload host-tested; see [custom layouts](docs/CUSTOM-LAYOUT.md) |
 | External fonts, additional archive metadata and supported game integration | In development |
 
-The launcher does not include commercial games, firmware, keys or proprietary music. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
+The launcher does not include commercial games, firmware, keys or proprietary music. Startup uses a cached library and bounded known-root Quick Scan, including /roms; Full Refresh remains in Advanced. Title catalog matches are advisory and never confer launch eligibility. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
 
 For a custom cover, open Library tools → Information / custom icon. Copy your PNG/JPEG to `switch/Plaza-NX2/icons/<displayed key>.png` (maximum 256 KiB and 1024 × 1024); refresh the library. Invalid or removed files restore the embedded cover or generic application/game icon. No source game or NRO is changed.
 
@@ -46,7 +46,7 @@ Existing compatible HBMenu `.filename.nro.star` files are imported for newly dis
 
 Audio → Music source supports Default / theme and Homebrew Channel. Add your own `menu.opus` or `music.wav` and optional `homebrew-channel.opus` or `homebrew-channel.wav` to `switch/Plaza-NX2/`. Audio content is not bundled.
 
-Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. The central settings list displays current values; X opens a confirmed, scoped default reset for Appearance, Themes, Layout, Audio, Accessibility or Controls. The appearance picker previews the actual layout geometry (cover images omitted) before applying it. Developer performance overlay reports measured CPU paint, scan/NS and present intervals, not a purported GPU timer.
+Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. The central settings sidebar shows the selected category’s actual options in the adjacent pane; X opens a confirmed, scoped default reset for Appearance, Themes, Layout, Audio, Accessibility or Controls. The appearance picker previews the actual layout geometry (cover images omitted) before applying it. Developer performance overlay reports measured CPU paint, scan/NS and present intervals, not a purported GPU timer.
 
 ## Project status
 
@@ -105,6 +105,6 @@ Issues, hardware test reports and focused pull requests are welcome. Include the
 
 ## Credits and license
 
-See [LICENSE.md](LICENSE.md), the [DejaVu font license](licenses/DEJAVU-FONT.txt) and [stb image decoder license](third_party/stb/LICENSE). The project uses the public Switch 2 homebrew ecosystem, including [libounce](https://github.com/ouncebrew/libounce), [kaiHEN](https://github.com/ouncebrew/kaihen) and supported integration with [NX2 BreRun](https://github.com/byizmysh/nx2-brerun). These are independent projects.
+See [LICENSE.md](LICENSE.md), the [DejaVu font license](licenses/DEJAVU-FONT.txt), [Japanese Noto fallback OFL](licenses/PLAZA-JP-OFL.txt) and [stb image decoder license](third_party/stb/LICENSE). The project uses the public Switch 2 homebrew ecosystem, including [libounce](https://github.com/ouncebrew/libounce), [kaiHEN](https://github.com/ouncebrew/kaihen) and supported integration with [NX2 BreRun](https://github.com/byizmysh/nx2-brerun). These are independent projects.
 
 Plaza-NX2 is an unofficial homebrew project and is not affiliated with Nintendo. All trademarks belong to their respective owners.

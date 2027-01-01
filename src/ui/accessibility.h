@@ -20,6 +20,7 @@ PlzAccessResult plz_accessibility_load(const char*directory,PlzAccessibility*out
 PlzAccessResult plz_accessibility_save(const char*directory,const PlzAccessibility*p);
 size_t plz_accessibility_field_count(void);
 const char*plz_accessibility_field_name(size_t field);
+void plz_accessibility_field_value_text(const PlzAccessibility*p,size_t field,char*out,size_t cap);
 bool plz_accessibility_adjust(PlzAccessibility*p,size_t field,int direction);
 size_t plz_accessibility_move(size_t selected,int direction);
 void plz_accessibility_effective_palette(PlzStyle style,const PlzCustomColors*original,const PlzAccessibility*p,PlzCustomColors*out);

@@ -230,7 +230,11 @@ Result timeGetCurrentTime(TimeType t,u64*out){assert(mode("system")&&t==TimeType
 Result timeToCalendarTimeWithMyRule(u64 stamp,TimeCalendarTime*c,TimeCalendarAdditionalInfo*i){assert(stamp==1234);(void)i;*c=(TimeCalendarTime){2027,1,1,19,15,0,0};return 0;}
 Result psmInitialize(void){return mode("system")?0:1;}void psmExit(void){assert(mode("system"));}
 Result psmGetBatteryChargePercentage(u32*out){*out=78;return 0;}
-Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*out){out->battery_charging=true;return 0;}
+Result psmGetBatteryChargeInfoFields(PsmBatteryChargeInfoFields*out){out->battery_charging=true;out->temperature_celcius=33500;return 0;}
+Result tsInitialize(void){return mode("system")?0:1;}void tsExit(void){assert(mode("system"));}
+Result tsOpenSession(TsSession*s,u32 code){assert(mode("system")&&(code==TsDeviceCode_LocationInternal||code==TsDeviceCode_LocationExternal));s->code=code;return 0;}
+Result tsSessionGetTemperature(TsSession*s,float*out){assert(s->code);*out=s->code==TsDeviceCode_LocationExternal?48.2f:38.1f;return 0;}void tsSessionClose(TsSession*s){assert(s->code);s->code=0;}
+Result tcInitialize(void){return mode("system")?0:1;}void tcExit(void){assert(mode("system"));}Result tcGetSkinTemperatureMilliC(s32*out){*out=32100;return 0;}
 Result nsGetStorageSize(NcmStorageId id,s64*total,s64*free){if(!mode("system"))return 1;storage_reads++;if(id==NcmStorageId_SdCard)return 1;*total=1000;*free=500;return 0;}
 FsFileSystem*fsdevGetDeviceFileSystem(const char*name){assert(!strcmp(name,"sdmc"));return NULL;}
 Result fsInitialize(void){if(!mode("system"))return 1;fs_inits++;return 0;}void fsExit(void){assert(mode("system"));fs_exits++;}

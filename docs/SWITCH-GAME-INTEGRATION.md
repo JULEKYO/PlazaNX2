@@ -110,3 +110,31 @@ Tests construct a synthetic v1 metadata container and check a known SHA-256
 vector, valid default metadata, original local icon bytes, rejected corrupt TOC
 and offsets, duplicate TLVs, and content-only classification. The same
 visible-page cache handles NUP icons without copying art into the project.
+
+## R39: advisory name-based organization, not platform verification
+
+Nintendo's [November 5, 2026 announcement](https://www.nintendo.com/us/whatsnew/its-time-experience-the-legend-of-zelda-ocarina-of-time-reborn-exclusively-for-nintendo-switch-2/)
+and [official product page](https://www.nintendo.com/us/store/products/the-legend-of-zelda-ocarina-of-time-switch-2/)
+identify the new **The Legend of Zelda: Ocarina of Time** as a Switch 2 exclusive.
+An eligible, freshly discovered NUP inventory entry with this exact normalized
+metadata name or known exact filename alias may therefore appear in the Switch
+2 organization folder as a **name match** even when its package platform is
+unverified. Optional recognized first-part suffixes and strictly formatted
+terminal filename metadata tags do not establish platform or identity. A
+metadata name, filename or publisher page cannot establish what a particular
+package actually contains. No substring matching, arbitrary aliases, other
+archive formats, installed records or content-only entries are classified this
+way. Verified platform evidence always wins over a name suggestion.
+
+`PlzEntry.platform` still holds only the verified provider value; the name
+catalog is a separate current-session field, recomputed on discovery and never
+serialized as platform evidence. `plz_entry_organization_platform()` is for
+folder/filter/sort presentation only; never use it for launch or compatibility
+checks. The display title may use the catalog's canonical spelling when there
+is no user alias. This does not change the path, source identity, existing
+favourites, virtual folders, transfer backend or any save files. A recognized
+name never fabricates an icon; use the local artwork override documented in
+[LOCAL-ICONS.md](LOCAL-ICONS.md). No catalog image downloads or console internet
+connections occur. Synthetic host scanner and library tests cover strict
+matches, false positives, verified precedence, content-only exclusion and
+restart behavior; the user's actual package remains unverified.

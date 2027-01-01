@@ -17,7 +17,7 @@ typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PL
 typedef enum { PLZ_PLATFORM_UNKNOWN, PLZ_PLATFORM_SWITCH1, PLZ_PLATFORM_SWITCH2 } PlzGamePlatform;
 typedef enum { PLZ_SORT_DISCOVERY,PLZ_SORT_NAME_ASC,PLZ_SORT_NAME_DESC,PLZ_SORT_FAVOURITES,PLZ_SORT_CATEGORY,PLZ_SORT_RECENT,PLZ_SORT_COUNT } PlzSortMode;
 typedef enum { PLZ_OK, PLZ_INVALID, PLZ_EXISTS, PLZ_NOT_FOUND, PLZ_LIMIT, PLZ_NO_MEMORY } PlzResult;
-typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden,on_home; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available,content_only;char alias[PLZ_NAME_CAP];uint32_t manual_order,last_used;bool play_age_known;uint32_t play_age_minutes; } PlzEntry;
+typedef struct { char path[PLZ_PATH_CAP]; char name[PLZ_NAME_CAP]; PlzEntryKind kind; uint32_t folder; bool favourite,hidden,on_home; PlzGamePlatform platform; char publisher[PLZ_NAME_CAP],version[24];bool icon_available,content_only;char alias[PLZ_NAME_CAP];uint32_t manual_order,last_used;bool play_age_known;uint32_t play_age_minutes; uint16_t name_catalog; } PlzEntry;
 typedef struct { uint32_t id; char name[PLZ_NAME_CAP]; uint32_t color,manual_order;unsigned icon;bool hidden; } PlzFolder;
 typedef struct {size_t visible_count,hidden_count,preview_count;size_t preview[PLZ_FOLDER_PREVIEW_MAX];} PlzFolderSummary;
 typedef struct PlzLibrary PlzLibrary;
@@ -39,6 +39,13 @@ PlzResult plz_entry_discover(PlzLibrary *library,const char *path,const char *na
 /* Platform is verified current-session metadata, never inferred from extension.
  * Installed titles have a separate, non-filesystem identity. */
 PlzResult plz_entry_game_platform(PlzLibrary *library,const char *identity,PlzGamePlatform platform);
+/* Advisory name catalog for freshly discovered NUP inventory only. Never
+ * modifies verified platform, source identity, or launch eligibility. */
+PlzGamePlatform plz_entry_suggested_platform(const PlzEntry*entry);
+PlzGamePlatform plz_entry_organization_platform(const PlzEntry*entry);
+const char *plz_entry_name_match(const PlzEntry*entry);
+/* Optional stable local cover filename stem; never a network identifier. */
+const char *plz_entry_catalog_icon_key(const PlzEntry*entry);
 PlzResult plz_entry_content_only(PlzLibrary*library,const char*identity,bool value);
 PlzResult plz_entry_metadata(PlzLibrary *library,const char *identity,const char *publisher,const char *version,bool icon_available);
 PlzResult plz_entry_discover_installed(PlzLibrary *library,uint64_t title_id,const char *name,PlzGamePlatform platform);

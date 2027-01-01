@@ -23,6 +23,7 @@ int main(int argc,char**argv){
  assert(rgb(pixels,stride,100,140)==0x112233); /* rounded corner */
  p.rect(p.ctx,(PlzRect){-30,-30,40,40},0,0xcc4422);
  assert(rgb(pixels,stride,0,40)==0xcc4422&&rgb(pixels,stride,0,39)==0x112233);
+ plz_raster_overlay_rect(&r,(PlzRect){1000,100,100,100},0xffffff,128);assert(rgb(pixels,stride,1050,190)==0x889199);guard(pixels,stride,w,h);p.rect(p.ctx,(PlzRect){1000,100,100,100},0,0x112233);
  p.rect(p.ctx,(PlzRect){-2147483647,0,2147483647,200},100,0xabcdef);
  p.text(p.ctx,(PlzRect){200,200,60,32},24,0xffffff,PLZ_TEXT_LEFT,"Ąę Very long title \\ malformed \xff tail");
  size_t changed=0,blended=0;
