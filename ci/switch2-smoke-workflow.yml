@@ -1,0 +1,47 @@
+# Optional CI recipe. Copy to .github/workflows only after owner approves.
+# Manual only, no publication and no deployment.
+name: Plaza rewrite native smoke
+on:
+  workflow_dispatch:
+    inputs:
+      retain_artifact:
+        description: "Retain temporary NRO artifact only if free storage available"
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  compile:
+    if: github.event.repository.private == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Portable source tests
+        run: |
+          make test
+          python3 tests/test_native_smoke.py
+      - name: Build official Switch 2 SDK image
+        run: |
+          git clone https://github.com/ouncebrew/ounce-devkit.git "$RUNNER_TEMP/ounce-devkit"
+          git -C "$RUNNER_TEMP/ounce-devkit" checkout --detach 707bcc9f2ce4042bd34eff03b6d3f7eb2670aa2b
+          docker build -t plaza-verified-branch-devkit "$RUNNER_TEMP/ounce-devkit"
+      - name: Compile only the native smoke
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-verified-branch-devkit sh -ec '
+            dkp-pacman -Q libounce | grep -Fx "libounce 20261127-1"
+            "$DEVKITPRO/devkitA64/bin/aarch64-none-elf-gcc" --version
+            make -f Makefile.switch2
+            test -s build/switch2-smoke/PlazaNX2-smoke.nro
+            sha256sum build/switch2-smoke/PlazaNX2-smoke.nro
+          '
+      - name: Optional temporary test artifact
+        if: inputs.retain_artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PlazaNX2-smoke-UNVERIFIED-HARDWARE
+          path: build/switch2-smoke/PlazaNX2-smoke.nro
+          retention-days: 1
+          if-no-files-found: error

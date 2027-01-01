@@ -3,10 +3,12 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
+	./$(BUILD)/test_session
+	python3 tests/test_native_smoke.py
 $(BUILD)/test_library: src/core/library.c src/core/library.h tests/test_library.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core src/core/library.c tests/test_library.c -o $@
@@ -16,6 +18,9 @@ $(BUILD)/test_scan: src/core/library.c src/core/library.h src/discovery/scan.c s
 $(BUILD)/test_library_config: src/core/library.c src/core/library.h tests/test_library_config.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core src/core/library.c tests/test_library_config.c -o $@
+$(BUILD)/test_session: src/core/library.c src/core/library.h src/discovery/scan.c src/discovery/scan.h src/app/session.c src/app/session.h tests/test_session.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/app/session.c tests/test_session.c -o $@
 test-sanitize:
 	mkdir -p $(BUILD)
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library.c -o $(BUILD)/test_library_sanitize
@@ -24,5 +29,7 @@ test-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_scan_sanitize
 	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core src/core/library.c tests/test_library_config.c -o $(BUILD)/test_library_config_sanitize
 	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_library_config_sanitize
+	$(CC) -g $(WARN) -fsanitize=address,undefined -Isrc/core -Isrc/discovery -Isrc/app src/core/library.c src/discovery/scan.c src/app/session.c tests/test_session.c -o $(BUILD)/test_session_sanitize
+	ASAN_OPTIONS=detect_leaks=0 ./$(BUILD)/test_session_sanitize
 clean:
 	rm -rf $(BUILD)

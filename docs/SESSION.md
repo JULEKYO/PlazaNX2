@@ -1,0 +1,7 @@
+# Launcher session lifecycle
+
+R4 introduces a new portable session object around the independently tested virtual library and scanner. Startup loads only the dedicated Plaza virtual configuration and creates an incremental discovery session. It does not silently save or modify discovered files. Explicit save is the only persistence entry point; missing config is allowed, but inaccessible, invalid or too-large data refuses write rather than overwriting evidence. A valid backup is reported as an explicit recovery state. Closing/cancelling the scanner releases directory handles and frees allocations. Close never performs an implicit save.
+
+The prospective ordinary-homebrew selection API returns a path only for a currently recognized NRO from this scan, not stale cached entries or NUP inventory. It performs no launch or executable reads beyond the documented header discovery and is not a loader, DRM bypass or compatibility claim. Native adapter must use a supported loader API, revalidate the file before any launch, and clean session/interface/graphics/audio before returning to the loader.
+
+The real host session test uses owned synthetic paths and headers, verifies automatic scanning and explicit configuration write, cancelled scan, cached stale NRO blocked, NUP inventory never returned as launch path, preserved folder/metadata and invalid configuration bytes remain unchanged. Actual native UI/presentation, FAT and loader still need hardware tests.
