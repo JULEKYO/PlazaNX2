@@ -115,3 +115,9 @@ through pinned MIT-0 dr_libs codecs. See [COMPRESSED-AUDIO.md](COMPRESSED-AUDIO.
 for exact supported geometry, source/license provenance and tests. Existing
 WAV/Opus and the original fallback remain available. Native Ogg Vorbis is
 also supported through the bounded [Vorbis adapter](VORBIS-AUDIO.md).
+
+## Track information
+
+Bounded original metadata extraction now displays title/artist/album
+from MP3 ID3v2 and native FLAC/Ogg Vorbis comments on the catalog worker.
+See [TRACK-TAGS.md](TRACK-TAGS.md). Embedded art is not yet implemented.

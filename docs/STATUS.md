@@ -313,3 +313,15 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
   24 actual host layout comparisons show exact preserved hit regions and
   bounded changed pixels; 720p CPU overhead ~0.04–0.15ms, negligible Mesa
   draw-submission change. Physical device still required.
+
+### R51 local track information
+
+- Read-only bounded actual ID3v2.3/2.4 title/artist/album, native FLAC
+  comments, Opus and Vorbis tags. Unicode validation/control sanitization,
+  explicit Unknown and basename fallback, no changing media. Decoder
+  position restored. Tested with synthetic tagged audio and actual player
+  catalog/selection, no network metadata or third-party music.
+- Selected and playing track information is visible in the player.
+  Embedded album artwork remains unavailable in this milestone; it needs
+  a distinct bounded worker and thumbnail lifetime rather than bloating
+  every catalog row.

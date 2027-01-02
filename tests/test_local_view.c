@@ -3,9 +3,9 @@
 #include <assert.h>
 #include <stdio.h>
 #include <string.h>
-typedef struct{unsigned rects,texts;bool title,page,repeat;} Draw;
+typedef struct{unsigned rects,texts;bool title,page,repeat,artist,album,unknown,selected;} Draw;
 static void rect(void*x,PlzRect r,int radius,uint32_t color){(void)radius;(void)color;Draw*d=x;assert(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);d->rects++;}
-static void text(void*x,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*s){(void)size;(void)color;(void)align;Draw*d=x;assert(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);d->texts++;if(strstr(s,"Local Music"))d->title=true;if(strstr(s,"Page 2 / 3"))d->page=true;if(strstr(s,"Repeat: All"))d->repeat=true;}
+static void text(void*x,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*s){(void)size;(void)color;(void)align;Draw*d=x;assert(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);d->texts++;if(strstr(s,"Local Music"))d->title=true;if(strstr(s,"Page 2 / 3"))d->page=true;if(strstr(s,"Repeat: All"))d->repeat=true;if(!strcmp(s,"Artist: Józef 東京"))d->artist=true;if(!strcmp(s,"Album: Łąka / 蝶"))d->album=true;if(!strcmp(s,"Album: Unknown"))d->unknown=true;if(!strcmp(s,"Selected track"))d->selected=true;}
 int main(void){
  PlzLocalView v;plz_local_view_open(&v);
  PlzLocalDeviceSnapshot s={.catalog={.state=PLZ_CATALOG_DONE,.count=13},.generation=9,.available=true,.count=6,.current=SIZE_MAX};
@@ -21,8 +21,9 @@ int main(void){
  a=plz_local_view_touch(&v,&s,50,195);assert(a.kind==PLZ_PLAYER_NONE&&v.selected==7);a=plz_local_view_touch(&v,&s,50,195);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.index==7);
  a=plz_local_view_touch(&v,&s,545,620);assert(v.selected==12&&a.kind==PLZ_PLAYER_NONE);
  a=plz_local_view_touch(&v,&s,60,620);assert(v.selected==6&&a.kind==PLZ_PLAYER_NONE);
- s.repeat=PLZ_LOCAL_REPEAT_ALL;strcpy(s.title,"Track");
- Draw d={0};PlzPaint p={rect,text,&d,NULL};plz_local_view_paint(&v,&s,75,&p,PLZ_SWITCH_2,NULL);assert(d.rects>25&&d.texts>20&&d.title&&d.page&&d.repeat);
+ s.repeat=PLZ_LOCAL_REPEAT_ALL;strcpy(s.title,"Track");strcpy(s.artist,"Józef 東京");strcpy(s.album,"Łąka / 蝶");
+ Draw d={0};PlzPaint p={rect,text,&d,NULL};plz_local_view_paint(&v,&s,75,&p,PLZ_SWITCH_2,NULL);assert(d.rects>25&&d.texts>20&&d.title&&d.page&&d.repeat&&d.artist&&d.album);
+ s.active=false;strcpy(s.row[0].title,"Local tone");strcpy(s.row[0].artist,"Józef 東京");s.row[0].album[0]=0;Draw detail={0};PlzPaint detail_p={rect,text,&detail,NULL};plz_local_view_paint(&v,&s,75,&detail_p,PLZ_SWITCH_2,NULL);assert(detail.selected&&detail.artist&&detail.unknown);
  s.generation++;plz_local_view_sync(&v,&s);assert(v.selected==0);
  s.active=false;s.playlist_ready=s.playlist_writable=true;s.first=0;
  a=plz_local_view_touch(&v,&s,660,600);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAYLIST_ADD_REMOVE&&a.command.index==0);

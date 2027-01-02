@@ -41,9 +41,10 @@ not an audio asset. No codec services or accounts required.
   48 kHz output interpolation. End/loop/seek remain file-bound. Invalid
   replacement does not discard the current playing track. Corruption found
   after initial preview stops at the actual decoder failure.
-- Metadata for these two new formats currently falls back to filename;
-  detailed ID3/Vorbis tags and embedded artwork are not implemented.
-  WAV/Opus existing tags remain unchanged. Indexed duration is derived
+- Metadata: real bounded ID3v2 (MP3) and Vorbis comments (FLAC) now
+  supply title, artist and album; filename fallback if absent/invalid.
+  Embedded artwork remains pending. WAV/Opus existing tags remain supported.
+  See [TRACK-TAGS.md](TRACK-TAGS.md). Indexed duration is derived
   from real codec and validated geometry. A damaged FLAC that has a valid
   initial frame but a corrupt later frame may still appear in the catalog.
 - MP3 frame-boundary validation scans encoded headers before playback;

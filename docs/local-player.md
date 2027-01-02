@@ -2,7 +2,7 @@
 
 Open Settings > Audio > Local Music Player, or assign Music Player to a Home toolbar slot. Put your authorized audio files in /Music or /switch/Plaza-NX2/music. Only these two roots are traversed, including normal subfolders; directories and individual files reached through symlinks are rejected. Scan starts only when player is opened or Refresh is selected. No automatic download, extraction, system plugin installation, or access to remote accounts.
 
-Supports real PCM16 mono/stereo WAV 44.1/48 kHz, Ogg Opus where the existing libopusfile port is linked, and the R47 local MP3/FLAC decoder integration (mono/stereo, 8–48 kHz). Ogg Vorbis is now independently decoded, mono/stereo 8–48 kHz. Opus/WAV metadata is decoder-probed; MP3/FLAC/Vorbis currently use filename fallback instead of detailed tags. Embedded cover art and importing M3U through the native interface remain pending. Only media supplied by the user is used.
+Supports real PCM16 mono/stereo WAV 44.1/48 kHz, Ogg Opus where the existing libopusfile port is linked, and the R47 local MP3/FLAC decoder integration (mono/stereo, 8–48 kHz). Ogg Vorbis is now independently decoded, mono/stereo 8–48 kHz. WAV/Opus and bounded MP3 ID3v2, FLAC/Ogg Vorbis comments provide real title, artist and album; filename fallback if tags are absent/invalid. The selected/playing information panel displays artist and album with explicit Unknown values. Embedded cover art and importing M3U through the native interface remain pending. Only media supplied by the user is used.
 
 ### My Playlist
 

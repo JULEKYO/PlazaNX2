@@ -557,7 +557,7 @@ test: test-discord-companion
 .PHONY: test-original-music
 test-original-music:
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_OPUSFILE -DPLZ_HAVE_COMPRESSED $$(pkg-config --cflags opusfile) -Isrc/audio src/audio/mixer.c src/audio/music_source.c src/audio/compressed_source.c src/audio/vorbis_source.c tests/test_original_music.c $$(pkg-config --libs opusfile) -lm -o $(BUILD)/test_original_music
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_OPUSFILE -DPLZ_HAVE_COMPRESSED $$(pkg-config --cflags opusfile) -Isrc/audio src/audio/mixer.c src/audio/music_source.c src/audio/compressed_source.c src/audio/vorbis_source.c src/audio/track_tags.c tests/test_original_music.c $$(pkg-config --libs opusfile) -lm -o $(BUILD)/test_original_music
 	./$(BUILD)/test_original_music assets/music/quiet-orbit.opus
 
 .PHONY: test-verify-plaza-zip
@@ -613,3 +613,9 @@ test-menu-progress:
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core src/ui/menu_view.c src/ui/raster.c src/ui/home_toolbar.c src/core/library.c tests/test_menu_progress.c -o $(BUILD)/test_menu_progress
 	./$(BUILD)/test_menu_progress
 test: test-menu-progress
+
+.PHONY: test-track-tags test-track-tags-sanitize
+test-track-tags:
+	python3 tests/test_track_tags.py
+test-track-tags-sanitize:
+	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_track_tags.py

@@ -85,7 +85,7 @@ void plz_local_view_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,un
   bool focus=!v->controls&&v->selected==s->first+i;
   rect(p,r,12,focus?accent:surface);rect(p,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},10,surface);
   txt(p,(PlzRect){r.x+15,r.y+4,470,34},22,text,t->title[0]?t->title:"Untitled");
-  txt(p,(PlzRect){r.x+15,r.y+38,470,26},17,text,s->row_missing[i]?"Missing from scan — retained":s->row_member[i]&&!s->playlist_selected?"In My Playlist":t->artist[0]?t->artist:"Local audio");
+  txt(p,(PlzRect){r.x+15,r.y+38,470,26},17,text,s->row_missing[i]?"Missing from scan — retained":s->row_member[i]&&!s->playlist_selected?"In My Playlist":t->artist[0]?t->artist:"Unknown artist");
   char time[32];time_text(time,sizeof time,t->duration);txt(p,(PlzRect){r.x+490,r.y+14,78,40},17,text,s->row_missing[i]?"Missing":time);
   if(s->active&&s->current==s->first+i)txt(p,(PlzRect){r.x+490,r.y+44,78,24},15,accent,"Playing");
  }
@@ -94,12 +94,20 @@ void plz_local_view_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,un
  size_t pages=(s->catalog.count+PLZ_LOCAL_PAGE-1)/PLZ_LOCAL_PAGE;
  snprintf(b,sizeof b,"Page %zu / %zu",pages?plz_local_view_page(v)/PLZ_LOCAL_PAGE+1:0,pages);
  txt(p,(PlzRect){210,600,278,54},22,text,b);
+ const PlzLocalTrack*selected=NULL;
+ if(!s->active&&v->selected>=s->first&&v->selected-s->first<s->count&&!s->row_missing[v->selected-s->first])selected=&s->row[v->selected-s->first];
+ const char*title=s->active?s->title:selected?selected->title:"Choose a local track";
+ const char*artist=s->active?s->artist:selected?selected->artist:"";
+ const char*album=s->active?s->album:selected?selected->album:"";
  rect(p,(PlzRect){640,115,600,186},18,surface);
- txt(p,(PlzRect){660,126,550,40},27,text,s->active?(s->paused?"Paused":"Now playing"):"Background music");
- txt(p,(PlzRect){660,169,550,32},23,text,s->active?s->title:"Choose a local track");
- txt(p,(PlzRect){660,202,550,28},17,text,s->active?s->artist:"Theme audio resumes after Stop");
- char a[32],z[32];time_text(a,sizeof a,s->position);time_text(z,sizeof z,s->duration);snprintf(b,sizeof b,"%s / %s    Volume %u%%",a,z,volume);txt(p,(PlzRect){660,233,550,28},19,text,b);
- rect(p,(PlzRect){660,270,550,10},5,bg);if(s->duration){uint64_t f=s->position>s->duration?s->duration:s->position;int w=(int)((double)f*550.0/(double)s->duration);if(w>0)rect(p,(PlzRect){660,270,w,10},5,accent);}
+ txt(p,(PlzRect){660,120,550,32},25,text,s->active?(s->paused?"Paused":"Now playing"):selected?"Selected track":"Background music");
+ txt(p,(PlzRect){660,155,550,31},22,text,title[0]?title:"Untitled");
+ snprintf(b,sizeof b,"Artist: %s",artist[0]?artist:"Unknown");txt(p,(PlzRect){660,187,550,25},17,text,b);
+ snprintf(b,sizeof b,"Album: %s",album[0]?album:"Unknown");txt(p,(PlzRect){660,213,550,25},17,text,b);
+ char a[32],z[32];time_text(a,sizeof a,s->position);time_text(z,sizeof z,s->active?s->duration:selected?selected->duration:0);
+ if(s->active)snprintf(b,sizeof b,"%s / %s    Volume %u%%",a,z,volume);else if(selected)snprintf(b,sizeof b,"Duration: %s    Volume %u%%",z,volume);else snprintf(b,sizeof b,"Theme audio resumes after Stop");
+ txt(p,(PlzRect){660,242,550,28},18,text,b);
+ rect(p,(PlzRect){660,279,550,10},5,bg);if(s->active&&s->duration){uint64_t f=s->position>s->duration?s->duration:s->position;int w=(int)((double)f*550.0/(double)s->duration);if(w>0)rect(p,(PlzRect){660,279,w,10},5,accent);}
  for(unsigned i=0;i<BUTTONS;i++){
   PlzRect r=box(i);bool focus=v->controls&&v->control==i;
   rect(p,r,10,focus?accent:surface);rect(p,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},8,surface);

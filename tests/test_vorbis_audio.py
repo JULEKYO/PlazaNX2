@@ -35,5 +35,5 @@ with tempfile.TemporaryDirectory() as td:
     exe=d/"test_vorbis";flags=["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else ["-O2"]
     opusflags=shlex.split(os.environ.get("PLZ_TEST_OPUS_CFLAGS",""));opuslibs=shlex.split(os.environ.get("PLZ_TEST_OPUS_LIBS",""))
     if opuslibs:flags+=["-DPLZ_HAVE_OPUSFILE",*opusflags]
-    subprocess.run(["cc","-DPLZ_HAVE_COMPRESSED","-std=c11","-pedantic","-Wall","-Wextra","-Werror",*flags,"-I"+str(root/"src/audio"),*[str(root/p) for p in ("src/audio/mixer.c","src/audio/compressed_source.c","src/audio/vorbis_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/music_source.c","tests/test_vorbis_audio.c")],*opuslibs,"-lm","-o",str(exe)],check=True)
+    subprocess.run(["cc","-DPLZ_HAVE_COMPRESSED","-std=c11","-pedantic","-Wall","-Wextra","-Werror",*flags,"-I"+str(root/"src/audio"),*[str(root/p) for p in ("src/audio/mixer.c","src/audio/compressed_source.c","src/audio/vorbis_source.c","src/audio/track_tags.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/music_source.c","tests/test_vorbis_audio.c")],*opuslibs,"-lm","-o",str(exe)],check=True)
     subprocess.run([exe,d],check=True)

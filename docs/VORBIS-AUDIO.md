@@ -48,8 +48,9 @@ and applying the polynomial for eight MSB-first iterations.
   a new input path. No full compressed-file copy or whole-song PCM buffer.
   The mixer reads blocks up to 1024 PCM frames and uses its existing rational
   48 kHz conversion. Seek, looping and EOF operate on actual decoded frames.
-- Filename fallback is used for Vorbis metadata; detailed comments and
-  cover art are not implemented. Floor-0, high-rate and multichannel
+- Bounded title/artist/album extraction from the real Vorbis comment packet
+  is provided; filename fallback when absent. See [TRACK-TAGS.md](TRACK-TAGS.md).
+  Embedded cover art remains pending. Floor-0, high-rate and multichannel
   recordings outside these bounds are not supported. The parser scans all
   bounded compressed pages once to verify CRCs; large files may take longer
   to open, with processing on existing audio/catalog worker. This isn't a

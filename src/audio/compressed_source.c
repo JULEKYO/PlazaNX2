@@ -92,3 +92,8 @@ void plz_compressed_close(PlzCompressed*c){release(c,true);}
 bool plz_compressed_seek(PlzCompressed*c,uint64_t frame){return c&&!c->failed&&(c->kind==PLZ_COMPRESSED_MP3?!!drmp3_seek_to_pcm_frame(&c->mp3,frame):c->kind==PLZ_COMPRESSED_FLAC?!!drflac_seek_to_pcm_frame(c->flac,frame):plz_vorbis_seek(c->vorbis,frame))&&!c->failed;}
 size_t plz_compressed_read(PlzCompressed*c,int16_t*out,size_t n){if(!c||!out||n>1024||c->failed)return 0;uint64_t k=c->kind==PLZ_COMPRESSED_MP3?drmp3_read_pcm_frames_s16(&c->mp3,n,out):c->kind==PLZ_COMPRESSED_FLAC?drflac_read_pcm_frames_s16(c->flac,n,out):plz_vorbis_read(c->vorbis,out,n);return c->failed||k>n?0:(size_t)k;}
 bool plz_compressed_failed(const PlzCompressed*c){return !c||c->failed;}
+
+bool plz_compressed_tags(PlzCompressed*c,PlzTrackTags*out){
+ if(!c||!out)return false;
+ return plz_track_tags(c->f,c->size,c->kind==PLZ_COMPRESSED_MP3?PLZ_TAG_MP3:c->kind==PLZ_COMPRESSED_FLAC?PLZ_TAG_FLAC:PLZ_TAG_VORBIS,out);
+}

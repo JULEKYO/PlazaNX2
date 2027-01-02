@@ -534,7 +534,16 @@ PlazaAudioResult plazaAudioProbeInfo(const char*path,PlazaAudioMusicInfo *out){
         if(t){
             const char *names[]={"TITLE","ARTIST","ALBUM"};
             char *outputs[]={info.title,info.artist,info.album};
-            for(unsigned i=0;i<3;i++){const char*tag=opus_tags_query(t,names[i],0);if(tag)copyTag(outputs[i],tag,strlen(tag));}
+            for(unsigned i=0;i<3;i++){const char*tag=opus_tags_query(t,names[i],0);if(tag){size_t n=0;while(n<4096u&&tag[n])n++;if(n<4096u)copyTag(outputs[i],tag,n);}}
+        }
+    }else
+#endif
+#ifdef PLZ_HAVE_COMPRESSED
+    if(v.compressed){
+        PlzTrackTags tags={0};if(plz_compressed_tags(v.compressed,&tags)){
+            memcpy(info.title,tags.title,sizeof info.title);
+            memcpy(info.artist,tags.artist,sizeof info.artist);
+            memcpy(info.album,tags.album,sizeof info.album);
         }
     }else
 #endif
