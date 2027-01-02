@@ -56,11 +56,52 @@ static void monitor_snapshot(const PlzDiagnostics*d,const PlzPaint*p,uint32_t su
  text(p,(PlzRect){64,515,1152,28},20,fg,PLZ_TEXT_LEFT,detail);
  text(p,(PlzRect){64,548,1152,40},19,fg,PLZ_TEXT_LEFT,"Captured at opening. Reopen after testing a workload. L/R for detailed pages.");
 }
+/* Original read-only graph, same measured frame samples in both units.
+ * Heights use 64-bit products; the scale includes the real peak, never clips.
+ * Variable duration between samples is disclosed, not a resampled trace. */
+static uint32_t history_color(uint32_t surface,uint32_t fg){
+ uint32_t out=0;for(unsigned bit=0;bit<24;bit+=8)out|=((((surface>>bit)&255u)*9+((fg>>bit)&255u))/10)<<bit;return out;
+}
+static uint64_t history_value(uint32_t us,bool fps){return !us?0:fps?UINT64_C(1000000000)/us:us;}
+static void history_graph(const PlzPaint*p,const PlzDiagFrameHistory*h,int left,int width,bool fps,uint32_t surface,uint32_t fg,uint32_t accent){
+ const int top=251,height=194,bottom=top+height;
+ uint64_t ceiling=fps?60000u:33333u;
+ for(unsigned i=0;i<h->samples;i++){uint64_t value=history_value(h->interval_us[i],fps);if(value>ceiling)ceiling=value;}
+ p->rect(p->ctx,(PlzRect){left,top,width,height},0,history_color(surface,fg));
+ for(unsigned i=0;i<h->samples;i++){
+  uint64_t value=history_value(h->interval_us[i],fps);if(!value)continue;
+  int x=left+(int)((uint64_t)i*width/h->samples),x2=left+(int)((uint64_t)(i+1)*width/h->samples);
+  int high=(int)(value*height/ceiling);if(high<1)high=1;
+  p->rect(p->ctx,(PlzRect){x,bottom-high,x2-x>2?x2-x-1:1,high},0,accent);
+ }
+ uint32_t budget[2]={fps?60000u:16667u,fps?30000u:33333u};
+ for(unsigned i=0;i<2;i++){int y=bottom-(int)((uint64_t)budget[i]*height/ceiling);if(y>=top&&y<bottom)p->rect(p->ctx,(PlzRect){left,y,width,1},0,fg);}
+ char label[80];snprintf(label,sizeof label,"%s | scale 0 - %.2f%s",fps?"Interval FPS":"Frame time",ceiling/1000.0,fps?" FPS":" ms");
+ text(p,(PlzRect){left,215,width,30},18,fg,PLZ_TEXT_LEFT,label);
+ text(p,(PlzRect){left,451,width,27},17,fg,PLZ_TEXT_LEFT,fps?"Guides: 60 / 30 FPS":"Guides: 16.667 / 33.333 ms");
+}
+static void monitor_frames(const PlzDiagnostics*d,const PlzPaint*p,uint32_t surface,uint32_t fg,uint32_t accent){
+ const PlzDiagFrameHistory*h=&d->hardware.history;const PlzDiagFrameSummary*f=&d->hardware.frames;
+ p->rect(p->ctx,(PlzRect){64,132,1152,376},15,surface);
+ char label[128];text(p,(PlzRect){86,140,1108,34},22,fg,PLZ_TEXT_LEFT,"Frame history / recent intervals before opening");
+ if(!d->hardware.captured||!h->samples||h->samples>PLZ_DIAG_HISTORY_WINDOW||!h->peak_us||!h->total_us){
+  text(p,(PlzRect){86,202,1108,90},27,fg,PLZ_TEXT_CENTER,"N/A - no captured frame intervals");
+  text(p,(PlzRect){86,292,1108,45},19,fg,PLZ_TEXT_CENTER,"Return to Home, use the launcher, then reopen.");
+ }else{
+  snprintf(label,sizeof label,"%u intervals | %.3f sec total | %.2f FPS from elapsed time",h->samples,h->total_us/1e6,1e6*(double)h->samples/h->total_us);
+  text(p,(PlzRect){86,177,1108,34},20,fg,PLZ_TEXT_LEFT,label);
+  history_graph(p,h,86,538,false,surface,fg,accent);
+  history_graph(p,h,656,538,true,surface,fg,accent);
+  text(p,(PlzRect){86,479,1108,24},17,fg,PLZ_TEXT_CENTER,"Oldest > newest | FPS = 1 / elapsed interval (not panel refresh rate)");
+ }
+ if(d->hardware.captured&&f->samples){snprintf(label,sizeof label,"Distribution (%u): p50 %.2f | p95 %.2f | p99 %.2f | peak %.2f ms",f->samples,f->p50_us/1000.0,f->p95_us/1000.0,f->p99_us/1000.0,f->peak_us/1000.0);text(p,(PlzRect){64,515,1152,26},20,fg,PLZ_TEXT_LEFT,label);snprintf(label,sizeof label,"Average %.2f | 1%% low %.2f FPS | Slow >16.667 ms: %u",f->fps_milli/1000.0,f->low1_fps_milli/1000.0,f->slow60);text(p,(PlzRect){64,543,1152,24},20,fg,PLZ_TEXT_LEFT,label);}
+ text(p,(PlzRect){64,573,1152,24},17,fg,PLZ_TEXT_LEFT,"One sample per accepted completed-frame interval, not fixed time. Frozen at opening; reopen to refresh.");
+}
 static const char*export_text(PlzDiagExport s){switch(s){case PLZ_DIAG_EXPORT_OK:return "Diagnostic log saved to Plaza config";case PLZ_DIAG_EXPORT_FULL:return "No free diagnostic filename; existing logs preserved";case PLZ_DIAG_EXPORT_INVALID:return "Export unavailable; invalid destination or data";case PLZ_DIAG_EXPORT_IO:return "Diagnostic export failed";}return "Export unavailable";}
 void plz_diagnostics_view_paint(const PlzDiagnosticsView*v,const PlzDiagnostics*d,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  if(!v||!d||!p||!p->rect||!p->text)return;
  unsigned page=v->page<PLZ_DIAGNOSTICS_PAGES?v->page:0;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),fg=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);button(p,back,surface,fg,"Back");if(!v->monitor)button(p,export_button,surface,fg,"Export log");text(p,(PlzRect){207,20,782,50},31,fg,PLZ_TEXT_CENTER,v->monitor?"System Monitor / Read-only":"Plaza-NX2 / Diagnostics");text(p,(PlzRect){64,78,1152,42},27,fg,PLZ_TEXT_LEFT,v->monitor&&page==3?"Hardware snapshot":headings[page]);
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);button(p,back,surface,fg,"Back");if(!v->monitor)button(p,export_button,surface,fg,"Export log");text(p,(PlzRect){207,20,782,50},31,fg,PLZ_TEXT_CENTER,v->monitor?"System Monitor / Read-only":"Plaza-NX2 / Diagnostics");text(p,(PlzRect){64,78,1152,42},27,fg,PLZ_TEXT_LEFT,v->monitor&&page==3?"Hardware snapshot":v->monitor&&page==6?"Frame history (captured)":headings[page]);
  if(v->monitor&&page==3)monitor_snapshot(d,p,surface,fg,accent);
  else if(page==0){PlzDiagMetric m[]={PLZ_DIAG_INDEXED,PLZ_DIAG_HOMEBREW,PLZ_DIAG_NUP,PLZ_DIAG_ARCHIVES,PLZ_DIAG_INSTALLED};for(size_t i=0;i<sizeof m/sizeof*m;i++)metric(p,d,m[i],132+(int)i*60,surface,fg);text(p,(PlzRect){64,468,1152,58},21,fg,PLZ_TEXT_LEFT,"Indexed counts include cached entries; they do not prove current recognition or launch support.");text(p,(PlzRect){64,530,1152,45},20,fg,PLZ_TEXT_LEFT,v->monitor?"Aggregate counts only. No application identities or paths.":"Only aggregate data appears in the export. No application identities or paths.");}
  else if(page==1){PlzDiagMetric m[]={PLZ_DIAG_NUP_RECOGNIZED,PLZ_DIAG_NUP_METADATA,PLZ_DIAG_NUP_UNKNOWN,PLZ_DIAG_SWITCH1,PLZ_DIAG_SWITCH2,PLZ_DIAG_STANDARD_LAUNCH_SUPPORTED,PLZ_DIAG_INSTALLED_SOURCE};for(size_t i=0;i<sizeof m/sizeof*m;i++)metric(p,d,m[i],132+(int)i*60,surface,fg);text(p,(PlzRect){64,556,1152,36},20,fg,PLZ_TEXT_LEFT,"NUP direct launch is not supported here. Inventory or metadata does not prove compatibility.");}
@@ -70,6 +111,7 @@ void plz_diagnostics_view_paint(const PlzDiagnosticsView*v,const PlzDiagnostics*
   line(p,408,surface,fg,"Theme validation",plz_diagnostics_theme_name(d->theme));line(p,462,surface,fg,"Audio",plz_diagnostics_audio_name(d->audio));line(p,516,surface,fg,"BreRun ordinary route",plz_diagnostics_brerun_name(d->brerun));text(p,(PlzRect){64,572,1152,24},17,fg,PLZ_TEXT_LEFT,"Timing format: last / mean / peak (samples), microseconds. No estimated FPS.");}
  else if(page==4){size_t n=d->errors_count<=PLZ_DIAG_ERRORS?d->errors_count:0;if(!n)line(p,132,surface,fg,"Recent generic errors","None recorded");for(size_t i=0;i<n;i++){PlzDiagError e=d->errors[n-1-i];char value[32];snprintf(value,sizeof value,"%u occurrence%s",e.occurrences,e.occurrences==1?"":"s");line(p,132+(int)i*55,surface,fg,plz_diagnostics_error_name(e.code),value);}text(p,(PlzRect){64,572,1152,24},17,fg,PLZ_TEXT_LEFT,"Only fixed generic error codes are recorded; no private service response text.");}
  else if(page==5){for(unsigned i=0;i<4;i++){PlzRect r=recovery_row(i);bool selected=i==v->recovery_selected;p->rect(p->ctx,r,10,selected?accent:surface);if(selected)p->rect(p->ctx,(PlzRect){r.x+4,r.y+4,r.w-8,r.h-8},8,surface);char title[96];snprintf(title,sizeof title,"%s%s",selected?"> ":"",recovery_names[i]);text(p,(PlzRect){r.x+20,r.y+7,r.w-40,41},24,fg,PLZ_TEXT_LEFT,title);text(p,(PlzRect){r.x+20,r.y+49,r.w-40,40},20,fg,PLZ_TEXT_LEFT,recovery_desc[i]);}}
+ else if(v->monitor&&page==6)monitor_frames(d,p,surface,fg,accent);
  else if(page==6){PlzDiagFrameSummary f=d->hardware.frames;char value[100];if(!d->hardware.captured||!f.samples)line(p,132,surface,fg,"Frame distribution","N/A - no captured intervals");else{
   snprintf(value,sizeof value,"%u intervals",f.samples);line(p,132,surface,fg,"Latest bounded window",value);
   snprintf(value,sizeof value,"%.3f / %.3f / %.3f ms",f.p50_us/1000.0,f.p95_us/1000.0,f.p99_us/1000.0);line(p,186,surface,fg,"p50 / p95 / p99",value);

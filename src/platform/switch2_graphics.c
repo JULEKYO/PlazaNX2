@@ -170,7 +170,7 @@ typedef struct {
  PlzColorEditor editor;
  bool show_editor,show_settings,show_updates,show_library_picker,show_themes,theme_from_settings,editor_from_themes,layout_from_themes,dock_focus;unsigned dock_selected,picker_selected,theme_selected;
  unsigned settings_selected,storage_selected,about_selected;PlzHistoryView history;bool category_reset_confirm;
- PlzUpdateCenter updates;PlzLocalUpdateView local_update;
+ PlzUpdateCenter updates;PlzLocalUpdateView local_update;bool update_virtual;
  PlzOrganization organization;
  PlzReleaseTransport *release_check;
  PlzStoreView store;
@@ -256,7 +256,7 @@ static void entries_impl(View*v,PlzSession*s,bool rebuild){
   v->folder_summary[i]=(PlzFolderSummary){0};
   if(f){v->folder_summary[i].visible_count=SIZE_MAX;v->visual[i]=(PlzVisualEntry){f->name,"Virtual folder",f->color?f->color:0xb38b42,plz_org_folder_symbol(f->icon),false,NULL,0,0,plz_library_folder_style(l)+1};continue;}
   const PlzVirtualApp*app=plz_library_view_virtual(&v->library_view,row);
-  if(app){bool pinned=plz_library_view_virtual_on_home(&v->library_view,l,app->id);v->visual[i]=(PlzVisualEntry){app->title,pinned?"Plaza app | Pinned to Home":plz_virtual_org_folder(&v->virtual_org,app->id)?"Plaza app | In virtual folder":"Plaza app | Y Options",app->id==PLZ_VAPP_MUSIC?0x4666a7:app->id==PLZ_VAPP_HISTORY?0x8e6e45:app->id==PLZ_VAPP_FILES?0x267d77:app->id==PLZ_VAPP_MONITOR?0x61549c:app->id==PLZ_VAPP_STORE?0x2d687f:app->id==PLZ_VAPP_CONTROLLER?0x315e89:0x88587e,app->id==PLZ_VAPP_MUSIC?"MUSIC":app->id==PLZ_VAPP_HISTORY?"HISTORY":app->id==PLZ_VAPP_FILES?"FILES":app->id==PLZ_VAPP_MONITOR?"MONITOR":app->id==PLZ_VAPP_STORE?"STORE":app->id==PLZ_VAPP_CONTROLLER?"CONTROLLER":"THEMES",plz_virtual_org_favourite(&v->virtual_org,app->id),NULL,0,0,0};continue;}
+  if(app){bool pinned=plz_library_view_virtual_on_home(&v->library_view,l,app->id);v->visual[i]=(PlzVisualEntry){app->title,pinned?"Plaza app | Pinned to Home":plz_virtual_org_folder(&v->virtual_org,app->id)?"Plaza app | In virtual folder":"Plaza app | Y Options",app->id==PLZ_VAPP_MUSIC?0x4666a7:app->id==PLZ_VAPP_HISTORY?0x8e6e45:app->id==PLZ_VAPP_FILES?0x267d77:app->id==PLZ_VAPP_MONITOR?0x61549c:app->id==PLZ_VAPP_STORE?0x2d687f:app->id==PLZ_VAPP_CONTROLLER?0x315e89:app->id==PLZ_VAPP_UPDATES?0x286d74:0x88587e,app->id==PLZ_VAPP_MUSIC?"MUSIC":app->id==PLZ_VAPP_HISTORY?"HISTORY":app->id==PLZ_VAPP_FILES?"FILES":app->id==PLZ_VAPP_MONITOR?"MONITOR":app->id==PLZ_VAPP_STORE?"STORE":app->id==PLZ_VAPP_CONTROLLER?"CONTROLLER":app->id==PLZ_VAPP_UPDATES?"UPDATES":"THEMES",plz_virtual_org_favourite(&v->virtual_org,app->id),NULL,0,0,0};continue;}
   if(!e){v->visual[i]=(PlzVisualEntry){0};continue;}
   bool hb=e->kind==PLZ_HOME_BREW,rom=e->kind==PLZ_ROM_SHORTCUT;
   const char*kind=rom?"ROM shortcut - artwork unknown":hb?"Homebrew NRO":e->kind==PLZ_INSTALLED_TITLE?(plz_installed_fresh(&v->installed,e->path)?(e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 system title":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 system title":"System title"):"Cached system record"):e->content_only?"NUP content only":e->platform==PLZ_PLATFORM_SWITCH1?"Switch 1 inventory":e->platform==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory":plz_entry_suggested_platform(e)==PLZ_PLATFORM_SWITCH2?"Switch 2 inventory - name match":"Game inventory - unknown";
@@ -633,6 +633,7 @@ static bool virtual_route(void*ctx,PlzVirtualAppRoute route){
  if(route==PLZ_VAPP_ROUTE_FILE_BROWSER){v->browser=plz_file_browser_open("sdmc:/");v->browser_virtual=v->browser!=NULL;return v->browser_virtual;}
  if(route==PLZ_VAPP_ROUTE_DIAGNOSTICS){v->show_diagnostics=true;v->diagnostics_from_settings=false;plz_diagnostics_view_monitor(&v->diagnostics_view);diagnostic_counts(v,c->s);diagnostic_capture(v);return true;}
  if(route==PLZ_VAPP_ROUTE_STORE_CATALOG)return store_open(v,true);
+ if(route==PLZ_VAPP_ROUTE_UPDATE_INFO){plz_local_update_open_readonly(&v->local_update);if(!v->local_update.read_only)return false;v->show_updates=true;v->update_virtual=true;return true;}
  if(route==PLZ_VAPP_ROUTE_CONTROLLER){v->controller_virtual=true;v->show_controller_status=true;v->controller_view=(PlzControllerStatusView){0};plz_controller_status_tick(&v->controllers,armTicksToNs(armGetSystemTick()),true);return true;}
  if(route==PLZ_VAPP_ROUTE_THEME_ASSETS){open_themes(v,false);v->theme_virtual=true;return true;}
  return false;
@@ -1208,6 +1209,13 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   return false;
  }
  if(v->show_updates){
+  if(v->update_virtual){
+   if(v->local_update.stage!=PLZ_LUV_CLOSED&&v->local_update.read_only){
+    bool busy=v->local_update.stage==PLZ_LUV_PROBING;plz_local_update_poll(&v->local_update);plz_local_update_command(&v->local_update,!busy&&!!(keys&HidNpadButton_A),!!(keys&HidNpadButton_B));
+   }
+   if(v->local_update.stage==PLZ_LUV_CLOSED||!v->local_update.read_only){plz_local_update_close(&v->local_update);v->show_updates=false;v->update_virtual=false;}
+   return false;
+  }
   if(v->local_update.stage!=PLZ_LUV_CLOSED){bool busy=v->local_update.stage==PLZ_LUV_PROBING||v->local_update.stage==PLZ_LUV_STAGING;plz_local_update_poll(&v->local_update);plz_local_update_command(&v->local_update,!busy&&!!(keys&HidNpadButton_A),!!(keys&HidNpadButton_B));return false;}
   if(keys&HidNpadButton_B){if(v->release_check){release_stop(v);for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)if(v->updates.row[i].status==PLZ_UPDATE_CHECKING)plz_update_error(&v->updates,(PlzUpdateComponent)i);}v->show_updates=false;if(!v->show_kaihen)v->show_advanced=true;return false;}
   if(keys&HidNpadButton_X){release_begin(v);return false;}
@@ -1428,6 +1436,7 @@ static bool activate_dock(View*v,PlzSession*s,unsigned index){
  case PLZ_DOCK_MONITOR:(void)virtual_open(v,s,plz_virtual_app_find(PLZ_VAPP_MONITOR));break;
  case PLZ_DOCK_STORE:(void)virtual_open(v,s,plz_virtual_app_find(PLZ_VAPP_STORE));break;
  case PLZ_DOCK_CONTROLLER:(void)virtual_open(v,s,plz_virtual_app_find(PLZ_VAPP_CONTROLLER));break;
+ case PLZ_DOCK_UPDATE_CENTER:(void)virtual_open(v,s,plz_virtual_app_find(PLZ_VAPP_UPDATES));break;
  case PLZ_DOCK_TOOLS:open_org(v,l);break;
  case PLZ_DOCK_KAIHEN:settings_enter_category(v,PLZ_SETTINGS_KAIHEN);break;
  case PLZ_DOCK_EMULATORS:rom_open(v,false);break;
@@ -1807,7 +1816,7 @@ static void folder_details(View*v,PlzSession*s,const PlzMenuLayout*l,const PlzPa
     char n[32];snprintf(n,sizeof n,"%zu",sm.visible_count);p->rect(p->ctx,decor.badge,7,0x293345);p->text(p->ctx,decor.badge,12,0xffffff,PLZ_TEXT_CENTER,n);
     if(p->image&&plz_library_folder_style(lib)!=0){for(size_t j=0;j<sm.preview_count&&j<4;j++){PlzRect box=decor.preview[j];if(box.w<=0||box.h<=0)continue;const PlzEntry*e=plz_entry_at(lib,sm.preview[j]);const PlzIcon*ic=plz_icon_cache_lookup(v->icons,e);if(!ic||!ic->w||!ic->h)continue;p->rect(p->ctx,box,3,0xffffff);p->image(p->ctx,box,3,ic->rgba,ic->w,ic->h);}}
     if(plz_library_folder_style(lib)!=0){size_t j=sm.preview_count;for(size_t k=0;k<plz_virtual_app_count()&&j<4;k++){const PlzVirtualApp*app=plz_virtual_app_at(k);if(plz_virtual_org_folder(&v->virtual_org,app->id)!=f->id)continue;PlzRect box=decor.preview[j++];if(box.w<=0||box.h<=0)continue;
-     PlzSystemIcon glyph=app->id==PLZ_VAPP_MUSIC?PLZ_SYS_AUDIO:app->id==PLZ_VAPP_HISTORY?PLZ_SYS_MUSEUM:app->id==PLZ_VAPP_FILES?PLZ_SYS_FOLDER_OPEN:app->id==PLZ_VAPP_MONITOR?PLZ_SYS_MONITOR:app->id==PLZ_VAPP_STORE?PLZ_SYS_STORE:app->id==PLZ_VAPP_CONTROLLER?PLZ_SYS_CONTROL:PLZ_SYS_THEME;
+     PlzSystemIcon glyph=app->id==PLZ_VAPP_MUSIC?PLZ_SYS_AUDIO:app->id==PLZ_VAPP_HISTORY?PLZ_SYS_MUSEUM:app->id==PLZ_VAPP_FILES?PLZ_SYS_FOLDER_OPEN:app->id==PLZ_VAPP_MONITOR?PLZ_SYS_MONITOR:app->id==PLZ_VAPP_STORE?PLZ_SYS_STORE:app->id==PLZ_VAPP_CONTROLLER?PLZ_SYS_CONTROL:app->id==PLZ_VAPP_UPDATES?PLZ_SYS_REFRESH:PLZ_SYS_THEME;
      p->rect(p->ctx,box,3,0xffffff);plz_system_icon_paint(p,glyph,box,0x337ce5,0xffffff,PLZ_SYS_NORMAL);}}
 
     }

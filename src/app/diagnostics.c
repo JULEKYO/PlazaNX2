@@ -51,7 +51,17 @@ bool plz_diagnostics_frame_summary(const PlzDiagnostics*d,PlzDiagFrameSummary*ou
  out->samples=n;out->mean_us=sum/n;out->peak_us=copy[n-1];out->p50_us=copy[(n*50u+99u)/100u-1];out->p95_us=copy[(n*95u+99u)/100u-1];out->p99_us=copy[(n*99u+99u)/100u-1];
  out->fps_milli=UINT64_C(1000000000)*n/sum;out->low1_fps_milli=UINT64_C(1000000000)*nlow/slow_sum;return true;
 }
-void plz_diagnostics_capture(PlzDiagnostics*d){if(!d)return;(void)plz_diagnostics_frame_summary(d,&d->hardware.frames);memcpy(d->hardware.timing,d->timing,sizeof d->timing);d->hardware.captured=true;}
+/* Keep chronological samples separate from the sorted distribution. Snapshot
+ * only; the O(1) ring write remains the sole work on ordinary frames. */
+static void frame_history(const PlzDiagnostics*d,PlzDiagFrameHistory*out){
+ *out=(PlzDiagFrameHistory){0};
+ if(!d->frame_count||d->frame_count>PLZ_DIAG_FRAME_WINDOW||d->frame_next>=PLZ_DIAG_FRAME_WINDOW)return;
+ unsigned n=d->frame_count<PLZ_DIAG_HISTORY_WINDOW?d->frame_count:PLZ_DIAG_HISTORY_WINDOW;
+ unsigned first=(d->frame_next+PLZ_DIAG_FRAME_WINDOW-n)%PLZ_DIAG_FRAME_WINDOW;
+ for(unsigned i=0;i<n;i++){uint32_t us=d->frame_ring[(first+i)%PLZ_DIAG_FRAME_WINDOW];if(!us||us>DIAG_TIME_MAX_US){*out=(PlzDiagFrameHistory){0};return;}out->interval_us[i]=us;out->total_us+=us;if(us>out->peak_us)out->peak_us=us;}
+ out->samples=n;
+}
+void plz_diagnostics_capture(PlzDiagnostics*d){if(!d)return;bool valid=plz_diagnostics_frame_summary(d,&d->hardware.frames);if(valid)frame_history(d,&d->hardware.history);else d->hardware.history=(PlzDiagFrameHistory){0};memcpy(d->hardware.timing,d->timing,sizeof d->timing);d->hardware.captured=true;}
 bool plz_diagnostics_core(PlzDiagnostics*d,unsigned core,PlzDiagCore v){
  if(!d||core>=PLZ_DIAG_CPU_CORES)return false;
  if(!v.permission_known||!v.permitted){v.permitted=false;v.latest_known=false;v.samples=0;}

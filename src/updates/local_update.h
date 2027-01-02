@@ -21,6 +21,9 @@ typedef struct {char old_sha[65],new_sha[65],commit[41];uint64_t old_bytes,new_b
  * BUILD-COMMIT.txt exactly a 40-character lower-case commit hash.
  * These are metadata, not signatures: user must trust the exact digest. */
 PlzLuResult plz_lu_probe(const char*sd_root,const char*package_root,PlzLuProbe*out);
+/* Report only the verified ordinary Plaza package on SD. This is not a
+ * running-version probe; an absent or different path stays unknown. */
+PlzLuResult plz_lu_current_image(const char*sd_root,PlzLuImage*out);
 /* Explicit confirmation includes both old/new SHA and source commit observed in probe.
  * Stage writes only under switch/Plaza-NX2/.plaza-update/<new_sha>.
  * Never replaces a running executable, regardless of platform. */

@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_local_update_paint","-Wl,--wrap=plz_update_paint","-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -684,6 +684,16 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert toolbar.read_bytes().startswith(b"PLZTBR05") and toolbar.read_bytes()[record:record+3]==bytes([0,16,27])
     run("vapp_controller_toolbar_open",0,"VAPP Controller Manager opened")
     reset("navigation.v1");run("vapp_search_controller",0,"VAPP Controller Manager opened")
+    reset("navigation.v1");reset("toolbar.v1");reset("layout.v1");reset("plz-appearance.v1")
+    run("vapp_updates_library",0,"VAPP Update Center opened")
+    pins=(config.parent/"virtual-apps.v1").read_bytes()
+    assert pins[:8]==b"PLZVAPP4" and zlib.crc32(pins[:-4])==struct.unpack_from("<I",pins,len(pins)-4)[0]
+    assert (0x504c0006,1,0) in [struct.unpack_from("<III",pins,12+12*j) for j in range(struct.unpack_from("<I",pins,8)[0])]
+    reset("navigation.v1");run("vapp_updates_resume",0,"VAPP Update Center opened")
+    reset("navigation.v1");run("vapp_updates_toolbar_assign",0)
+    assert toolbar.read_bytes().startswith(b"PLZTBR06") and toolbar.read_bytes()[record:record+3]==bytes([0,17,27])
+    run("vapp_updates_toolbar_open",0,"VAPP Update Center opened")
+    reset("navigation.v1");run("vapp_search_updates",0,"VAPP Update Center opened")
     for name in ("plz-library.v1","navigation.v1","virtual-apps.v1","home-placement.v1","toolbar.v1","layout.v1","plz-appearance.v1"):reset(name)
     run("org",0,"loads=0 system=0")
     library=config.parent/"plz-library.v1";assert struct.unpack_from("<I",library.read_bytes(),12)[0]==1
@@ -691,7 +701,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     def virtual_org_record():
         b=(config.parent/"virtual-apps.v1").read_bytes()
         assert b[:8]==b"PLZVAPP4" and zlib.crc32(b[:-4])==struct.unpack_from("<I",b,len(b)-4)[0]
-        n=struct.unpack_from("<I",b,8)[0];assert n==7
+        n=struct.unpack_from("<I",b,8)[0];assert n==8
         return {ident:(flags,folder) for ident,flags,folder in (struct.unpack_from("<III",b,12+12*j) for j in range(n))}
     assert virtual_org_record()[0x504c0001]==(2,1) and b"virtual:music" not in library.read_bytes()
     # Music was opened within A: restart must restore typed folder and selected app exactly.

@@ -157,6 +157,14 @@ PlzLuResult plz_lu_probe(const char*sd,const char*package,PlzLuProbe*out){
  Paths*p=malloc(sizeof*p);if(!p)return PLZ_LU_IO;
  char source[P_CAP];PlzLuResult r=probe(sd,package,out,p,source);free(p);return r;
 }
+PlzLuResult plz_lu_current_image(const char*sd,PlzLuImage*out){
+ if(!out)return PLZ_LU_INVALID;
+ memset(out,0,sizeof*out);
+ Paths*p=malloc(sizeof*p);if(!p)return PLZ_LU_IO;
+ PlzLuResult r=app_paths(sd,p);if(r==PLZ_LU_OK)r=image(p->live,out);free(p);
+ if(r!=PLZ_LU_OK)memset(out,0,sizeof*out);
+ return r;
+}
 static PlzLuResult sync_file(FILE*f){
  bool ok=fflush(f)==0;
 #ifndef __SWITCH__

@@ -30,9 +30,17 @@ int main(void){
  assert(plz_diagnostics_timing_add(&hardware,PLZ_DIAG_FRAME,100000)&&plz_diagnostics_frame_summary(&hardware,&dist));
  assert(dist.samples==100&&dist.p50_us==10000&&dist.p95_us==10000&&dist.p99_us==10000&&dist.peak_us==100000&&dist.mean_us==10900&&dist.low1_fps_milli==10000&&dist.slow60==1&&dist.slow30==1&&dist.fps_milli==91743);
  plz_diagnostics_capture(&hardware);
+ assert(hardware.hardware.history.samples==100&&hardware.hardware.history.interval_us[0]==10000&&hardware.hardware.history.interval_us[99]==100000&&hardware.hardware.history.total_us==1090000&&hardware.hardware.history.peak_us==100000);
+ /* A captured history does not change while browsing or recording new frames. */
+ PlzDiagnostics wrap;plz_diagnostics_init(&wrap);
+ for(unsigned i=0;i<PLZ_DIAG_FRAME_WINDOW+35;i++)assert(plz_diagnostics_timing_add(&wrap,PLZ_DIAG_FRAME,10000+i));
+ plz_diagnostics_capture(&wrap);assert(wrap.hardware.history.samples==PLZ_DIAG_HISTORY_WINDOW&&wrap.hardware.history.interval_us[0]==10939&&wrap.hardware.history.interval_us[119]==11058&&wrap.hardware.history.peak_us==11058);
+ assert(wrap.hardware.history.total_us==(uint64_t)(10939+11058)*120/2);
+ wrap.frame_ring[(wrap.frame_next+PLZ_DIAG_FRAME_WINDOW-1)%PLZ_DIAG_FRAME_WINDOW]=0;plz_diagnostics_capture(&wrap);assert(!wrap.hardware.history.samples);
+
  for(unsigned i=0;i<PLZ_DIAG_FRAME_WINDOW+10;i++)assert(plz_diagnostics_timing_add(&hardware,PLZ_DIAG_FRAME,20000));
  assert(plz_diagnostics_frame_summary(&hardware,&dist)&&dist.samples==PLZ_DIAG_FRAME_WINDOW&&dist.p99_us==20000&&dist.peak_us==20000&&dist.slow60==PLZ_DIAG_FRAME_WINDOW&&dist.slow30==0&&dist.fps_milli==50000);
- assert(hardware.hardware.frames.samples==100&&hardware.hardware.frames.peak_us==100000);PlzDiagTiming snap_timing;assert(plz_diagnostics_timing_get(&hardware,PLZ_DIAG_FRAME,&snap_timing)&&snap_timing.samples==100&&snap_timing.max_us==100000);
+ assert(hardware.hardware.frames.samples==100&&hardware.hardware.frames.peak_us==100000&&hardware.hardware.history.samples==100&&hardware.hardware.history.interval_us[99]==100000);PlzDiagTiming snap_timing;assert(plz_diagnostics_timing_get(&hardware,PLZ_DIAG_FRAME,&snap_timing)&&snap_timing.samples==100&&snap_timing.max_us==100000);
  assert(plz_diagnostics_core(&hardware,0,(PlzDiagCore){true,true,true,10,400,350,600}));
  assert(plz_diagnostics_core(&hardware,7,(PlzDiagCore){.permission_known=true,.permitted=false}));
  assert(!plz_diagnostics_core(&hardware,1,(PlzDiagCore){true,true,true,120,400,900,300}));
@@ -59,7 +67,11 @@ int main(void){
  char tiny[20];assert(!plz_diagnostics_format(&d,tiny,sizeof tiny)&&!tiny[0]);
  PlzDiagnosticsView v;plz_diagnostics_view_init(&v);Recorder r={0};PlzPaint spy={rect,text,&r,NULL};plz_diagnostics_view_paint(&v,&d,&spy,PLZ_SWITCH_2,NULL);assert(strstr(r.text,"Indexed NUP files\n2\n")&&strstr(r.text,"Indexed counts include cached entries")&&!strstr(r.text,"Private"));
  unsigned char*pix=malloc(1280*720*4+16);assert(pix);memset(pix,0xba,1280*720*4+16);PlzRaster ras;assert(plz_raster_init(&ras,pix,1280*4,1280,720));PlzPaint painter=plz_raster_paint(&ras);
- for(unsigned page=0;page<PLZ_DIAGNOSTICS_PAGES;page++){v.page=page;for(unsigned style=0;style<PLZ_STYLE_COUNT;style++)plz_diagnostics_view_paint(&v,&d,&painter,(PlzStyle)style,NULL);}for(size_t i=1280*720*4;i<1280*720*4+16;i++)assert(pix[i]==0xba);free(pix);
+ for(unsigned page=0;page<PLZ_DIAGNOSTICS_PAGES;page++){v.page=page;for(unsigned style=0;style<PLZ_STYLE_COUNT;style++)plz_diagnostics_view_paint(&v,&d,&painter,(PlzStyle)style,NULL);}plz_diagnostics_view_monitor(&v);plz_diagnostics_view_page(&v,1);assert(v.page==6);
+ for(unsigned style=0;style<PLZ_STYLE_COUNT;style++){memset(&r,0,sizeof r);plz_diagnostics_view_paint(&v,&hardware,&spy,(PlzStyle)style,NULL);assert(strstr(r.text,"100 intervals | 1.090 sec total | 91.74 FPS")&&strstr(r.text,"Frame time | scale 0 - 100.00 ms")&&strstr(r.text,"Interval FPS | scale 0 - 100.00 FPS")&&strstr(r.text,"not fixed time"));plz_diagnostics_view_paint(&v,&hardware,&painter,(PlzStyle)style,NULL);}
+ memset(&r,0,sizeof r);plz_diagnostics_view_paint(&v,&start,&spy,PLZ_SWITCH_2,NULL);assert(strstr(r.text,"N/A - no captured frame intervals")&&!strstr(r.text,"scale 0"));
+ for(size_t i=1280*720*4;i<1280*720*4+16;i++)assert(pix[i]==0xba);
+ free(pix);plz_diagnostics_view_init(&v);
  v.page=0;assert(plz_diagnostics_view_accept(&v)==PLZ_DIAG_ACTION_EXPORT&&plz_diagnostics_view_touch(&v,1080,620)==PLZ_DIAG_ACTION_NONE&&v.page==1);v.page=5;assert(plz_diagnostics_view_accept(&v)==PLZ_DIAG_ACTION_REFRESH_LIBRARY);plz_diagnostics_view_move(&v,1);assert(plz_diagnostics_view_accept(&v)==PLZ_DIAG_ACTION_REPAIR_ARTWORK);assert(plz_diagnostics_view_touch(&v,80,370)==PLZ_DIAG_ACTION_NONE&&v.recovery_selected==2);assert(plz_diagnostics_view_touch(&v,80,370)==PLZ_DIAG_ACTION_THEME_SETTINGS);
  char dir[]="/tmp/plz-diag-XXXXXX";assert(mkdtemp(dir));char config[2048],external[2048],symlink_path[2048],out_name[64],first[2048],second[2048],content[PLZ_DIAG_TEXT_CAP];path(config,dir,"config");assert(!mkdir(config,0700));path(external,dir,"outside.txt");put(external,"PRIVATE KEEP");path(symlink_path,config,"diagnostic-001.txt");assert(!symlink(external,symlink_path));
  plz_diagnostics_view_monitor(&v);memset(&r,0,sizeof r);plz_diagnostics_view_paint(&v,&hardware,&spy,PLZ_SWITCH_2,NULL);assert(strstr(r.text,"Page 1 of 8")&&strstr(r.text,"91.74 FPS")&&strstr(r.text,"1% low 10.00 FPS")&&strstr(r.text,"35.0%")&&strstr(r.text,"1.235 ms")&&strstr(r.text,"41.25 C")&&!strstr(r.text,"Export log"));

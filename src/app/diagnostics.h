@@ -6,6 +6,7 @@
 #define PLZ_DIAG_ERRORS 8u
 #define PLZ_DIAG_TIMING_WINDOW 256u
 #define PLZ_DIAG_FRAME_WINDOW 1024u
+#define PLZ_DIAG_HISTORY_WINDOW 120u
 #define PLZ_DIAG_CPU_CORES 8u
 #define PLZ_DIAG_CPU_WINDOW 120u
 #define PLZ_DIAG_TEMP_COUNT 4u
@@ -24,7 +25,8 @@ typedef struct {uint32_t samples,p50_us,p95_us,p99_us,peak_us,slow60,slow30;uint
 typedef struct {bool permission_known,permitted,latest_known;unsigned samples,latest_tenths,average_tenths,peak_tenths;} PlzDiagCore;
 typedef struct {bool known;int32_t milli_celsius;} PlzDiagTemperature;
 typedef struct {bool supported,known;uint64_t elapsed_ns;unsigned frames_ago;} PlzDiagGpu;
-typedef struct {PlzDiagFrameSummary frames;PlzDiagTiming timing[PLZ_DIAG_TIMING_COUNT];PlzDiagCore core[PLZ_DIAG_CPU_CORES];PlzDiagTemperature temperature[PLZ_DIAG_TEMP_COUNT];PlzDiagGpu gpu;bool captured;} PlzDiagHardware;
+typedef struct {unsigned samples;uint32_t interval_us[PLZ_DIAG_HISTORY_WINDOW];uint64_t total_us;uint32_t peak_us;} PlzDiagFrameHistory;
+typedef struct {PlzDiagFrameSummary frames;PlzDiagFrameHistory history;PlzDiagTiming timing[PLZ_DIAG_TIMING_COUNT];PlzDiagCore core[PLZ_DIAG_CPU_CORES];PlzDiagTemperature temperature[PLZ_DIAG_TEMP_COUNT];PlzDiagGpu gpu;bool captured;} PlzDiagHardware;
 typedef enum {PLZ_DIAG_THEME_UNKNOWN,PLZ_DIAG_THEME_VALID,PLZ_DIAG_THEME_MISSING,PLZ_DIAG_THEME_INVALID,PLZ_DIAG_THEME_IO} PlzDiagTheme;
 typedef enum {PLZ_DIAG_AUDIO_UNKNOWN,PLZ_DIAG_AUDIO_OFF,PLZ_DIAG_AUDIO_STARTING,PLZ_DIAG_AUDIO_PLAYING,PLZ_DIAG_AUDIO_UNAVAILABLE,PLZ_DIAG_AUDIO_ERROR} PlzDiagAudio;
 typedef enum {PLZ_DIAG_BRERUN_UNKNOWN,PLZ_DIAG_BRERUN_FOUND,PLZ_DIAG_BRERUN_NOT_FOUND,PLZ_DIAG_BRERUN_UNAVAILABLE} PlzDiagBreRun;

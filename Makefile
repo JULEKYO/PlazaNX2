@@ -703,3 +703,11 @@ test-console-art: $(BUILD)/test_console_art
 $(BUILD)/test_console_art: src/ui/menu_view.c src/ui/rom_view.c src/ui/raster.c src/discovery/rom_catalog.c src/core/sha256.c tests/test_console_art.c $(wildcard src/ui/console_art/*.inc)
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core -Isrc/discovery $(filter %.c,$^) -o $@
+
+.PHONY: test-update-dashboard
+test-update-dashboard: $(BUILD)/test_update_dashboard
+	./$(BUILD)/test_update_dashboard
+test: test-update-dashboard
+$(BUILD)/test_update_dashboard: $(LOCAL_UPDATE_CORE) src/platform/local_update_view.c src/ui/menu_view.c tests/test_update_dashboard.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_HOST_RECORDING -Itests/native_graphics_stub -Isrc/updates -Isrc/core -Isrc/platform -Isrc/ui $^ -o $@

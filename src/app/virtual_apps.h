@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "library.h"
-#define PLZ_VAPP_COUNT 7u
-#define PLZ_VAPP_HOME_ALL 127u
+#define PLZ_VAPP_COUNT 8u
+#define PLZ_VAPP_HOME_ALL 255u
 typedef uint32_t PlzVirtualAppId;
 enum {
  PLZ_VAPP_MUSIC=0x504c0001u,
