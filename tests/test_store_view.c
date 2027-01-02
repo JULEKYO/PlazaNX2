@@ -33,6 +33,14 @@ int main(void){
  assert(PLZ_PLAZA_COUNT==24);
  for(size_t i=0;i<PLZ_PLAZA_COUNT;i++){const PlzPlazaEntry*e=&plz_plaza_catalog[i];assert(*e->title&&*e->author&&*e->category&&*e->description&&strchr(e->repository,'/')&&*e->license&&*e->version);for(size_t j=0;j<i;j++)assert(strcmp(e->repository,plz_plaza_catalog[j].repository));}
  PlzStoreView clean={0};assert(plz_store_view_open(&clean,sd,addons,sd));assert(clean.count==PLZ_PLAZA_COUNT&&clean.tab==PLZ_STORE_INDEPENDENT);wait_view(&clean);assert(clean.count==PLZ_PLAZA_COUNT&&clean.snapshot->source[0]==PLZ_STORE_SOURCE_MISSING&&clean.snapshot->source[1]==PLZ_STORE_SOURCE_MISSING);plz_store_view_close(&clean);
+ PlzStoreView readonly={0};assert(plz_store_view_open_catalog(&readonly,config,addons,sd));assert(readonly.catalog_only&&readonly.count==PLZ_PLAZA_COUNT);wait_view(&readonly);paint(&readonly);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_MINUS);assert(readonly.category==1&&readonly.count);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_Y);assert(readonly.keyboard);plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);assert(!strcmp(readonly.query,"A"));plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_NEXT);assert(readonly.tab==PLZ_STORE_CATALOG&&readonly.count==1);paint(&readonly);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);assert(!readonly.confirm&&!readonly.preview&&!readonly.handoff[0]&&!readonly.busy&&access(addons,F_OK)!=0);
+ plz_store_view_touch(&readonly,500,95);assert(readonly.tab==PLZ_STORE_INDEPENDENT);
+ plz_store_view_touch(&readonly,950,95);assert(readonly.tab==PLZ_STORE_CATALOG);plz_store_view_touch(&readonly,650,675);assert(!readonly.confirm&&!readonly.handoff[0]);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);assert(!readonly.active&&!readonly.worker&&access(addons,F_OK)!=0);
  PlzStoreView v={0};assert(plz_store_view_open(&v,config,addons,sd));assert(v.tab==PLZ_STORE_INDEPENDENT&&v.count==PLZ_PLAZA_COUNT);paint(&v);wait_view(&v);
  assert(v.count==PLZ_PLAZA_COUNT&&v.category_count==9);
  for(size_t i=0;i<PLZ_PLAZA_COUNT;i++){assert(v.selected==i);paint(&v);if(i+1<PLZ_PLAZA_COUNT)plz_store_view_command(&v,PLZ_STORE_CMD_DOWN);}

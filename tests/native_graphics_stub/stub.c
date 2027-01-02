@@ -38,6 +38,15 @@ void __wrap_plz_org_paint_artwork(const PlzOrganization*o,const PlzLibrary*l,con
 #include "file_browser_view.h"
 #include "diagnostics_view.h"
 #include "search_view.h"
+#include "update_view.h"
+#include "plaza_catalog.h"
+static unsigned store_app_frames,store_hpak_frames,store_search_frames,store_category_frames,studio_frames,studio_grid_frames;static bool store_ready;
+static bool store_selected,studio_selected,studio_toolbar_selected,studio_toolbar_active;static u64 store_direction,studio_direction;
+void __real_plz_store_view_paint(const PlzStoreView*,const PlzPaint*,PlzStyle,const PlzCustomColors*);
+void __wrap_plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*c){if(v->catalog_only){assert(!v->confirm&&!v->preview&&!v->handoff[0]);assert(v->tab==PLZ_STORE_INDEPENDENT||v->tab==PLZ_STORE_CATALOG);store_app_frames++;store_ready=!v->busy&&v->snapshot;if(v->tab==PLZ_STORE_CATALOG&&v->count==1)store_hpak_frames++;if(v->keyboard)store_search_frames++;if(v->category)store_category_frames++;}__real_plz_store_view_paint(v,p,st,c);}
+void __real_plz_settings_style_preview(const PlzPaint*,PlzRect,PlzStyle,const PlzCustomColors*,const PlzLayoutSpec*,const PlzVisualEntry*,size_t);
+void __wrap_plz_settings_style_preview(const PlzPaint*p,PlzRect r,PlzStyle st,const PlzCustomColors*c,const PlzLayoutSpec*l,const PlzVisualEntry*e,size_t n){if(r.x==642&&r.w==550){studio_frames++;if(l&&plz_layout_is_original_grid(l))studio_grid_frames++;}__real_plz_settings_style_preview(p,r,st,c,l,e,n);}
+
 static int mode(const char*);
 static bool search_exact_selected;static u64 search_exact_direction;
 void __real_plz_search_panel_paint(const PlzSearchPanel*,const PlzLibraryView*,const PlzLibrary*,const PlzPaint*,PlzStyle,const PlzCustomColors*);
@@ -45,12 +54,54 @@ void __wrap_plz_search_panel_paint(const PlzSearchPanel*q,const PlzLibraryView*v
  search_exact_selected=false;search_exact_direction=0;
  if(q->focus==PLZ_SEARCH_FOCUS_RESULTS)for(size_t i=0;i<v->count;i++){
   const PlzEntry*e=plz_library_view_entry(v,l,i);const PlzVirtualApp*a=plz_library_view_virtual(v,i);
-  bool target=mode("vapp_search_monitor")?a&&a->id==PLZ_VAPP_MONITOR:mode("vapp_search_files")?a&&a->id==PLZ_VAPP_FILES:e&&!strcmp(e->path,"sdmc:/switch/test.nro");
+  bool target=mode("vapp_search_store")?a&&a->id==PLZ_VAPP_STORE:mode("vapp_search_studio")?a&&a->id==PLZ_VAPP_THEMES:mode("vapp_search_monitor")?a&&a->id==PLZ_VAPP_MONITOR:mode("vapp_search_files")?a&&a->id==PLZ_VAPP_FILES:e&&!strcmp(e->path,"sdmc:/switch/test.nro");
   if(target){search_exact_selected=v->selected==i;search_exact_direction=i<v->selected?HidNpadButton_Up:i>v->selected?HidNpadButton_Down:0;break;}
  }
  __real_plz_search_panel_paint(q,v,l,p,st,c);
 }
 
+/* Selected-NRO scenario follows actual asynchronous browser readiness and
+   the actual rendered discovery-action state, never fixed scan timing. */
+static bool selected_browser_row,selected_browser_info,selected_browser_action;
+static bool selected_browser_requested,selected_browser_busy,selected_browser_done;
+static u64 selected_browser_direction;
+static unsigned selected_browser_step;
+static atomic_uint selected_browser_delayed_workers;
+static bool selected_browser_delay_verified(void){
+#if defined(PLZ_ASYNC_SCAN_HOST_TEST) && defined(PLZ_BROWSER_ASYNC_HOST_TEST)
+ return atomic_load(&selected_browser_delayed_workers)>=2;
+#else
+ return true; /* Ordinary launcher host recording uses synchronous scan ticks. */
+#endif
+}
+
+void __real_plz_file_browser_paint(const PlzFileBrowser*,const PlzPaint*,PlzStyle,const PlzCustomColors*);
+void __wrap_plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,const PlzCustomColors*c){
+ if(mode("browser_selected")){
+  selected_browser_row=selected_browser_info=selected_browser_action=false;selected_browser_direction=0;
+  char path[PLZ_PATH_CAP];
+  if(plz_file_browser_info_path(b,path,sizeof path)&&!strcmp(path,"sdmc:/AExternal/Manual.nro")){
+   selected_browser_info=true;selected_browser_action=plz_file_browser_discovery_action(b);
+   if(selected_browser_requested){
+    const char*status=plz_file_browser_discovery_status(b);
+    if(!selected_browser_action&&!strcmp(status,"Checking selected NRO on scan worker..."))selected_browser_busy=true;
+    if(selected_browser_busy&&selected_browser_action&&!strncmp(status,"Library entry: Accepted",23))selected_browser_done=true;
+   }
+  }else if(!plz_file_browser_info(b)&&plz_file_browser_state(b)==PLZ_BROWSER_READY){
+   const char*dir=plz_file_browser_path(b);
+   const char*name=!strcmp(dir,"sdmc:/")?"AExternal":!strcmp(dir,"sdmc:/AExternal")?"Manual.nro":NULL;
+   const PlzBrowserKind expected=!strcmp(dir,"sdmc:/")?PLZ_BROWSER_FOLDER:PLZ_BROWSER_FILE;
+   if(name)for(size_t i=0;i<plz_file_browser_count(b);i++){
+    const PlzBrowserRow*r=plz_file_browser_row(b,i);
+    if(r&&r->kind==expected&&!strcmp(r->name,name)){
+     size_t selected=plz_file_browser_selected(b);selected_browser_row=true;
+     selected_browser_direction=i<selected?HidNpadButton_Up:i>selected?HidNpadButton_Down:0;break;
+    }
+   }
+  }
+ }
+ __real_plz_file_browser_paint(b,p,st,c);
+}
 static unsigned file_app_frames,file_info_frames,monitor_app_frames,monitor_pages;
 static bool file_fixture_selected;static u64 file_fixture_direction;
 static bool file_selected,monitor_selected;static u64 file_direction,monitor_direction;
@@ -95,7 +146,8 @@ static unsigned progress_frames,progress_art_frames,progress_scan_frames;static 
 void __real_plz_menu_paint_status(const PlzMenuLayout*,const PlzCustomColors*,const PlzVisualEntry*,size_t,const PlzPaint*,const char*,const char*,const char*);
 void __wrap_plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t n,const PlzPaint*p,const char*clock,const char*date,const char*battery){
  if(l&&e){
-  size_t music_index=SIZE_MAX,history_index=SIZE_MAX,file_index=SIZE_MAX,monitor_index=SIZE_MAX;music_selected=history_selected=file_selected=monitor_selected=false;
+  studio_toolbar_active=l->dock_focus;studio_toolbar_selected=false;if(l->toolbar&&l->dock_selected<l->toolbar->count)studio_toolbar_selected=!strcmp(l->toolbar->slot[l->dock_selected].label,"Theme Studio");
+  size_t music_index=SIZE_MAX,history_index=SIZE_MAX,file_index=SIZE_MAX,monitor_index=SIZE_MAX,store_index=SIZE_MAX,studio_index=SIZE_MAX;music_selected=history_selected=file_selected=monitor_selected=store_selected=studio_selected=false;
   emu_selected=false;fixture_app_selected=false;fixture_index=SIZE_MAX;emu_index=SIZE_MAX;z1_index=z2_index=switch_index=alpha_index=SIZE_MAX;z1_selected=z2_selected=switch_selected=alpha_selected=false;
   for(size_t i=0;i<n;i++)if(e[i].name){
    if(e[i].folder_shape&&!strcmp(e[i].name,"Emulators")){emu_home_frames++;emu_selected=l->selected==i;emu_index=i;}
@@ -106,12 +158,14 @@ void __wrap_plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,
    if(!e[i].folder_shape&&!strcmp(e[i].name,"Alpha system game")){alpha_index=i;alpha_selected=l->selected==i;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"MUSIC")){music_index=i;music_selected=l->selected==i;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"FILES")){file_index=i;file_selected=l->selected==i;}
+   if(e[i].symbol&&!strcmp(e[i].symbol,"STORE")){store_index=i;store_selected=l->selected==i;}
+   if(e[i].symbol&&!strcmp(e[i].symbol,"THEMES")){studio_index=i;studio_selected=l->selected==i;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"MONITOR")){monitor_index=i;monitor_selected=l->selected==i;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"HISTORY")){history_index=i;history_selected=l->selected==i;}
   }
   fixture_pixel_ready=fixture_index>=l->start&&fixture_index-l->start<l->visible;
   if(fixture_pixel_ready){PlzRect r=plz_menu_visual_tile_rect(l,fixture_index-l->start);fixture_x=(r.x+r.w/2)*3/2;fixture_y=(r.y+r.h/2)*3/2;}
-  fixture_direction=target_direction(l,n,fixture_index);emu_direction=target_direction(l,n,emu_index);z1_direction=target_direction(l,n,z1_index);z2_direction=target_direction(l,n,z2_index);switch_direction=target_direction(l,n,switch_index);alpha_direction=target_direction(l,n,alpha_index);music_direction=target_direction(l,n,music_index);history_direction=target_direction(l,n,history_index);file_direction=target_direction(l,n,file_index);monitor_direction=target_direction(l,n,monitor_index);
+  fixture_direction=target_direction(l,n,fixture_index);emu_direction=target_direction(l,n,emu_index);z1_direction=target_direction(l,n,z1_index);z2_direction=target_direction(l,n,z2_index);switch_direction=target_direction(l,n,switch_index);alpha_direction=target_direction(l,n,alpha_index);music_direction=target_direction(l,n,music_index);history_direction=target_direction(l,n,history_index);file_direction=target_direction(l,n,file_index);monitor_direction=target_direction(l,n,monitor_index);store_direction=target_direction(l,n,store_index);studio_direction=target_direction(l,n,studio_index);
  }
  if(l&&plz_menu_progress_visible(l->progress)){
   const PlzMenuProgress*m=l->progress;progress_frames++;
@@ -315,6 +369,9 @@ void framebufferClose(Framebuffer*f){
  if(mode("vapp_toolbar_open")){assert(virtual_history_frames&&history_opens==1&&!loads&&!system_launches);puts("VAPP toolbar history opened");}
  if(mode("vapp_music_toolbar_open")){assert(virtual_music_frames&&!loads&&!system_launches);puts("VAPP toolbar music opened");}
  if(mode("vapp_library")||mode("vapp_resume")){assert(virtual_music_frames&&virtual_history_frames&&history_opens==1&&!loads&&!system_launches);printf("VAPPS real Music frames=%u History frames=%u\n",virtual_music_frames,virtual_history_frames);}
+ if(mode("vapp_shop_library")||mode("vapp_shop_resume")){assert(store_app_frames>=7&&store_hpak_frames>=3&&store_search_frames>=2&&store_category_frames&&studio_frames>=1&&!loads&&!system_launches);if(mode("vapp_shop_library"))assert(studio_grid_frames);puts("VAPP_SHOP real independent/local catalog and Theme Studio");}
+ if(mode("vapp_store_toolbar_open")||mode("vapp_search_store")){assert(store_app_frames&&!loads&&!system_launches);puts("VAPP Store read-only opened");}
+ if(mode("vapp_studio_toolbar_open")||mode("vapp_search_studio")){assert(studio_frames&&!loads&&!system_launches);puts("VAPP Theme Studio opened");}
  if(mode("vapp_search_monitor")){assert(monitor_app_frames&&!loads&&!system_launches);puts("VAPP search monitor opened");}
  if(mode("vapp_search_files")){assert(file_app_frames&&!loads&&!system_launches);puts("VAPP search files opened");}
  if(mode("vapp_tools_library")||mode("vapp_tools_resume")){assert(file_app_frames>=5&&file_info_frames>=4&&monitor_app_frames>=6&&(monitor_pages&(1u<<6))&&!loads&&!system_launches);printf("VAPP_TOOLS real read-only file=%u details=%u monitor=%u pages=%x\n",file_app_frames,file_info_frames,monitor_app_frames,monitor_pages);}
@@ -333,7 +390,7 @@ void framebufferClose(Framebuffer*f){
  if(local_update_mode())assert(loads==0&&system_launches==0);
  if(stream_mode()){assert(handoff_attempts==(mode("stream_launch")||mode("stream_rejected")?1u:0u));assert(loads==(mode("stream_launch")?1u:0u));printf("STREAM verified handoff attempts=%u loads=%u\n",handoff_attempts,loads);}
  if(mode("browser"))assert(browser_accepts>=1&&browser_backs>=2&&loads==0&&system_launches==0);
- if(mode("browser_selected")){assert(browser_accepts>=2&&selected_refresh_requests==1&&!loads&&!system_launches);puts("SELECTED_NRO explicit browser refresh accepted");}
+ if(mode("browser_selected")){assert(browser_accepts>=2&&selected_refresh_requests==1&&!loads&&!system_launches);assert(selected_browser_busy&&selected_browser_done&&selected_browser_delay_verified());printf("SELECTED_NRO explicit browser refresh accepted and completed; delayed workers=%u\n",atomic_load(&selected_browser_delayed_workers));}
  if(mode("launch_rejected"))assert(handoff_attempts==1&&loads==0);
  if(mode("system"))assert(storage_reads==6&&sd_opens==3&&sd_closes==3&&sd_reads==6&&fs_inits==3&&fs_exits==3);
  if(mode("album_player")){assert(album_red&&album_green&&album_green_playing&&album_exit_clear&&loads==0);printf("ALBUM_ART actual selected and playing cover pixels; exit clear\n");}
@@ -382,6 +439,8 @@ static const char*script(void){
  if(mode("rom_repin"))return ".......DAUA..........Az................";
  if(mode("rom_search"))return ".......DAUA..........XA+Yz................";
  if(mode("rom_toolbar_assign"))return "PDDDDDDDDAAA>DDDA";
+ if(mode("vapp_store_toolbar_assign"))return "PDDDDDDDDAAA>DDDDDDDA";
+ if(mode("vapp_store_toolbar_open"))return ".......DA....B";
  if(mode("vapp_files_toolbar_assign"))return "PDDDDDDDDAAA>DDDDDA";
  if(mode("vapp_monitor_toolbar_assign"))return "PDDDDDDDDAAA>DDDDDDA";
  if(mode("vapp_files_toolbar_open")||mode("vapp_monitor_toolbar_open"))return ".......DA....B";
@@ -477,7 +536,55 @@ static u64 key(char k){
 }
 static u64 script_key(const char*s,unsigned frame){for(;*s;s++){if(*s==' ')continue;if(!--frame)return key(*s);}return 0;}
 u64 padGetButtonsDown(PadState*p){
+ if(mode("browser_selected")){
+  if(p->frame<=6)return script_key("PUUUAY",p->frame);
+  switch(selected_browser_step){
+   case 0:case 1:
+    if(!selected_browser_row)return 0;
+    if(selected_browser_direction)return selected_browser_direction;
+    selected_browser_step++;selected_browser_row=false;return HidNpadButton_A;
+   case 2:
+    if(!selected_browser_info||!selected_browser_action)return 0;
+    selected_browser_step++;selected_browser_requested=true;return HidNpadButton_X;
+   case 3:if(!selected_browser_done)return 0;selected_browser_step++;return HidNpadButton_B;
+   case 4:case 5:selected_browser_step++;return HidNpadButton_B;
+   default:return 0;
+  }
+ }
+
  if(mode("search")&&p->frame>=17)return search_exact_selected?HidNpadButton_A:search_exact_direction;
+ if(mode("vapp_studio_toolbar_open")){
+  if(p->frame<7)return 0;
+  if(!virtual_ui_step){if(!studio_toolbar_active)return HidNpadButton_Down;if(!studio_toolbar_selected)return HidNpadButton_Right;virtual_ui_step++;return HidNpadButton_A;}
+  if(virtual_ui_step==1&&studio_frames){virtual_ui_step++;return HidNpadButton_B;}
+  return 0;
+ }
+ if(mode("vapp_search_store")||mode("vapp_search_studio")){
+  if(p->frame<=15)return script_key("......MDDrrrrAY",p->frame);
+  if(!virtual_ui_step){if(!search_exact_selected)return search_exact_direction;virtual_ui_step++;return HidNpadButton_A;}
+  if(virtual_ui_step==1&&(store_app_frames||studio_frames)){virtual_ui_step++;return HidNpadButton_B;}
+  return 0;
+ }
+ if(mode("vapp_shop_library")||mode("vapp_shop_resume")){
+  bool pin=mode("vapp_shop_library");if(pin&&p->frame<=10)return script_key("......DADA",p->frame);if(!pin&&p->frame<7)return 0;
+  switch(virtual_ui_step){
+  case 0:if(!store_selected)return store_direction;virtual_ui_step++;return pin?HidNpadButton_Y:0;
+  case 1:virtual_ui_step++;return HidNpadButton_A;
+  case 2:if(!store_ready)return 0;virtual_ui_step++;return HidNpadButton_Y;
+  case 3:virtual_ui_step++;return HidNpadButton_A;
+  case 4:virtual_ui_step++;return HidNpadButton_B;
+  case 5:virtual_ui_step++;return HidNpadButton_Minus;
+  case 6:virtual_ui_step++;return HidNpadButton_R;
+  case 7:if(!store_hpak_frames)return 0;virtual_ui_step++;return HidNpadButton_Plus;
+  case 8:virtual_ui_step++;return HidNpadButton_A;
+  case 9:virtual_ui_step++;return HidNpadButton_B;
+  case 10:if(!studio_selected)return studio_direction;virtual_ui_step++;return pin?HidNpadButton_Y:0;
+  case 11:virtual_ui_step++;return HidNpadButton_A;
+  case 12:if(!studio_frames)return 0;virtual_ui_step++;return pin?HidNpadButton_Down:HidNpadButton_B;
+  case 13:if(pin&&!studio_grid_frames)return 0;virtual_ui_step++;return pin?HidNpadButton_A:0;
+  case 14:virtual_ui_step++;return pin?HidNpadButton_B:0;
+  default:return 0;}
+ }
  if(mode("vapp_search_monitor")||mode("vapp_search_files")){
   unsigned end=mode("vapp_search_monitor")?16u:14u;
   if(p->frame<=end)return script_key(mode("vapp_search_monitor")?"......MDDrrrrrAY":"......MrrrrrAY",p->frame);
@@ -578,13 +685,18 @@ bool appletMainLoop(void){
   assert(loops<600);svcSleepThread(8000000);++loops;return true;
  }
  if(!loops)artwork_render_thread=pthread_self();
+ if(mode("browser_selected")){
+  if(selected_browser_step>=6){assert(browser_accepts>=2&&selected_refresh_requests==1&&selected_browser_busy&&selected_browser_done&&!loads&&!system_launches);assert(selected_browser_delay_verified());return false;}
+  assert(loops<600);svcSleepThread(8000000);
+ }
+
  if(mode("progress_status"))svcSleepThread(8000000);
  if(mode("theme_assets_touch")){svcSleepThread(12000000);if(loops==7){FILE*f=fopen("sdmc:/switch/Plaza-NX2/themes/Switch2/background.png","wb");assert(f&&fwrite("BAD",1,3,f)==3&&!fclose(f));}}
  if(mode("idle_artwork"))svcSleepThread(8000000);
  if(mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")){svcSleepThread(15000000);if(mode("runtime_doom_changed")&&loops==23){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/doom/default.cfg","ab");assert(f&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(local_update_mode()||rom_mode()||stream_mode()||mode("local_player")||mode("local_playlist")||mode("album_player")||mode("audio")||mode("icon")||mode("customicon")||mode("artwork_info")||mode("artwork_corrupt")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(mode("vapp_toolbar_assign")||mode("vapp_music_toolbar_assign")||mode("vapp_files_toolbar_assign")||mode("vapp_monitor_toolbar_assign")?28u:mode("vapp_tools_library")||mode("vapp_tools_resume")?65u:mode("vapp_search_monitor")||mode("vapp_search_files")?45u:mode("vapp_library")||mode("vapp_resume")?45u:mode("card_retry")?20u:mode("artwork_info")||mode("artwork_corrupt")?38u:mode("browser_selected")?25u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ return ++loops<=(mode("vapp_toolbar_assign")||mode("vapp_music_toolbar_assign")||mode("vapp_files_toolbar_assign")||mode("vapp_monitor_toolbar_assign")||mode("vapp_store_toolbar_assign")?32u:mode("vapp_studio_toolbar_open")?30u:mode("vapp_shop_library")||mode("vapp_shop_resume")?120u:mode("vapp_search_store")||mode("vapp_search_studio")?45u:mode("vapp_tools_library")||mode("vapp_tools_resume")?65u:mode("vapp_search_monitor")||mode("vapp_search_files")?45u:mode("vapp_library")||mode("vapp_resume")?45u:mode("card_retry")?20u:mode("artwork_info")||mode("artwork_corrupt")?38u:mode("browser_selected")?600u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
 bool envHasNextLoad(void){return mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")||mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
@@ -664,8 +776,8 @@ Result fsFsGetFreeSpace(FsFileSystem*s,const char*p,s64*v){assert(s->open&&!strc
 u64 armGetSystemTick(void){return loops*(mode("dock_focus_motion")?UINT64_C(16000000):mode("hotstuck")?UINT64_C(20000000000):mode("mouse")||mode("joymouse")||mode("touch")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
 
 /* Real host worker threads and recording audio service doubles. */
-static void*start_thread(void*ctx){Thread*t=ctx;benchmark_worker=t->benchmark_worker;t->entry(t->arg);return NULL;}
-Result threadCreate(Thread*t,void(*entry)(void*),void*arg,void*stack,size_t size,int priority,int cpu){(void)stack;(void)cpu;t->benchmark_worker=size==0x10000&&priority==0x2d?1u:0u;t->entry=entry;t->arg=arg;return 0;}
+static void*start_thread(void*ctx){Thread*t=ctx;benchmark_worker=t->benchmark_worker;if(benchmark_worker==2){atomic_fetch_add(&selected_browser_delayed_workers,1);svcSleepThread(120000000);}t->entry(t->arg);return NULL;}
+Result threadCreate(Thread*t,void(*entry)(void*),void*arg,void*stack,size_t size,int priority,int cpu){(void)stack;(void)cpu;t->benchmark_worker=mode("browser_selected")&&size==0x10000&&priority==0x2f?2u:size==0x10000&&priority==0x2d?1u:0u;t->entry=entry;t->arg=arg;return 0;}
 Result threadStart(Thread*t){return (Result)pthread_create(&t->id,NULL,start_thread,t);}
 Result threadWaitForExit(Thread*t){return (Result)pthread_join(t->id,NULL);}
 Result threadClose(Thread*t){(void)t;return 0;}

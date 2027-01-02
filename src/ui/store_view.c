@@ -33,16 +33,18 @@ static void filter(PlzStoreView*v){
  if(v->selected>=v->count)v->selected=v->count?v->count-1:0;
 }
 static void submit(PlzStoreView*v,PlzStoreRequest q){
- if(v->busy)return;
+ if(v->busy||(v->catalog_only&&q.op!=PLZ_STORE_REFRESH))return;
  if(plz_store_worker_request(v->worker,&q)){v->busy=true;strcpy(v->notice,"Working on background thread");}
  else strcpy(v->notice,"Worker unavailable");
 }
-bool plz_store_view_open(PlzStoreView*v,const char*c,const char*a,const char*sd){
+static bool open_store(PlzStoreView*v,const char*c,const char*a,const char*sd,bool catalog_only){
  if(!v||v->active)return false;
- memset(v,0,sizeof *v);v->active=true;category_refresh(v);filter(v);v->worker=plz_store_worker_new(c,a,sd);
+ memset(v,0,sizeof *v);v->active=true;v->catalog_only=catalog_only;category_refresh(v);filter(v);v->worker=plz_store_worker_new(c,a,sd);
  if(v->worker)submit(v,(PlzStoreRequest){.op=PLZ_STORE_REFRESH});else strcpy(v->notice,"Background worker unavailable");
  return true;
 }
+bool plz_store_view_open(PlzStoreView*v,const char*c,const char*a,const char*sd){return open_store(v,c,a,sd,false);}
+bool plz_store_view_open_catalog(PlzStoreView*v,const char*c,const char*a,const char*sd){return open_store(v,c,a,sd,true);}
 void plz_store_view_close(PlzStoreView*v){
  if(!v)return;
  plz_store_worker_close(v->worker);free(v->snapshot);plz_store_reply_free(v->preview);memset(v,0,sizeof *v);
@@ -54,12 +56,12 @@ void plz_store_view_tick(PlzStoreView*v){
  v->busy=false;snprintf(v->notice,sizeof v->notice,"%s",r->notice);
  if(r->snapshot){free(v->snapshot);v->snapshot=r->snapshot;r->snapshot=NULL;category_refresh(v);filter(v);}
  if(r->op==PLZ_STORE_INSPECT&&r->status==PLZ_ADDON_OK&&r->preview){plz_store_reply_free(v->preview);v->preview=r;return;}
- if(r->op==PLZ_STORE_HPAK&&r->status==PLZ_ADDON_OK){snprintf(v->handoff,sizeof v->handoff,"%s",r->handoff);v->handoff_stamp=r->handoff_stamp;}
+ if(!v->catalog_only&&r->op==PLZ_STORE_HPAK&&r->status==PLZ_ADDON_OK){snprintf(v->handoff,sizeof v->handoff,"%s",r->handoff);v->handoff_stamp=r->handoff_stamp;}
  plz_store_reply_free(r);
 }
 static size_t shift(size_t value,int d,size_t n){if(!n)return 0;if(d<0)return value?value-1:0;return value+1<n?value+1:n-1;}
 static void page(PlzStoreView*v,int direction){if(direction<0)v->selected=v->selected>=PAGE?v->selected-PAGE:0;else v->selected=v->selected+PAGE<v->count?v->selected+PAGE:v->count?v->count-1:0;}
-static void set_tab(PlzStoreView*v,PlzStoreTab t){if(t>PLZ_STORE_CATALOG)return;v->tab=t;v->selected=0;v->category=0;v->query[0]=0;category_refresh(v);filter(v);}
+static void set_tab(PlzStoreView*v,PlzStoreTab t){if(t>PLZ_STORE_CATALOG||(v->catalog_only&&t!=PLZ_STORE_INDEPENDENT&&t!=PLZ_STORE_CATALOG))return;v->tab=t;v->selected=0;v->category=0;v->query[0]=0;category_refresh(v);filter(v);}
 static void key_accept(PlzStoreView*v){
  if(v->key==40){v->keyboard=false;return;}
  size_t n=strlen(v->query);
@@ -78,6 +80,7 @@ static void confirm_op(PlzStoreView*v,PlzStoreOp op){
 }
 void plz_store_view_command(PlzStoreView*v,PlzStoreCommand cmd){
  if(!v||!v->active||(v->busy&&v->tab!=PLZ_STORE_INDEPENDENT))return;
+ if(v->catalog_only&&cmd==PLZ_STORE_CMD_PLUS)return;
  if(v->preview){
   if(cmd==PLZ_STORE_CMD_BACK){plz_store_reply_free(v->preview);v->preview=NULL;return;}
   if(cmd==PLZ_STORE_CMD_ACCEPT){
@@ -103,8 +106,8 @@ void plz_store_view_command(PlzStoreView*v,PlzStoreCommand cmd){
  }
  switch(cmd){
  case PLZ_STORE_CMD_BACK:plz_store_view_close(v);break;
- case PLZ_STORE_CMD_PREV:set_tab(v,(PlzStoreTab)((v->tab+3)%4));break;
- case PLZ_STORE_CMD_NEXT:set_tab(v,(PlzStoreTab)((v->tab+1)%4));break;
+ case PLZ_STORE_CMD_PREV:set_tab(v,v->catalog_only?(v->tab==PLZ_STORE_INDEPENDENT?PLZ_STORE_CATALOG:PLZ_STORE_INDEPENDENT):(PlzStoreTab)((v->tab+3)%4));break;
+ case PLZ_STORE_CMD_NEXT:set_tab(v,v->catalog_only?(v->tab==PLZ_STORE_INDEPENDENT?PLZ_STORE_CATALOG:PLZ_STORE_INDEPENDENT):(PlzStoreTab)((v->tab+1)%4));break;
  case PLZ_STORE_CMD_UP:v->selected=shift(v->selected,-1,v->count);break;
  case PLZ_STORE_CMD_DOWN:v->selected=shift(v->selected,1,v->count);break;
  case PLZ_STORE_CMD_LEFT:case PLZ_STORE_CMD_PAGE_PREV:page(v,-1);break;
@@ -127,6 +130,7 @@ void plz_store_view_command(PlzStoreView*v,PlzStoreCommand cmd){
  }
 }
 static PlzRect tab_rect(size_t i){return (PlzRect){40+(int)i*300,78,290,48};}
+static PlzRect catalog_tab(size_t i){return (PlzRect){40+(int)i*600,78,590,48};}
 static PlzRect row_rect(size_t i){return (PlzRect){40,145+(int)i*68,565,62};}
 static PlzRect key_rect(size_t i){return (PlzRect){44+(int)(i%7)*168,170+(int)(i/7)*65,158,56};}
 static PlzRect footer(size_t i){return (PlzRect){40+(int)i*200,652,190,52};}
@@ -135,7 +139,8 @@ void plz_store_view_touch(PlzStoreView*v,int x,int y){
  if(!v||(v->busy&&v->tab!=PLZ_STORE_INDEPENDENT))return;
  if(v->confirm||v->preview){if(hit((PlzRect){200,540,420,65},x,y))plz_store_view_command(v,PLZ_STORE_CMD_ACCEPT);else if(hit((PlzRect){660,540,420,65},x,y))plz_store_view_command(v,PLZ_STORE_CMD_BACK);return;}
  if(v->keyboard){for(size_t i=0;i<sizeof keys/sizeof *keys;i++)if(hit(key_rect(i),x,y)){v->key=i;key_accept(v);return;}if(hit(footer(5),x,y))plz_store_view_command(v,PLZ_STORE_CMD_BACK);return;}
- for(size_t i=0;i<4;i++)if(hit(tab_rect(i),x,y)){set_tab(v,(PlzStoreTab)i);return;}
+ if(v->catalog_only){for(size_t i=0;i<2;i++)if(hit(catalog_tab(i),x,y)){set_tab(v,i?PLZ_STORE_CATALOG:PLZ_STORE_INDEPENDENT);return;}}
+ else for(size_t i=0;i<4;i++)if(hit(tab_rect(i),x,y)){set_tab(v,(PlzStoreTab)i);return;}
  size_t start=v->selected/PAGE*PAGE;
  for(size_t i=0;i<PAGE&&start+i<v->count;i++)if(hit(row_rect(i),x,y)){bool same=v->selected==start+i;v->selected=start+i;if(same)plz_store_view_command(v,PLZ_STORE_CMD_ACCEPT);return;}
  if(hit((PlzRect){40,558,180,48},x,y)){page(v,-1);return;}
@@ -155,7 +160,7 @@ void plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle style,c
  if(!v||!v->active||!p||!p->text||!p->rect)return;
  uint32_t bg=plz_theme_color(style,pal,PLZ_BG),surf=plz_theme_color(style,pal,PLZ_SURFACE),fg=plz_theme_color(style,pal,PLZ_TEXT),ac=plz_theme_color(style,pal,PLZ_ACCENT);
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);
- txt(p,(PlzRect){40,15,900,54},32,fg,PLZ_TEXT_LEFT,"Plaza-NX2 / Store and add-ons");
+ txt(p,(PlzRect){40,15,900,54},32,fg,PLZ_TEXT_LEFT,v->catalog_only?"Homebrew Store / Offline catalog":"Plaza-NX2 / Store and add-ons");
  txt(p,(PlzRect){945,15,295,54},20,fg,PLZ_TEXT_RIGHT,"L/R Tabs");
  if(v->confirm||v->preview){
   p->rect(p->ctx,(PlzRect){120,92,1040,420},12,surf);
@@ -185,7 +190,8 @@ void plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle style,c
   for(size_t i=0;i<sizeof keys/sizeof *keys;i++)button(p,key_rect(i),i==v->key,surf,fg,ac,keys[i]);
   button(p,footer(5),false,surf,fg,ac,"B Done");return;
  }
- for(size_t i=0;i<4;i++)button(p,tab_rect(i),v->tab==(PlzStoreTab)i,surf,fg,ac,tabs[i]);
+ if(v->catalog_only){button(p,catalog_tab(0),v->tab==PLZ_STORE_INDEPENDENT,surf,fg,ac,"Plaza catalog");button(p,catalog_tab(1),v->tab==PLZ_STORE_CATALOG,surf,fg,ac,"Local HPAK metadata");}
+ else for(size_t i=0;i<4;i++)button(p,tab_rect(i),v->tab==(PlzStoreTab)i,surf,fg,ac,tabs[i]);
  size_t start=v->selected/PAGE*PAGE;
  for(size_t i=0;i<PAGE&&start+i<v->count;i++){
   size_t row=start+i;PlzRect r=row_rect(i);const char*name="";char b[128]="";
@@ -212,7 +218,7 @@ void plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle style,c
   if(v->snapshot){snprintf(b,sizeof b,"Local indexes: core %s | community %s",source_text(v->snapshot->source[0]),source_text(v->snapshot->source[1]));details(p,fg,195,b);}
   if(v->count){const PlzHpakEntry*e=&v->snapshot->catalog.row[v->filtered[v->selected]];details(p,fg,242,e->title);snprintf(b,sizeof b,"%s  |  %.80s",e->version,e->author);details(p,fg,289,b);details(p,fg,336,e->description);snprintf(b,sizeof b,"%" PRIu64 " bytes  |  %s",e->size,e->kind==PLZ_HPAK_NRO?"NRO":e->kind==PLZ_HPAK_ZIP?"ZIP":"Other");details(p,fg,383,b);snprintf(b,sizeof b,"SHA-256 %.32s",e->sha256);details(p,fg,430,b);details(p,fg,477,e->sha256+32);}
   else{details(p,fg,245,"No matching local catalog entries");details(p,fg,292,"Save local snapshots as store/core.json and store/community.json");details(p,fg,339,"https://hpak.ouncebrew.org/core/repo.json");details(p,fg,386,"https://hpak.ouncebrew.org/community/repo.json");}
-  details(p,fg,528,"Browse only. Use separate HPAK to install apps.");
+  details(p,fg,528,v->catalog_only?"Read-only. No install or download.":"Browse only. Use separate HPAK to install apps.");
  }else if(v->tab==PLZ_STORE_INBOX){
   details(p,fg,158,"Data-only Plaza optional packages");
   details(p,fg,208,"Copy .plzaddon or .plzpkg into addon-inbox/");
@@ -231,6 +237,6 @@ void plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle style,c
  button(p,(PlzRect){425,558,180,48},false,surf,fg,ac,"ZR Next");
  snprintf(b,sizeof b,"%zu / %zu pages",v->count?start/PAGE+1:0,(v->count+PAGE-1)/PAGE);txt(p,(PlzRect){222,558,200,48},20,fg,PLZ_TEXT_CENTER,b);
  txt(p,(PlzRect){40,610,1200,35},19,fg,PLZ_TEXT_LEFT,v->busy?"Optional data loading on background thread":v->notice);
- const char*buttons[]={(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"":v->tab==PLZ_STORE_INBOX?"A Inspect":"A Toggle","X Refresh",(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"Y Search":v->tab==PLZ_STORE_INSTALLED?"Y Remove":"",v->tab==PLZ_STORE_CATALOG?"+ Open HPAK":v->tab==PLZ_STORE_INSTALLED?"+ Rollback":"",(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"- Category":"","B Back"};
+ const char*buttons[]={(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"":v->tab==PLZ_STORE_INBOX?"A Inspect":"A Toggle","X Refresh",(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"Y Search":v->tab==PLZ_STORE_INSTALLED?"Y Remove":"",v->tab==PLZ_STORE_CATALOG&&!v->catalog_only?"+ Open HPAK":v->tab==PLZ_STORE_INSTALLED?"+ Rollback":"",(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"- Category":"","B Back"};
  for(size_t i=0;i<6;i++)if(*buttons[i]&&(i||v->tab!=PLZ_STORE_CATALOG))button(p,footer(i),false,surf,fg,ac,buttons[i]);
 }

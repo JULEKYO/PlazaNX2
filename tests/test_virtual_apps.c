@@ -14,29 +14,32 @@ static bool open_route(void*ctx,PlzVirtualAppRoute route){Capture*c=ctx;c->calls
 static size_t app_row(const PlzLibraryView*v,PlzVirtualAppId id){for(size_t i=0;i<v->count;i++){const PlzVirtualApp*a=plz_library_view_virtual(v,i);if(a&&a->id==id)return i;}return SIZE_MAX;}
 static void rmfile(const char*d,const char*n){char p[512];snprintf(p,sizeof p,"%s/%s",d,n);(void)unlink(p);}
 int main(void){
- static const PlzVirtualAppId ids[]={0x504c0001u,0x504c0002u,0x504c0003u,0x504c0005u};
- Capture c={0};assert(plz_virtual_app_count()==4&&!plz_virtual_app_at(4)&&!plz_virtual_app_find(PLZ_VAPP_THEMES));
- for(size_t i=0;i<4;i++){
+ static const PlzVirtualAppId ids[]={0x504c0001u,0x504c0002u,0x504c0003u,0x504c0005u,0x504c0007u,0x504c0004u};
+ Capture c={0};assert(plz_virtual_app_count()==6&&!plz_virtual_app_at(6)&&!plz_virtual_app_find(PLZ_VAPP_UPDATES));
+ for(size_t i=0;i<6;i++){
   const PlzVirtualApp*a=plz_virtual_app_at(i);assert(a&&a->id==ids[i]&&plz_virtual_app_find(a->id)==a&&plz_virtual_app_home_bit(a->id)==(1u<<i));
   assert(a->key[0]&&a->title[0]&&!strchr(a->key,'/')&&!strchr(a->key,':'));
  }
  assert(c.calls==0&&!plz_virtual_app_activate(0,false,open_route,&c)&&!plz_virtual_app_activate(ids[0],true,open_route,&c)&&c.calls==0);
- for(size_t i=0;i<4;i++){c.available=false;assert(!plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+1);c.available=true;assert(plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+2);}
+ for(size_t i=0;i<6;i++){c.available=false;assert(!plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+1);c.available=true;assert(plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+2);}
  char d[]="/tmp/plz-virtual-XXXXXX";assert(mkdtemp(d));
  unsigned mask=0;assert(plz_virtual_home_load(d,&mask)==PLZ_CONFIG_MISSING&&mask==0);
  assert(plz_virtual_home_save(d,3)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
- assert(plz_virtual_home_save(d,16)==PLZ_CONFIG_INVALID&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
+ assert(plz_virtual_home_save(d,64)==PLZ_CONFIG_INVALID&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
  assert(plz_virtual_home_save(d,15)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==15);
+ assert(plz_virtual_home_save(d,63)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==63);
  assert(plz_virtual_home_save(d,3)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
  PlzLibrary*l=plz_library_new(32);assert(l&&plz_entry_discover(l,"sdmc:/switch/real.nro","Physical",PLZ_HOME_BREW)==PLZ_OK);
  PlzLibraryView v;plz_library_view_init(&v);v.virtual_enabled=true;
- assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0)&&v.count==5);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0)&&v.count==7);
  size_t row=app_row(&v,PLZ_VAPP_MUSIC);assert(row!=SIZE_MAX&&!plz_library_view_entry(&v,l,row)&&!plz_library_view_folder(&v,l,row));
  assert(plz_library_view_search(&v,l,"time capsule",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_HISTORY)==0);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&v.count==1&&app_row(&v,PLZ_VAPP_MUSIC)==SIZE_MAX);
  v.virtual_home=mask;v.home_emulators=true;assert(plz_library_view_rebuild(&v,l)&&v.count==4&&plz_entry_count(l)==1&&plz_folder_count(l)==0);
  assert(plz_library_view_search(&v,l,"file manager",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_FILES)==0);
  assert(plz_library_view_search(&v,l,"system monitor",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_MONITOR)==0);
+ assert(plz_library_view_search(&v,l,"homebrew store",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_STORE)==0);
+ assert(plz_library_view_search(&v,l,"theme studio",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_THEMES)==0);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0));
  row=app_row(&v,PLZ_VAPP_MUSIC);assert(row!=SIZE_MAX&&plz_library_view_choose(&v,row));
  PlzNavigationState nav={0},loaded={0};assert(plz_navigation_capture(&v,l,&nav)&&nav.selected_virtual==PLZ_VAPP_MUSIC&&!nav.selected_folder&&!nav.identity[0]);
