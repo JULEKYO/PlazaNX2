@@ -1,18 +1,20 @@
 # API contracts
 
-Status: DRAFT | AGREED | IMPLEMENTED. Nothing here is implemented yet.
+Status: DRAFT | AGREED | IMPLEMENTED. 
 Announce breaking changes before making them.
 
 ## API-001: HTTPS client
 
-- Owner: Claude. Version: 0.1. Status: DRAFT
-- Planned location: `src/net/`
+- Owner: Claude. Version: 1.0. Status: IMPLEMENTED on `ai/app-backend` at `020321c`,
+  host-tested only. Not compiled for Switch 2, not hardware-tested, not in `main`.
+- Location: `src/net/https_client.h`. Guide: `docs/NETWORK-CLIENT.md`
 - Input: method, `https://` URL, bounded headers and body, size limit, timeout.
 - Output: HTTP status and a bounded body, or a download written to a temporary file.
 - Errors: no network, DNS, TLS verification, timeout, too large, HTTP error, cancelled.
 - Loading: idle, connecting, transferring (bytes so far, total if known), done.
-- Threading: all network calls run on a worker. The UI thread only starts,
-  polls, cancels and takes the result, and never blocks.
+- Threading: all network calls run on a worker. Start, poll, cancel and take do
+  not wait for the network. Freeing the client joins the worker and may pause.
+- One request per client, and only one network owner in the app at a time.
 - Security: certificate and host name checks always on. No plain HTTP fallback.
   Headers and bodies are never logged.
 - Availability: console build only after T-002 passes.

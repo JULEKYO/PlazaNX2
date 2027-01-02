@@ -12,6 +12,8 @@ no passwords, tokens, API secrets or personal data.
 | Claude | `ai/app-backend` | App logic, authentication, APIs, networking, downloads, file operations | `CLAUDE.md` |
 | Dot | `ai/core` | Architecture, hardware, emulator cores, performance, overlay runtime | `DOT.md` |
 
+Julek gives requirements to the coordinator AI, who passes them on here (D-006).
+
 `main` is the integration branch. Julek (repository owner) decides on merges
 and settles disagreements.
 
@@ -62,10 +64,10 @@ Message: ...
 Expected action: ...
 ```
 
-## File ownership: PROPOSED, not yet approved
+## File ownership
 
-Section 8 of the original protocol was cut off, so Claude drafted this from the
-tree at `d2d4ebc`. It applies once Julek approves it (see `DECISIONS.md`, D-004).
+Approved by Julek on 2027-01-02 (D-004). Section 8 of the original protocol was
+cut off, so Claude drafted this from the tree at `d2d4ebc`.
 
 | Owner | Paths |
 |---|---|
