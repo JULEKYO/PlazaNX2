@@ -34,6 +34,24 @@ bool plz_color_editor_adjust(PlzAppearance*a,const PlzColorEditor*e,int d){
  c->color[e->slot]=(color&~(255u<<shift))|((uint32_t)value<<shift);c->mask|=1u<<e->slot;return true;
 }
 void plz_color_editor_reset(PlzAppearance*a,const PlzColorEditor*e){if(a&&e&&(unsigned)a->style<PLZ_STYLE_COUNT)plz_custom_color_clear(&a->palettes[a->style],e->slot);}
+static const PlzRect color_save={65,619,355,50},color_reset={462,619,355,50},color_cancel={859,619,355,50};
+static PlzRect color_slot_rect(unsigned i){return(PlzRect){68,148+(int)i*85,498,69};}
+static PlzRect color_channel_rect(unsigned i){return(PlzRect){633,312+(int)i*82,565,53};}
+static PlzRect color_slider_rect(unsigned i){return(PlzRect){770,312+(int)i*82,335,53};}
+static bool color_hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
+PlzColorPointerAction plz_color_editor_pointer(PlzAppearance*a,PlzColorEditor*e,int x,int y){
+ if(!a||!e||(unsigned)a->style>=PLZ_STYLE_COUNT||(unsigned)e->slot>=PLZ_COLOR_COUNT||e->channel>=3)return PLZ_COLOR_POINTER_NONE;
+ if(color_hit(color_save,x,y))return PLZ_COLOR_POINTER_SAVE;
+ if(color_hit(color_reset,x,y))return PLZ_COLOR_POINTER_RESET;
+ if(color_hit(color_cancel,x,y))return PLZ_COLOR_POINTER_CANCEL;
+ for(unsigned i=0;i<PLZ_COLOR_COUNT;i++)if(color_hit(color_slot_rect(i),x,y)){e->slot=(PlzColorSlot)i;return PLZ_COLOR_POINTER_EDIT;}
+ for(unsigned i=0;i<3;i++)if(color_hit(color_channel_rect(i),x,y)){
+  e->channel=i;PlzRect bar=color_slider_rect(i);
+  if(color_hit(bar,x,y)){unsigned target=(unsigned)((x-bar.x)*255+(bar.w-1)/2)/(unsigned)(bar.w-1);uint32_t color=plz_theme_color(a->style,&a->palettes[a->style],e->slot);int current=(int)((color>>((2-i)*8))&255u);if((int)target!=current)(void)plz_color_editor_adjust(a,e,(int)target-current);}
+  return PLZ_COLOR_POINTER_EDIT;
+ }
+ return PLZ_COLOR_POINTER_NONE;
+}
 static void rect(const PlzPaint*p,int x,int y,int w,int h,int r,uint32_t c){p->rect(p->ctx,(PlzRect){x,y,w,h},r,c);}
 static void label(const PlzPaint*p,int x,int y,int w,int h,int size,uint32_t c,PlzTextAlign align,const char*s){p->text(p->ctx,(PlzRect){x,y,w,h},size,c,align,s);}
 void plz_color_editor_paint(const PlzAppearance*a,const PlzColorEditor*e,const PlzPaint*p){
@@ -46,7 +64,7 @@ void plz_color_editor_paint(const PlzAppearance*a,const PlzColorEditor*e,const P
  rect(p,0,0,1280,720,0,dark);label(p,58,18,1160,52,32,text,PLZ_TEXT_LEFT,"Customize menu colors");
  label(p,58,76,1160,30,18,dim,PLZ_TEXT_LEFT,plz_style_name(a->style));
  rect(p,52,126,530,465,18,surface);rect(p,606,126,622,465,18,surface);
- for(unsigned i=0;i<PLZ_COLOR_COUNT;i++){int y=148+(int)i*85;bool selected=i==(unsigned)e->slot;rect(p,68,y,498,69,12,selected?active:dark);
+ for(unsigned i=0;i<PLZ_COLOR_COUNT;i++){PlzRect slot=color_slot_rect(i);int y=slot.y;bool selected=i==(unsigned)e->slot;rect(p,slot.x,y,slot.w,slot.h,12,selected?active:dark);
   uint32_t tc=selected?dark:text,swatch=plz_theme_color(a->style,c,(PlzColorSlot)i);
   rect(p,81,y+12,68,45,7,swatch);label(p,161,y+7,282,32,20,tc,PLZ_TEXT_LEFT,n[i]);
   char code[20];snprintf(code,sizeof code,"#%06X",swatch);label(p,161,y+40,282,21,15,tc,PLZ_TEXT_LEFT,code);
@@ -54,13 +72,16 @@ void plz_color_editor_paint(const PlzAppearance*a,const PlzColorEditor*e,const P
  }
  uint32_t chosen=plz_theme_color(a->style,c,e->slot);rect(p,636,149,562,104,14,chosen);
  char code[20];snprintf(code,sizeof code,"#%06X",chosen);label(p,641,259,552,32,24,text,PLZ_TEXT_CENTER,code);
- for(unsigned i=0;i<3;i++){unsigned v=(chosen>>((2-i)*8))&255u;int y=312+(int)i*82;
+ for(unsigned i=0;i<3;i++){unsigned v=(chosen>>((2-i)*8))&255u;PlzRect bar=color_slider_rect(i);int y=bar.y;
   label(p,633,y,125,34,21,i==e->channel?active:text,PLZ_TEXT_LEFT,rgb[i]);
-  rect(p,770,y+8,335,19,10,dark);rect(p,770,y+8,(int)(335*v/255),19,10,chan[i]);
+  rect(p,bar.x,y+8,bar.w,19,10,dark);if(v)rect(p,bar.x,y+8,(int)((unsigned)bar.w*v/255),19,10,chan[i]);
+  int thumb=bar.x+(int)((unsigned)(bar.w-12)*v/255);rect(p,thumb,y+3,12,29,6,text);rect(p,thumb+3,y+6,6,23,3,i==e->channel?active:chan[i]);
   char value[8];snprintf(value,sizeof value,"%u",v);label(p,1120,y,81,34,20,text,PLZ_TEXT_RIGHT,value);
  }
- label(p,58,626,1160,42,19,text,PLZ_TEXT_CENTER,"Up/Down: color slot   L/R: RGB channel   Left/Right: adjust   X: reset slot");
- label(p,58,677,1160,25,15,dim,PLZ_TEXT_CENTER,"Palette changes apply to the selected menu style only");
+ rect(p,color_save.x,color_save.y,color_save.w,color_save.h,10,active);label(p,color_save.x,color_save.y,color_save.w,color_save.h,23,dark,PLZ_TEXT_CENTER,"A Save colors");
+ rect(p,color_reset.x,color_reset.y,color_reset.w,color_reset.h,10,surface);label(p,color_reset.x,color_reset.y,color_reset.w,color_reset.h,23,text,PLZ_TEXT_CENTER,"X Reset slot");
+ rect(p,color_cancel.x,color_cancel.y,color_cancel.w,color_cancel.h,10,surface);label(p,color_cancel.x,color_cancel.y,color_cancel.w,color_cancel.h,23,text,PLZ_TEXT_CENTER,"B Cancel");
+ label(p,58,677,1160,25,15,dim,PLZ_TEXT_CENTER,"Tap slider / Left-Right adjust | Up-Down slot | L/R channel | Current style only");
 }
 static uint32_t hash(const unsigned char*b,size_t n){uint32_t h=2166136261u;for(size_t i=0;i<n;i++){h^=b[i];h*=16777619u;}return h;}
 static void put(unsigned char*b,uint32_t n){for(unsigned i=0;i<4;i++)b[i]=(unsigned char)(n>>(8*i));}

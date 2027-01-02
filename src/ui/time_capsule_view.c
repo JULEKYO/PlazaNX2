@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: ISC */
 #include "time_capsule_view.h"
+#include "museum_articles.h"
 #include <stdio.h>
 #include <string.h>
 #define VIEW_WIDTH 1280
 static const PlzRect filters[]={{28,78,225,53},{263,78,245,53},{518,78,334,53},{862,78,390,53}};
 static const PlzRect prev={28,615,158,50},next={196,615,158,50},details={831,615,200,50},back={1041,615,211,50},reset={364,615,145,50};
+static const PlzRect timeline_toggle={891,15,361,49};
 static const PlzRect more={931,550,300,35};
 static PlzRect row_rect(size_t i){return (PlzRect){48,184+(int)i*82,520,74};}
 static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
@@ -39,11 +41,25 @@ void plz_history_view_media_observer(PlzHistoryView*v,PlzMuseumImageObserve fn,v
 void plz_history_view_dispose(PlzHistoryView*v){if(v){plz_museum_media_close(&v->media);v->active=false;}}
 static void enter_room(PlzHistoryView*v,unsigned room){
     if(room>PLZ_HISTORY_ROOMS)return;
-    v->room=room;v->entrance=false;v->source_details=false;v->month_index=0;
+    v->room=room;v->entrance=false;v->timeline=false;v->source_details=false;v->month_index=0;
     v->filter=(PlzHistoryFilter){.oldest_first=true};
     if(room<PLZ_HISTORY_ROOMS){v->entrance_focus=room;v->visited_rooms|=1u<<room;}
     (void)refresh(v,false);
 }
+/* A second, chronological browse axis; the existing filtered list is preserved. */
+static void timeline_open(PlzHistoryView*v){
+    const bool entrance=v->entrance;if(entrance)enter_room(v,PLZ_HISTORY_ROOMS);
+    v->timeline_from_entrance=entrance;v->timeline_previous_order=v->filter.oldest_first;
+    v->timeline=true;v->source_details=false;v->filter.oldest_first=true;(void)refresh(v,true);
+}
+static void timeline_leave(PlzHistoryView*v,bool back_to_origin){
+    bool entrance=back_to_origin&&v->timeline_from_entrance;v->timeline=false;v->source_details=false;
+    v->filter.oldest_first=v->timeline_previous_order;(void)refresh(v,true);v->timeline_from_entrance=false;
+    if(entrance){v->entrance=true;v->room=PLZ_HISTORY_ROOMS;}
+}
+static size_t timeline_start(const PlzHistoryView*v){size_t n=v->results.count;if(n<=5)return 0;size_t x=v->selected>2?v->selected-2:0;return x>n-5?n-5:x;}
+static PlzRect timeline_node(size_t i){return (PlzRect){40+(int)i*243,438,228,127};}
+static const char*room_short(unsigned room){static const char*const names[]={"Beginnings","Early ecosystem","Growing scene","Recent history"};return room<PLZ_HISTORY_ROOMS?names[room]:"All eras";}
 PlzHistoryViewResult plz_history_view_command(PlzHistoryView*v,PlzHistoryViewCommand cmd){
     if(!v||!v->active)return PLZ_HVIEW_CLOSE;
     if(v->media.active){
@@ -69,6 +85,15 @@ PlzHistoryViewResult plz_history_view_command(PlzHistoryView*v,PlzHistoryViewCom
         }
         (void)plz_museum_media_command(&v->media,c);return PLZ_HVIEW_STAY;
     }
+    if(v->timeline){
+        if(cmd==PLZ_HVIEW_TIMELINE||cmd==PLZ_HVIEW_ORDER_TOGGLE){timeline_leave(v,false);return PLZ_HVIEW_STAY;}
+        if(cmd==PLZ_HVIEW_BACK){if(v->source_details)v->source_details=false;else timeline_leave(v,true);return PLZ_HVIEW_STAY;}
+        if(cmd==PLZ_HVIEW_PLATFORM_NEXT||cmd==PLZ_HVIEW_SOURCE_DETAILS){if(v->results.count)v->source_details=!v->source_details;return PLZ_HVIEW_STAY;}
+        if(cmd==PLZ_HVIEW_LEFT)cmd=PLZ_HVIEW_UP;
+        if(cmd==PLZ_HVIEW_RIGHT)cmd=PLZ_HVIEW_DOWN;
+        /* Shoulder paging keeps its old meaning; no unadvertised filter mutations. */
+        if(cmd!=PLZ_HVIEW_UP&&cmd!=PLZ_HVIEW_DOWN&&cmd!=PLZ_HVIEW_PAGE_PREV&&cmd!=PLZ_HVIEW_PAGE_NEXT&&cmd!=PLZ_HVIEW_ACCEPT&&cmd!=PLZ_HVIEW_MEDIA)return PLZ_HVIEW_STAY;
+    }else if(cmd==PLZ_HVIEW_TIMELINE||(v->entrance&&cmd==PLZ_HVIEW_MONTH_NEXT)){timeline_open(v);return PLZ_HVIEW_STAY;}
     if(v->entrance){
         if(cmd==PLZ_HVIEW_BACK){v->active=false;return PLZ_HVIEW_CLOSE;}
         if(cmd==PLZ_HVIEW_ACCEPT){enter_room(v,v->entrance_focus);return PLZ_HVIEW_STAY;}
@@ -93,6 +118,7 @@ PlzHistoryViewResult plz_history_view_command(PlzHistoryView*v,PlzHistoryViewCom
     case PLZ_HVIEW_SOURCE_DETAILS:if(v->results.count)v->source_details=!v->source_details;break;
     case PLZ_HVIEW_ACCEPT:case PLZ_HVIEW_MEDIA:{const PlzHistoryEntry*e=plz_history_view_selected(v);if(e&&plz_museum_media_open(&v->media,e,v->media_root))plz_museum_media_observer(&v->media,v->media_observer,v->media_observer_ctx);break;}
     case PLZ_HVIEW_BACK:if(v->source_details)v->source_details=false;else{v->entrance=true;v->room=PLZ_HISTORY_ROOMS;v->filter=(PlzHistoryFilter){.oldest_first=true};v->month_index=0;(void)refresh(v,false);}break;
+    case PLZ_HVIEW_TIMELINE:break;
     case PLZ_HVIEW_RESET:v->filter=(PlzHistoryFilter){.oldest_first=true};v->month_index=0;v->source_details=false;(void)refresh(v,false);break;
     }
     return PLZ_HVIEW_STAY;
@@ -100,6 +126,16 @@ PlzHistoryViewResult plz_history_view_command(PlzHistoryView*v,PlzHistoryViewCom
 PlzHistoryViewResult plz_history_view_touch(PlzHistoryView*v,int x,int y){
     if(!v||!v->active)return PLZ_HVIEW_CLOSE;
     if(v->media.active){(void)plz_museum_media_touch(&v->media,x,y);return PLZ_HVIEW_STAY;}
+    if(hit(timeline_toggle,x,y))return plz_history_view_command(v,PLZ_HVIEW_TIMELINE);
+    if(v->timeline){
+        if(hit(prev,x,y))return plz_history_view_command(v,PLZ_HVIEW_PAGE_PREV);
+        if(hit(next,x,y))return plz_history_view_command(v,PLZ_HVIEW_PAGE_NEXT);
+        if(hit(details,x,y))return plz_history_view_command(v,PLZ_HVIEW_ACCEPT);
+        if(hit(back,x,y))return plz_history_view_command(v,PLZ_HVIEW_BACK);
+        if(hit((PlzRect){915,345,302,43},x,y))return plz_history_view_command(v,PLZ_HVIEW_SOURCE_DETAILS);
+        size_t first=timeline_start(v);for(size_t i=0;i<5&&first+i<v->results.count;i++)if(hit(timeline_node(i),x,y)){bool same=v->selected==first+i;v->selected=first+i;if(same)return plz_history_view_command(v,PLZ_HVIEW_ACCEPT);return PLZ_HVIEW_STAY;}
+        return PLZ_HVIEW_STAY;
+    }
     if(v->entrance){
         if(hit((PlzRect){945,615,307,50},x,y))return plz_history_view_command(v,PLZ_HVIEW_BACK);
         if(hit((PlzRect){28,615,455,50},x,y))return plz_history_view_command(v,PLZ_HVIEW_ACCEPT);
@@ -186,6 +222,37 @@ static void era_art(const PlzPaint*p,int x,int y,unsigned room,uint32_t a,uint32
         }
     }
 }
+static void timeline_paint(const PlzHistoryView*v,const PlzPaint*p,uint32_t bg,uint32_t surface,uint32_t fg,uint32_t accent,uint32_t muted){
+    char line[120];size_t n=v->results.count,start=timeline_start(v);const PlzHistoryEntry*e=plz_history_view_selected(v);
+    p->rect(p->ctx,(PlzRect){28,85,1224,315},18,surface);
+    label(p,(PlzRect){46,97,320,31},22,accent,"CHRONOLOGICAL GALLERY");
+    if(e){
+        unsigned room=room_for(e);snprintf(line,sizeof line,"ERA %02u / 04   %s",room+1,room_short(room));label(p,(PlzRect){46,138,322,29},19,fg,line);
+        p->rect(p->ctx,(PlzRect){46,171,292,153},12,bg);era_art(p,76,197,room,accent,surface,bg,muted);
+        label(p,(PlzRect){46,332,292,26},17,muted,"Original era illustration");
+        label(p,(PlzRect){46,361,292,26},17,accent,plz_museum_article(e->id)?"Extended article available":"Brief archive record");
+        if(strlen(e->utc)==21)snprintf(line,sizeof line,"%.10s to %.10s  |  Date range",e->utc,e->utc+11);else if(strlen(e->utc)==10)snprintf(line,sizeof line,"%.10s  |  Date of record",e->utc);else snprintf(line,sizeof line,"%.10s %.8s UTC",e->utc,e->utc+11);
+        label(p,(PlzRect){365,105,850,27},20,accent,line);
+        lines(p,e->title,365,136,850,36,32,fg,45,2,true);
+        snprintf(line,sizeof line,"%s | %s",plz_history_source_name(e->source),plz_history_evidence_name(e->evidence));label(p,(PlzRect){365,210,850,26},18,muted,line);
+        if(v->source_details)lines(p,e->url,365,245,850,25,18,fg,67,4,strncmp(e->url,"https://",8)!=0);else lines(p,e->summary,365,245,850,25,20,fg,62,4,true);
+        button(p,(PlzRect){915,345,302,43},bg,fg,v->source_details?"Y  Hide citation":"Y  Show citation");
+    }else{label(p,(PlzRect){46,150,1150,40},30,fg,"No exhibits match these filters");label(p,(PlzRect){46,215,1150,34},22,muted,"Return to the list to change the archive filters.");}
+    snprintf(line,sizeof line,"%s  |  Exhibits in record order, not to scale",v->room<PLZ_HISTORY_ROOMS?room_short(v->room):"All eras");label(p,(PlzRect){28,402,1224,28},18,muted,line);
+    p->rect(p->ctx,(PlzRect){31,581,1218,5},2,muted);
+    for(size_t i=0;i<5&&start+i<n;i++){
+        const PlzHistoryEntry*r=plz_history_at(v->results.index[start+i]);PlzRect q=timeline_node(i);bool selected=start+i==v->selected;
+        p->rect(p->ctx,q,12,selected?accent:surface);if(selected)p->rect(p->ctx,(PlzRect){q.x+3,q.y+3,q.w-6,q.h-6},10,surface);
+        snprintf(line,sizeof line,"%.10s",r->utc);label(p,(PlzRect){q.x+12,q.y+8,q.w-24,24},18,accent,line);
+        lines(p,r->title,q.x+12,q.y+35,q.w-24,24,19,fg,19,3,true);
+        snprintf(line,sizeof line,"ERA %02u%s",room_for(r)+1,selected?"  SELECTED":"");label(p,(PlzRect){q.x+12,q.y+104,q.w-24,20},14,selected?accent:muted,line);
+        p->rect(p->ctx,(PlzRect){q.x+q.w/2-2,565,4,18},2,selected?accent:muted);p->rect(p->ctx,(PlzRect){q.x+q.w/2-8,575,16,16},8,selected?accent:surface);
+    }
+    snprintf(line,sizeof line,"%zu / %zu exhibits",n?v->selected+1:0,n);p->text(p->ctx,(PlzRect){519,616,302,26},19,fg,PLZ_TEXT_CENTER,line);
+    p->rect(p->ctx,(PlzRect){532,650,276,6},3,muted);if(n)p->rect(p->ctx,(PlzRect){532,650,(int)(276*(v->selected+1)/n),6},3,accent);
+    button(p,prev,surface,fg,v->selected?"L Previous":"First exhibit");button(p,next,surface,fg,v->selected+1<n?"R Next":"Last exhibit");button(p,details,surface,fg,"A Open exhibit");button(p,back,surface,fg,"B Back");
+    p->text(p->ctx,(PlzRect){28,676,1224,32},17,muted,PLZ_TEXT_CENTER,"Left / Right Exhibit | L/R Jump 5 | A Read / Gallery | Y Citation | X List | B Back");
+}
 void plz_history_view_paint(const PlzHistoryView*v,const PlzPaint*p,PlzStyle style,const PlzCustomColors*pal){
     if(!v||!v->active||!p||!p->text||!p->rect)return;
     if(v->media.active){plz_museum_media_paint(&v->media,p,style,pal);return;}
@@ -195,7 +262,8 @@ void plz_history_view_paint(const PlzHistoryView*v,const PlzPaint*p,PlzStyle sty
     monument(p,28,12,accent,surface);
     label(p,(PlzRect){100,9,610,44},37,fg,"TIME CAPSULE");
     label(p,(PlzRect){103,49,600,26},17,muted,"THE DIGITAL MUSEUM  /  THE SWITCH 2 COMMUNITY");
-    p->text(p->ctx,(PlzRect){740,20,512,32},18,muted,PLZ_TEXT_RIGHT,"OFFLINE ARCHIVE  |  SOURCED EXHIBITS");
+    button(p,timeline_toggle,surface,fg,v->timeline?"R Stick   Return to list":v->entrance?"+   Explore timeline":"R Stick   Timeline");
+    if(v->timeline){timeline_paint(v,p,bg,surface,fg,accent,muted);return;}
     if(v->entrance){
         /* An original museum interior rendered with bounded solid geometry. */
         static const char *names[]={"The beginnings","Early ecosystem","Growing community","Recent history"};

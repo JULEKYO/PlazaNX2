@@ -7,6 +7,7 @@
 #include "organization_view.h"
 #include <pthread.h>
 #include "pc_runtime.h"
+#include "pc_runtime_view.h"
 #include "time_capsule_view.h"
 #include "store_view.h"
 #include "controller_status_view.h"
@@ -43,6 +44,7 @@ void __wrap_plz_org_paint_artwork(const PlzOrganization*o,const PlzLibrary*l,con
 #include "update_view.h"
 #include "plaza_catalog.h"
 static unsigned store_app_frames,store_hpak_frames,store_search_frames,store_category_frames,store_detail_frames,store_independent_detail_frames,store_page_frames,studio_frames,studio_grid_frames;static unsigned studio_palette_frames,studio_dark_preview,studio_touch_stage,studio_touch_frame,studio_touch_w,studio_touch_h;static bool store_ready;
+static bool pc_selected,pc_seen;static u64 pc_direction;static unsigned pc_return_frames;
 static unsigned addon_app_frames,addon_inbox_frames,addon_return_frames;static bool addon_selected,addon_ready;static u64 addon_direction;
 static bool store_selected,studio_selected,studio_toolbar_selected,studio_toolbar_active;static u64 store_direction,studio_direction;
 void __real_plz_store_view_paint(const PlzStoreView*,const PlzPaint*,PlzStyle,const PlzCustomColors*);
@@ -51,6 +53,14 @@ void __real_plz_settings_style_preview(const PlzPaint*,PlzRect,PlzStyle,const Pl
 void __wrap_plz_settings_style_preview(const PlzPaint*p,PlzRect r,PlzStyle st,const PlzCustomColors*c,const PlzLayoutSpec*l,const PlzVisualEntry*e,size_t n){if(r.x==642&&r.w==550){studio_frames++;if(l&&plz_layout_is_original_grid(l))studio_grid_frames++;}if(r.x==180&&r.w==300){studio_palette_frames++;if(plz_theme_color(st,c,PLZ_BG)==0x242528)studio_dark_preview++;}__real_plz_settings_style_preview(p,r,st,c,l,e,n);}
 
 static int mode(const char*);
+#include "appearance.h"
+static bool rgb_touch_mode(void){return mode("rgb_touch_save")||mode("rgb_touch_cancel");}
+static bool rgb_mouse_mode(void){return mode("rgb_mouse_save")||mode("rgb_mouse_cancel");}
+static bool rgb_mode(void){return rgb_touch_mode()||rgb_mouse_mode();}
+static bool rgb_save_mode(void){return mode("rgb_touch_save")||mode("rgb_mouse_save");}
+static unsigned rgb_frames,rgb_exact_frames,rgb_reset_frames,rgb_home_frames;static bool rgb_exit_requested,rgb_toolbar_ready;static int rgb_toolbar_x,rgb_toolbar_y;
+void __real_plz_color_editor_paint(const PlzAppearance*,const PlzColorEditor*,const PlzPaint*);
+void __wrap_plz_color_editor_paint(const PlzAppearance*a,const PlzColorEditor*e,const PlzPaint*p){if(rgb_mode()){rgb_frames++;const PlzCustomColors*c=&a->palettes[a->style];if(plz_theme_color(a->style,c,PLZ_BG)==0x80ff00)rgb_exact_frames++;if(rgb_exact_frames&&!(c->mask&(1u<<PLZ_BG)))rgb_reset_frames++;}__real_plz_color_editor_paint(a,e,p);}
 #include "direct_drag.h"
 static unsigned touch_pressed_frames,touch_released_frames,mouse_page_frames;
 static bool touch_test_mode(void){return mode("touch")||mode("touch_search_controls")||mode("touch_search")||mode("touch_music")||mode("touch_folder")||mode("touch_library")||mode("touch_cancel")||mode("touch_swipe")||mode("touch_hold")||mode("touch_compete");}
@@ -64,6 +74,13 @@ static bool mouse_search_mode(void){return mode("mouse_search")||mode("mouse_sea
 static unsigned search_next_frames,search_prev_frames,search_back_frames;
 static int typed_music_x,typed_music_y,typed_folder_x,typed_folder_y,typed_touch_w=1920,typed_touch_h=1080,library_touch_x,library_touch_y,search_toolbar_x,search_toolbar_y,search_result_y;
 static bool typed_music_ready,typed_folder_ready,library_touch_ready,search_toolbar_ready,search_touch_ready,search_touch_selected,search_touch_accept;
+/* Touch-only All library route observes real rendered Music identity and page
+ * arrows. A growing registry can place it outside the first viewport. */
+static bool library_all_visible,library_page_pending;
+static unsigned library_all_frames,library_arrow_taps,library_page_changes,library_music_taps,library_last_tap;
+static size_t library_start,library_prior_start,library_distance,library_prior_distance;
+static int library_page_x,library_page_y;
+
 void __real_plz_direct_drag_paint(PlzDirectDrag*,const PlzMenuLayout*,const PlzVisualEntry*,size_t,const PlzPaint*,PlzStyle,const PlzCustomColors*,uint64_t,unsigned,bool);
 void __wrap_plz_direct_drag_paint(PlzDirectDrag*d,const PlzMenuLayout*l,const PlzVisualEntry*e,size_t n,const PlzPaint*p,PlzStyle st,const PlzCustomColors*c,uint64_t now,unsigned duration,bool reduced){
  __real_plz_direct_drag_paint(d,l,e,n,p,st,c,now,duration,reduced);
@@ -84,7 +101,7 @@ void __wrap_plz_search_panel_paint(const PlzSearchPanel*q,const PlzLibraryView*v
  if(search_open_mode()&&!strcmp(q->text,"TEST")){size_t start=v->selected/PLZ_SEARCH_PAGE_ROWS*PLZ_SEARCH_PAGE_ROWS;for(size_t i=start;i<v->count&&i<start+PLZ_SEARCH_PAGE_ROWS;i++){const PlzEntry*e=plz_library_view_entry(v,l,i);if(e&&!strcmp(e->path,"sdmc:/switch/test.nro")){search_result_y=201+(int)(i-start)*58;search_touch_ready=true;if(q->focus==PLZ_SEARCH_FOCUS_RESULTS&&v->selected==i)search_touch_selected=true;break;}}}
  if(q->focus==PLZ_SEARCH_FOCUS_RESULTS)for(size_t i=0;i<v->count;i++){
   const PlzEntry*e=plz_library_view_entry(v,l,i);const PlzVirtualApp*a=plz_library_view_virtual(v,i);
-  bool target=mode("vapp_search_addons")?a&&a->id==PLZ_VAPP_ADDONS:mode("vapp_search_updates")?a&&a->id==PLZ_VAPP_UPDATES:mode("vapp_search_controller")?a&&a->id==PLZ_VAPP_CONTROLLER:mode("vapp_search_store")?a&&a->id==PLZ_VAPP_STORE:mode("vapp_search_studio")?a&&a->id==PLZ_VAPP_THEMES:mode("vapp_search_monitor")?a&&a->id==PLZ_VAPP_MONITOR:mode("vapp_search_files")?a&&a->id==PLZ_VAPP_FILES:e&&!strcmp(e->path,"sdmc:/switch/test.nro");
+  bool target=mode("vapp_search_pc")?a&&a->id==PLZ_VAPP_PC_CENTER:mode("vapp_search_addons")?a&&a->id==PLZ_VAPP_ADDONS:mode("vapp_search_updates")?a&&a->id==PLZ_VAPP_UPDATES:mode("vapp_search_controller")?a&&a->id==PLZ_VAPP_CONTROLLER:mode("vapp_search_store")?a&&a->id==PLZ_VAPP_STORE:mode("vapp_search_studio")?a&&a->id==PLZ_VAPP_THEMES:mode("vapp_search_monitor")?a&&a->id==PLZ_VAPP_MONITOR:mode("vapp_search_files")?a&&a->id==PLZ_VAPP_FILES:e&&!strcmp(e->path,"sdmc:/switch/test.nro");
   if(target){search_exact_selected=v->selected==i;search_exact_direction=i<v->selected?HidNpadButton_Up:i>v->selected?HidNpadButton_Down:0;
    if(mode("search")&&!strcmp(q->text,"T")){
     search_route_ready=true;search_target_distance=i<v->selected?v->selected-i:i-v->selected;
@@ -152,12 +169,13 @@ void __wrap_plz_diagnostics_view_paint(const PlzDiagnosticsView*v,const PlzDiagn
 static unsigned virtual_music_frames,virtual_history_frames,virtual_ui_step;
 static unsigned music_search_keyboard_frames,music_search_query_frames,music_search_closed_frames;
 static unsigned museum_article_frames,museum_gallery_frames,museum_zoom_frames,museum_video_frames;
+static unsigned museum_timeline_frames,museum_timeline_citation_frames,museum_timeline_max,museum_timeline_media_frames,museum_timeline_return_frames;
 static unsigned museum_room_focus_frames,museum_repeat_max,museum_pan_frames,museum_missing_frames,museum_pointer_frames;
 static bool music_selected,history_selected;static u64 music_direction,history_direction;
 void __real_plz_local_view_paint_art(const PlzLocalView*,const PlzLocalDeviceSnapshot*,unsigned,const PlzPaint*,PlzStyle,const PlzCustomColors*,const PlzAlbumThumb*,PlzAlbumState);
 void __wrap_plz_local_view_paint_art(const PlzLocalView*v,const PlzLocalDeviceSnapshot*d,unsigned vol,const PlzPaint*p,PlzStyle st,const PlzCustomColors*c,const PlzAlbumThumb*t,PlzAlbumState a){virtual_music_frames++;if(mode("touch_music")){if(v->keyboard)music_search_keyboard_frames++;if(!strcmp(v->browse.query,"A")){if(v->keyboard)music_search_query_frames++;else music_search_closed_frames++;}}__real_plz_local_view_paint_art(v,d,vol,p,st,c,t,a);}
 void __real_plz_history_view_paint(const PlzHistoryView*,const PlzPaint*,PlzStyle,const PlzCustomColors*);
-void __wrap_plz_history_view_paint(const PlzHistoryView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*c){virtual_history_frames++;
+void __wrap_plz_history_view_paint(const PlzHistoryView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*c){virtual_history_frames++;if(mode("time_capsule_timeline")){if(v->timeline){museum_timeline_frames++;if(v->source_details)museum_timeline_citation_frames++;if(v->selected>museum_timeline_max)museum_timeline_max=(unsigned)v->selected;if(v->media.active)museum_timeline_media_frames++;}else if(museum_timeline_frames&&v->entrance)museum_timeline_return_frames++;}
  if(v->entrance&&v->entrance_focus>0)museum_room_focus_frames++;
  if(!v->entrance&&!v->media.active&&v->selected>museum_repeat_max)museum_repeat_max=(unsigned)v->selected;
  if(v->media.active){if(v->media.tab==PLZ_MM_ARTICLE)museum_article_frames++;
@@ -218,7 +236,7 @@ void __wrap_plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,
   if(search_controls_mode()&&search_prev_frames)search_back_frames++;
   if(inventory_dialog_mode()&&inventory_dialog_frames){assert(l->selected<n&&e[l->selected].name&&!strcmp(e[l->selected].name,"Synthetic game"));inventory_postdismiss_frames++;}
   org_dock_active=l->dock_focus;org_fav_dock=l->toolbar&&l->dock_selected<l->toolbar->count&&!strcmp(l->toolbar->slot[l->dock_selected].label,"Favourites");org_folder_index=SIZE_MAX;org_folder_selected=false;studio_toolbar_active=l->dock_focus;studio_toolbar_selected=false;if(l->toolbar&&l->dock_selected<l->toolbar->count)studio_toolbar_selected=!strcmp(l->toolbar->slot[l->dock_selected].label,"Theme Studio");
-  size_t music_index=SIZE_MAX,history_index=SIZE_MAX,file_index=SIZE_MAX,monitor_index=SIZE_MAX,store_index=SIZE_MAX,studio_index=SIZE_MAX,controller_index=SIZE_MAX,updates_index=SIZE_MAX,addon_index=SIZE_MAX;addon_selected=false;music_selected=history_selected=file_selected=monitor_selected=store_selected=studio_selected=controller_selected=updates_selected=false;
+  size_t music_index=SIZE_MAX,history_index=SIZE_MAX,file_index=SIZE_MAX,monitor_index=SIZE_MAX,store_index=SIZE_MAX,studio_index=SIZE_MAX,controller_index=SIZE_MAX,updates_index=SIZE_MAX,addon_index=SIZE_MAX,pc_index=SIZE_MAX;pc_selected=false;addon_selected=false;music_selected=history_selected=file_selected=monitor_selected=store_selected=studio_selected=controller_selected=updates_selected=false;
   emu_selected=false;fixture_app_selected=false;fixture_index=SIZE_MAX;emu_index=SIZE_MAX;z1_index=z2_index=switch_index=alpha_index=SIZE_MAX;z1_selected=z2_selected=switch_selected=alpha_selected=false;
   for(size_t i=0;i<n;i++)if(e[i].name){
    if(e[i].folder_shape&&!strcmp(e[i].name,"A")){org_folder_index=i;org_folder_selected=l->selected==i;}
@@ -232,6 +250,7 @@ void __wrap_plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,
    if(e[i].symbol&&!strcmp(e[i].symbol,"FILES")){file_index=i;file_selected=l->selected==i;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"STORE")){store_index=i;store_selected=l->selected==i;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"THEMES")){studio_index=i;studio_selected=l->selected==i;}
+   if(e[i].symbol&&!strcmp(e[i].symbol,"PC_CENTER")){pc_index=i;pc_selected=l->selected==i;if(pc_seen&&pc_selected)pc_return_frames++;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"ADDONS")){addon_index=i;addon_selected=l->selected==i;if(addon_app_frames&&addon_selected)addon_return_frames++;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"UPDATES")){updates_index=i;updates_selected=l->selected==i;if(update_app_frames&&updates_selected)update_return_frames++;}
    if(e[i].symbol&&!strcmp(e[i].symbol,"CONTROLLER")){controller_index=i;controller_selected=l->selected==i;if(controller_roster_frames&&controller_selected&&l->category&&!strstr(l->category,"Diagnostics"))controller_return_frames++;}
@@ -239,13 +258,31 @@ void __wrap_plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,
    if(e[i].symbol&&!strcmp(e[i].symbol,"HISTORY")){history_index=i;history_selected=l->selected==i;}
   }
   typed_music_ready=music_index>=l->start&&music_index-l->start<l->visible;typed_folder_ready=org_folder_index>=l->start&&org_folder_index-l->start<l->visible;
+  if(mode("touch_library")){
+   library_all_visible=l->category&&!strncmp(l->category,"All ",4)&&music_index!=SIZE_MAX;
+   if(library_all_visible){
+    library_all_frames++;library_start=l->start;
+    library_distance=music_index<l->start?l->start-music_index:music_index>=l->start+l->visible?music_index-(l->start+l->visible-1):0;
+    if(library_page_pending&&library_start!=library_prior_start){
+     assert(library_distance<library_prior_distance);library_page_pending=false;library_page_changes++;
+    }
+    if(!typed_music_ready){
+     bool prev=music_index<l->start;
+     PlzRect arrow=prev?l->page_prev:l->page_next;
+     assert(arrow.w>0&&arrow.h>0&&(prev?l->start>0:l->start+l->visible<n));
+     library_page_x=(arrow.x+arrow.w/2)*typed_touch_w/1280;
+     library_page_y=(arrow.y+arrow.h/2)*typed_touch_h/720;
+     int direction=0;assert(plz_menu_page_touch(l,library_page_x,library_page_y,typed_touch_w,typed_touch_h,&direction)&&direction==(prev?-1:1));
+    }
+   }
+  }
   if(l->start>0&&mode("mouse_scroll"))mouse_page_frames++;
-  library_touch_ready=false;search_toolbar_ready=false;if(l->toolbar)for(unsigned j=0;j<l->toolbar->count;j++){PlzRect r=l->toolbar->slot[j].rect;if(!strcmp(l->toolbar->slot[j].label,"Library")){library_touch_x=(r.x+r.w/2)*typed_touch_w/1280;library_touch_y=(r.y+r.h/2)*typed_touch_h/720;library_touch_ready=true;}if(!strcmp(l->toolbar->slot[j].label,"Search")){search_toolbar_x=(r.x+r.w/2)*typed_touch_w/1280;search_toolbar_y=(r.y+r.h/2)*typed_touch_h/720;search_toolbar_ready=true;}}
+  library_touch_ready=false;search_toolbar_ready=false;rgb_toolbar_ready=false;if(rgb_mode()&&rgb_exit_requested)rgb_home_frames++;if(l->toolbar)for(unsigned j=0;j<l->toolbar->count;j++){PlzRect r=l->toolbar->slot[j].rect;if(!strcmp(l->toolbar->slot[j].label,"Library")){library_touch_x=(r.x+r.w/2)*typed_touch_w/1280;library_touch_y=(r.y+r.h/2)*typed_touch_h/720;library_touch_ready=true;}if(!strcmp(l->toolbar->slot[j].label,"Theme Studio")){rgb_toolbar_x=(r.x+r.w/2)*typed_touch_w/1280;rgb_toolbar_y=(r.y+r.h/2)*typed_touch_h/720;rgb_toolbar_ready=true;}if(!strcmp(l->toolbar->slot[j].label,"Search")){search_toolbar_x=(r.x+r.w/2)*typed_touch_w/1280;search_toolbar_y=(r.y+r.h/2)*typed_touch_h/720;search_toolbar_ready=true;}}
   if(typed_music_ready){PlzRect r=plz_menu_visual_tile_rect(l,music_index-l->start);typed_music_x=(r.x+r.w/2)*typed_touch_w/1280;typed_music_y=(r.y+r.h/2)*typed_touch_h/720;}
   if(typed_folder_ready){PlzRect r=plz_menu_visual_tile_rect(l,org_folder_index-l->start);typed_folder_x=(r.x+r.w/2)*typed_touch_w/1280;typed_folder_y=(r.y+r.h/2)*typed_touch_h/720;}
   fixture_pixel_ready=fixture_index>=l->start&&fixture_index-l->start<l->visible;
   if(fixture_pixel_ready){PlzRect r=plz_menu_visual_tile_rect(l,fixture_index-l->start);fixture_x=(r.x+r.w/2)*typed_touch_w/1280;fixture_y=(r.y+r.h/2)*typed_touch_h/720;}
-  fixture_direction=target_direction(l,n,fixture_index);emu_direction=target_direction(l,n,emu_index);z1_direction=target_direction(l,n,z1_index);z2_direction=target_direction(l,n,z2_index);switch_direction=target_direction(l,n,switch_index);alpha_direction=target_direction(l,n,alpha_index);music_direction=target_direction(l,n,music_index);history_direction=target_direction(l,n,history_index);file_direction=target_direction(l,n,file_index);monitor_direction=target_direction(l,n,monitor_index);controller_direction=target_direction(l,n,controller_index);updates_direction=target_direction(l,n,updates_index);addon_direction=target_direction(l,n,addon_index);store_direction=target_direction(l,n,store_index);studio_direction=target_direction(l,n,studio_index);org_folder_direction=target_direction(l,n,org_folder_index);if(virtual_ui_step>=13&&org_folder_selected&&l->category&&!strncmp(l->category,"Home",4)&&!strchr(l->category,'>'))org_root_restored=true;
+  fixture_direction=target_direction(l,n,fixture_index);emu_direction=target_direction(l,n,emu_index);z1_direction=target_direction(l,n,z1_index);z2_direction=target_direction(l,n,z2_index);switch_direction=target_direction(l,n,switch_index);alpha_direction=target_direction(l,n,alpha_index);music_direction=target_direction(l,n,music_index);history_direction=target_direction(l,n,history_index);file_direction=target_direction(l,n,file_index);monitor_direction=target_direction(l,n,monitor_index);controller_direction=target_direction(l,n,controller_index);updates_direction=target_direction(l,n,updates_index);addon_direction=target_direction(l,n,addon_index);pc_direction=target_direction(l,n,pc_index);store_direction=target_direction(l,n,store_index);studio_direction=target_direction(l,n,studio_index);org_folder_direction=target_direction(l,n,org_folder_index);if(virtual_ui_step>=13&&org_folder_selected&&l->category&&!strncmp(l->category,"Home",4)&&!strchr(l->category,'>'))org_root_restored=true;
  }
  if(l&&plz_menu_progress_visible(l->progress)){
   const PlzMenuProgress*m=l->progress;progress_frames++;
@@ -278,6 +315,17 @@ bool __real_plz_history_view_open(PlzHistoryView*);
 bool __wrap_plz_history_view_open(PlzHistoryView*v){history_opens++;return __real_plz_history_view_open(v);}
 static atomic_uint icon_periodic_wakes;static _Thread_local unsigned benchmark_worker;
 static atomic_uint runtime_reads;static atomic_int runtime_last;
+static unsigned pc_grid_frames,pc_detail_frames,pc_review_frames,pc_stream_frames,pc_desktop_frames;
+void __real_plz_runtime_view_paint(const PlzRuntimeView*,const PlzPaint*,PlzStyle,const PlzCustomColors*);
+void __wrap_plz_runtime_view_paint(const PlzRuntimeView*v,const PlzPaint*p,PlzStyle s,const PlzCustomColors*c){if(v->catalog_only){pc_seen=true;
+ assert(v->stage!=PLZ_RTV_HANDOFF&&v->stage!=PLZ_RTV_RECHECKING);
+ if(v->stage==PLZ_RTV_LIST)pc_grid_frames++;
+ else if(v->catalog_index==9)pc_stream_frames++;
+ else if(v->catalog_index==10)pc_desktop_frames++;
+ else if(v->stage==PLZ_RTV_REVIEWED)pc_review_frames++;
+ else if(v->stage==PLZ_RTV_DETAIL)pc_detail_frames++;
+ }__real_plz_runtime_view_paint(v,p,s,c);}
+
 PlzRuntimeResult __real_plz_runtime_review_root(const char*,PlzRuntimeKind,const char*,const char*,PlzRuntimeCancel,void*,PlzRuntimeReview*);
 PlzRuntimeResult __wrap_plz_runtime_review_root(const char*r,PlzRuntimeKind k,const char*n,const char*a,PlzRuntimeCancel c,void*x,PlzRuntimeReview*out){PlzRuntimeResult result=__real_plz_runtime_review_root(r,k,n,a,c,x,out);atomic_store(&runtime_last,(int)result);atomic_fetch_add(&runtime_reads,1);return result;}
 PlzPlugins*__real_plz_plugins_new(const char*);
@@ -381,7 +429,7 @@ void framebufferEnd(Framebuffer*f){
  }
  unsigned char*p=f->pixels;
  /* Optional synthetic-only framebuffer captures from this test driver. */
- const char*out=getenv("PLZ_PREVIEW_DIR");const char*shot=(mode("studio_palette_cancel")||mode("studio_palette_apply")||mode("studio_palette_touch"))&&studio_dark_preview==1?"studio-dark-preview":mode("vapp_shop_library")&&virtual_ui_step==2&&store_ready?"store-grid":mode("vapp_shop_library")&&virtual_ui_step==3&&store_independent_detail_frames?"store-detail":mode("vapp_shop_library")&&virtual_ui_step==8&&store_search_frames?"store-search":mode("theme_assets_touch")&&ends==7?"theme-assets-ready":mode("theme_assets_touch")&&ends==13?"theme-assets-invalid":mode("themegrid")&&ends==1?"settings":mode("themegrid")&&ends==3?"style-preview":mode("preview_demo")&&ends==13?"style-preview-library":mode("access_reset_cancel")&&ends==7?"category-reset":NULL;
+ const char*out=getenv("PLZ_PREVIEW_DIR");const char*shot=mode("runtime_catalog")&&ends==8?"pc-center-grid":mode("runtime_catalog")&&ends==20?"pc-center-review":mode("runtime_catalog")&&ends==30?"pc-center-stream":mode("runtime_catalog")&&ends==34?"pc-center-desktop":(mode("studio_palette_cancel")||mode("studio_palette_apply")||mode("studio_palette_touch"))&&studio_dark_preview==1?"studio-dark-preview":mode("vapp_shop_library")&&virtual_ui_step==2&&store_ready?"store-grid":mode("vapp_shop_library")&&virtual_ui_step==3&&store_independent_detail_frames?"store-detail":mode("vapp_shop_library")&&virtual_ui_step==8&&store_search_frames?"store-search":mode("theme_assets_touch")&&ends==7?"theme-assets-ready":mode("theme_assets_touch")&&ends==13?"theme-assets-invalid":mode("themegrid")&&ends==1?"settings":mode("themegrid")&&ends==3?"style-preview":mode("preview_demo")&&ends==13?"style-preview-library":mode("access_reset_cancel")&&ends==7?"category-reset":NULL;
  if(out&&*out&&shot){char path[1024];int n=snprintf(path,sizeof path,"%s/%s.ppm",out,shot);assert(n>0&&n<(int)sizeof path);FILE*file=fopen(path,"wb");assert(file);fprintf(file,"P6\n%u %u\n255\n",f->width,f->height);for(u32 yy=0;yy<f->height;yy++)for(u32 xx=0;xx<f->width;xx++)assert(fwrite(p+(size_t)yy*f->stride+(size_t)xx*4,1,3,file)==3);assert(!fclose(file));}
  if(mode("theme_assets_touch")){
   unsigned char*q=p+(size_t)(220*f->height/720)*f->stride+(size_t)(1030*f->width/1280)*4;
@@ -433,6 +481,7 @@ void framebufferEnd(Framebuffer*f){
 }
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
+ if(mode("vapp_pc_library")||mode("vapp_pc_resume")||mode("vapp_search_pc")||mode("vapp_pc_toolbar_open")){assert(pc_grid_frames&&!loads&&!system_launches);if(mode("vapp_pc_library")||mode("vapp_pc_resume"))assert(pc_detail_frames&&pc_review_frames>=2&&pc_return_frames&&atomic_load(&runtime_reads)==1);puts("VAPP PC Gaming Center opened");}
  if(mode("vapp_addons_library")||mode("vapp_addons_resume")||mode("vapp_search_addons")||mode("vapp_addons_toolbar_open")){assert(addon_app_frames&&!store_app_frames&&!loads&&!system_launches);if(mode("vapp_addons_library")||mode("vapp_addons_resume"))assert(addon_inbox_frames&&addon_return_frames);puts("VAPP Add-on Manager opened");}
  if(mode("vapp_updates_library")||mode("vapp_updates_resume")||mode("vapp_search_updates")||mode("vapp_updates_toolbar_open")){assert(update_app_frames&&!update_legacy_frames&&!loads&&!system_launches);if(mode("vapp_updates_library")||mode("vapp_updates_resume"))assert(update_results&&update_return_frames);printf("VAPP Update Center opened frames=%u results=%u return=%u\n",update_app_frames,update_results,update_return_frames);}
  if(mode("vapp_controller_library")||mode("vapp_controller_resume")||mode("vapp_search_controller")||mode("vapp_controller_toolbar_open")){assert(controller_roster_frames&&controller_queries>=9&&controller_power_queries>=2&&!loads&&!system_launches);if(mode("vapp_controller_library")||mode("vapp_controller_resume"))assert(controller_return_frames&&controller_test_frames>=2);printf("VAPP Controller Manager opened roster=%u test=%u return=%u\n",controller_roster_frames,controller_test_frames,controller_return_frames);}
@@ -442,10 +491,12 @@ void framebufferClose(Framebuffer*f){
  if(mode("runtime_doom_bad_hash"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_NRO_HASH_MISMATCH);
  if(mode("runtime_doom_bad_wad"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_INVALID_WAD);
  if(mode("runtime_doom_aux"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_AUX_MISSING);
+ if(mode("runtime_catalog")){assert(pc_grid_frames&&pc_detail_frames&&pc_review_frames>=2&&pc_stream_frames&&pc_desktop_frames&&atomic_load(&runtime_reads)==1&&!loads&&!system_launches);puts("PC_CENTER read-only review and separate streaming/desktop cards");}
  if(mode("runtime_open")||mode("runtime_changed"))assert(atomic_load(&runtime_reads)==2);
  if(mode("runtime_missing"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_MARKER_MISSING);
  if(mode("runtime_cancel"))assert(atomic_load(&runtime_reads)==1);
  if(mode("time_capsule")){assert(history_opens==1&&loads==0);puts("TIME_CAPSULE verified offline UI opened");}
+ if(mode("time_capsule_timeline")){assert(history_opens==1&&!loads&&!system_launches&&museum_timeline_frames&&museum_timeline_max>=7&&museum_timeline_citation_frames&&museum_timeline_media_frames&&museum_timeline_return_frames);puts("TIME_CAPSULE_TIMELINE chronology media return verified");}
  if(mode("time_capsule_media")){assert(history_opens==1&&!loads&&!system_launches&&museum_article_frames&&museum_gallery_frames&&museum_zoom_frames&&museum_video_frames);puts("TIME_CAPSULE_MEDIA article gallery zoom video unavailable verified");}
  if(mode("time_capsule_controller")){assert(history_opens==1&&!loads&&!system_launches&&museum_room_focus_frames&&museum_repeat_max>=3&&museum_article_frames&&museum_gallery_frames&&museum_zoom_frames&&museum_pan_frames&&museum_missing_frames&&museum_video_frames&&museum_pointer_frames>10);printf("TIME_CAPSULE_CONTROLLER analog repeat=%u pointer-active=%u gallery pan=%u missing=%u\n",museum_repeat_max,museum_pointer_frames,museum_pan_frames,museum_missing_frames);}
  if(mode("idle_artwork")){unsigned wakes=atomic_load(&icon_periodic_wakes);printf("ICON idle poll calls=%u\n",wakes);if(!getenv("PLZ_EXPECT_POLL"))assert(wakes==0);}
@@ -467,6 +518,7 @@ void framebufferClose(Framebuffer*f){
  if(mode("vapp_shop_library")||mode("vapp_shop_resume")){assert(store_app_frames>=7&&store_hpak_frames>=3&&store_search_frames>=2&&store_category_frames&&store_detail_frames&&store_independent_detail_frames&&store_page_frames&&studio_frames>=1&&!loads&&!system_launches);if(mode("vapp_shop_library"))assert(studio_grid_frames);puts("VAPP_SHOP real independent/local catalog and Theme Studio");}
  if(mode("vapp_store_toolbar_open")||mode("vapp_search_store")){assert(store_app_frames&&!loads&&!system_launches);puts("VAPP Store read-only opened");}
  if(mode("vapp_studio_toolbar_open")||mode("vapp_search_studio")){assert(studio_frames&&!loads&&!system_launches);puts("VAPP Theme Studio opened");}
+ if(rgb_mode()){assert(rgb_frames&&rgb_exact_frames>=2&&rgb_reset_frames&&rgb_home_frames&&touch_pressed_frames>=10&&!rescan_requests&&!loads&&!system_launches);printf("RGB_POINTER exact=%u reset=%u home=%u press=%u\n",rgb_exact_frames,rgb_reset_frames,rgb_home_frames,touch_pressed_frames);}
  if(mode("studio_palette_cancel")||mode("studio_palette_apply")||mode("studio_palette_touch")){assert(studio_frames&&studio_palette_frames>=3&&studio_dark_preview&&!rescan_requests&&!loads&&!system_launches);printf("STUDIO_PALETTE previews=%u dark=%u touch=%u\n",studio_palette_frames,studio_dark_preview,studio_touch_stage);if(mode("studio_palette_touch"))assert(studio_touch_stage==2);}
  if(mode("vapp_search_monitor")){assert(monitor_app_frames&&!loads&&!system_launches);puts("VAPP search monitor opened");}
  if(mode("vapp_search_files")){assert(file_app_frames&&file_search_frames&&file_query_frames&&file_filtered_frames&&file_sorted_frames&&file_info_frames&&file_root_frames&&!loads&&!system_launches);puts("VAPP search files opened; filename, filter, sort, metadata and root verified");}
@@ -475,6 +527,7 @@ void framebufferClose(Framebuffer*f){
  if(mode("vapp_monitor_toolbar_open")){assert(monitor_app_frames&&!loads&&!system_launches);puts("VAPP System Monitor toolbar opened");}
  if(mode("rom_virtual_home")){assert(emu_home_frames&&emu_grid_frames&&!loads&&!system_launches);printf("VIRTUAL HOME folder frames=%u grid frames=%u\n",emu_home_frames,emu_grid_frames);}
  if(touch_test_mode()||mouse_search_mode()){assert(touch_pressed_frames);if(mode("touch"))assert(loads==1);else if(search_open_mode())assert(search_touch_selected&&search_touch_accept&&loads==1);else if(search_controls_mode())assert(search_next_frames&&search_prev_frames&&search_back_frames&&!loads&&!system_launches);else if(mode("touch_music")||mode("touch_folder")||mode("touch_library"))assert(virtual_music_frames&&!loads&&!system_launches);else assert(!loads&&!system_launches);printf("TOUCH verified press=%u release=%u\n",touch_pressed_frames,touch_released_frames);}
+ if(mode("touch_library")){assert(library_all_frames&&library_music_taps==1&&library_arrow_taps==library_page_changes&&!library_page_pending&&virtual_music_frames&&!loads&&!system_launches);printf("TOUCH_LIBRARY All frames=%u page taps=%u Music taps=%u\n",library_all_frames,library_arrow_taps,library_music_taps);}
  if(mode("touch_music")){assert(music_search_keyboard_frames&&music_search_query_frames&&music_search_closed_frames&&!loads&&!system_launches);printf("MUSIC_SEARCH_TOUCH keyboard=%u query=%u closed=%u\n",music_search_keyboard_frames,music_search_query_frames,music_search_closed_frames);}
  if(mode("mouse_scroll")){assert(mouse_page_frames&&!loads&&!system_launches);puts("MOUSE scroll actual page changed");}
  if(mode("mouse")||mode("joymouse")){assert(touch_pressed_frames&&loads==1);puts("POINTER hover and click verified");}
@@ -529,6 +582,7 @@ static const char*script(void){
  if(mode("time_capsule"))return "PUADAABBBB";
  if(mode("time_capsule_media"))return "PUADAAA>Ar>BBB";
  if(mode("time_capsule_controller"))return "PUADAkjrlAm..iiA>Akizq>BBBBB";
+ if(mode("time_capsule_timeline"))return "PUADA+r.r>YA.B.B.B...";
  if(mode("overlay_save"))return "PUUADDDArDrDrDlABB";
  if(mode("overlay_cancel"))return "PUUADDDAXBBB";
  if(mode("overlay_defaults"))return "PUUADDDAXABB";
@@ -548,6 +602,8 @@ static const char*script(void){
  if(mode("rom_repin"))return ".......DAUA..........Az................";
  if(mode("rom_search"))return ".......DAUA..........XA+Yz................";
  if(mode("rom_toolbar_assign"))return "PDDDDDDDDAAA>DDDA";
+ if(mode("vapp_pc_toolbar_assign"))return "PDDDDDDDDAAA>>DDDA";
+ if(mode("vapp_pc_toolbar_open"))return ".......DA....B";
  if(mode("vapp_addons_toolbar_assign"))return "PDDDDDDDDAAA>>DDA";
  if(mode("vapp_addons_toolbar_open"))return ".......DA....B";
  if(mode("vapp_updates_toolbar_assign"))return "PDDDDDDDDAAA>>DA";
@@ -571,6 +627,7 @@ static const char*script(void){
 
  if(mode("runtime_doom_open")||mode("runtime_doom_changed"))return "PUUAUUADDDDDDDDAA.......A...........";
  if(mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux"))return "PUUAUUADDDDDDDDAA...................";
+ if(mode("runtime_catalog"))return "PUUAUUAXAA............A.BB>DA.B rA.BB........";
  if(mode("runtime_open")||mode("runtime_changed"))return "PUUAUUAAA.......A...........";
  if(mode("runtime_missing"))return "PUUAUUAAA...............";
  if(mode("runtime_cancel"))return "PUUAUUAAA.......B...........";
@@ -654,7 +711,7 @@ static u64 script_key(const char*s,unsigned frame){for(;*s;s++){if(*s==' ')conti
 static bool virtual_pin_confirm_pending;
 static u64 virtual_pin_command(bool pin){if(!pin)return 0;virtual_pin_confirm_pending=true;return HidNpadButton_Y;}
 u64 padGetButtonsDown(PadState*p){
- if(touch_test_mode()||mouse_search_mode()||mode("mouse_scroll"))return 0;
+ if(rgb_mode()||touch_test_mode()||mouse_search_mode()||mode("mouse_scroll"))return 0;
  if(typed_drag_mode()){
   if(p->frame<7||mode("vapp_drag_touch")||mode("vapp_drag_mouse"))return 0;
   switch(typed_drag_phase){
@@ -762,6 +819,24 @@ u64 padGetButtonsDown(PadState*p){
   if(!virtual_ui_step){if(!studio_toolbar_active)return HidNpadButton_Down;if(!studio_toolbar_selected)return HidNpadButton_Right;virtual_ui_step++;return HidNpadButton_A;}
   if(virtual_ui_step==1&&studio_frames){virtual_ui_step++;return HidNpadButton_B;}
   return 0;
+ }
+ if(mode("vapp_search_pc")){
+  if(p->frame<=14)return script_key("......MDDrAY",p->frame);
+  if(!virtual_ui_step){if(!search_exact_selected)return search_exact_direction;virtual_ui_step++;return HidNpadButton_A;}
+  if(virtual_ui_step==1&&pc_grid_frames){virtual_ui_step++;return HidNpadButton_B;}return 0;
+ }
+ if(mode("vapp_pc_library")||mode("vapp_pc_resume")){
+  bool pin=mode("vapp_pc_library");if(pin&&p->frame<=10)return script_key("......DADA",p->frame);if(!pin&&p->frame<7)return 0;
+  switch(virtual_ui_step){
+  case 0:if(!pc_selected)return pc_direction;virtual_ui_step++;return virtual_pin_command(pin);
+  case 1:virtual_ui_step++;return HidNpadButton_A;
+  case 2:if(!pc_grid_frames)return 0;virtual_ui_step++;return HidNpadButton_A;
+  case 3:if(!pc_detail_frames)return 0;virtual_ui_step++;return HidNpadButton_A;
+  case 4:if(!pc_review_frames)return 0;virtual_ui_step++;return HidNpadButton_A;
+  case 5:if(pc_review_frames<2)return 0;virtual_ui_step++;return HidNpadButton_B;
+  case 6:virtual_ui_step++;return HidNpadButton_B;
+  case 7:virtual_ui_step++;return HidNpadButton_B;
+  default:return 0;}
  }
  if(mode("vapp_search_addons")){
   if(p->frame<=10)return script_key("......MAY",p->frame);
@@ -951,9 +1026,9 @@ bool appletMainLoop(void){
  if(mode("theme_assets_touch")){svcSleepThread(12000000);if(loops==7){FILE*f=fopen("sdmc:/switch/Plaza-NX2/themes/Switch2/background.png","wb");assert(f&&fwrite("BAD",1,3,f)==3&&!fclose(f));}}
  if(mode("idle_artwork"))svcSleepThread(8000000);
  if(mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")){svcSleepThread(15000000);if(mode("runtime_doom_changed")&&loops==23){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/doom/default.cfg","ab");assert(f&&fputc(77,f)!=EOF&&!fclose(f));}}
- if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
+ if(mode("vapp_pc_library")||mode("vapp_pc_resume")||mode("runtime_catalog")||mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(mode("vapp_addons_library")||mode("vapp_addons_resume")||mode("vapp_updates_library")||mode("vapp_updates_resume")||local_update_mode()||rom_mode()||stream_mode()||mode("local_player")||mode("local_playlist")||mode("album_player")||mode("audio")||mode("icon")||mode("customicon")||mode("artwork_info")||mode("artwork_corrupt")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(mode("studio_palette_cancel")||mode("studio_palette_apply")||mode("studio_palette_touch")?40u:typed_drag_mode()?55u:(touch_test_mode()&&!mode("touch"))||mouse_search_mode()?44u:mode("mouse_scroll")?20u:mode("time_capsule_controller")?28u:mode("vapp_toolbar_assign")||mode("vapp_music_toolbar_assign")||mode("vapp_files_toolbar_assign")||mode("vapp_monitor_toolbar_assign")||mode("vapp_store_toolbar_assign")||mode("vapp_controller_toolbar_assign")||mode("vapp_updates_toolbar_assign")||mode("vapp_addons_toolbar_assign")?32u:mode("vapp_studio_toolbar_open")?30u:mode("vapp_org_move")||mode("vapp_org_resume")||mode("vapp_org_favourites")||mode("vapp_org_delete")?80u:mode("vapp_shop_library")||mode("vapp_shop_resume")?120u:mode("vapp_search_store")||mode("vapp_search_studio")||mode("vapp_search_controller")||mode("vapp_search_updates")||mode("vapp_search_addons")?45u:mode("vapp_addons_library")||mode("vapp_addons_resume")||mode("vapp_updates_library")||mode("vapp_updates_resume")||mode("vapp_controller_library")||mode("vapp_controller_resume")||mode("vapp_tools_library")||mode("vapp_tools_resume")?65u:mode("vapp_search_files")?70u:mode("vapp_search_monitor")?45u:mode("vapp_library")||mode("vapp_resume")?45u:mode("card_retry")?20u:mode("artwork_info")||mode("artwork_corrupt")?38u:mode("browser_selected")?600u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ return ++loops<=(rgb_mode()?60u:mode("studio_palette_cancel")||mode("studio_palette_apply")||mode("studio_palette_touch")?40u:typed_drag_mode()?55u:(touch_test_mode()&&!mode("touch"))||mouse_search_mode()?44u:mode("mouse_scroll")?20u:mode("time_capsule_timeline")?24u:mode("time_capsule_controller")?28u:mode("vapp_toolbar_assign")||mode("vapp_music_toolbar_assign")||mode("vapp_files_toolbar_assign")||mode("vapp_monitor_toolbar_assign")||mode("vapp_store_toolbar_assign")||mode("vapp_controller_toolbar_assign")||mode("vapp_updates_toolbar_assign")||mode("vapp_addons_toolbar_assign")||mode("vapp_pc_toolbar_assign")?32u:mode("vapp_studio_toolbar_open")?30u:mode("vapp_org_move")||mode("vapp_org_resume")||mode("vapp_org_favourites")||mode("vapp_org_delete")?80u:mode("vapp_shop_library")||mode("vapp_shop_resume")?120u:mode("vapp_search_store")||mode("vapp_search_studio")||mode("vapp_search_controller")||mode("vapp_search_updates")||mode("vapp_search_addons")||mode("vapp_search_pc")?45u:mode("vapp_pc_library")||mode("vapp_pc_resume")||mode("vapp_addons_library")||mode("vapp_addons_resume")||mode("vapp_updates_library")||mode("vapp_updates_resume")||mode("vapp_controller_library")||mode("vapp_controller_resume")||mode("vapp_tools_library")||mode("vapp_tools_resume")?65u:mode("vapp_search_files")?70u:mode("vapp_search_monitor")?45u:mode("vapp_library")||mode("vapp_resume")?45u:mode("card_retry")?20u:mode("artwork_info")||mode("artwork_corrupt")?38u:mode("browser_selected")?600u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_catalog")?65u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
 bool envHasNextLoad(void){return mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")||mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||search_open_mode()||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
@@ -1030,7 +1105,7 @@ Result fsOpenSdCardFileSystem(FsFileSystem*s){assert(mode("system"));sd_opens++;
 void fsFsClose(FsFileSystem*s){assert(s->open);s->open=0;sd_closes++;}
 Result fsFsGetTotalSpace(FsFileSystem*s,const char*p,s64*v){assert(s->open&&!strcmp(p,"/"));sd_reads++;*v=2000;return 0;}
 Result fsFsGetFreeSpace(FsFileSystem*s,const char*p,s64*v){assert(s->open&&!strcmp(p,"/"));sd_reads++;*v=500;return 0;}
-u64 armGetSystemTick(void){return loops*(mode("dock_focus_motion")?UINT64_C(16000000):mode("hotstuck")?UINT64_C(20000000000):mode("mouse")||mode("joymouse")||touch_test_mode()||mouse_search_mode()||mode("mouse_scroll")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
+u64 armGetSystemTick(void){return loops*(mode("dock_focus_motion")?UINT64_C(16000000):mode("hotstuck")?UINT64_C(20000000000):mode("mouse")||mode("joymouse")||touch_test_mode()||mouse_search_mode()||rgb_mode()||mode("mouse_scroll")?UINT64_C(100000000):UINT64_C(1000000000));}u64 armTicksToNs(u64 t){return t;}
 
 /* Real host worker threads and recording audio service doubles. */
 static void*start_thread(void*ctx){Thread*t=ctx;benchmark_worker=t->benchmark_worker;if(benchmark_worker==2){atomic_fetch_add(&selected_browser_delayed_workers,1);svcSleepThread(120000000);}t->entry(t->arg);return NULL;}
@@ -1060,7 +1135,20 @@ void padPointerUpdate(PadPointer*p,const PadState*pad){if(mode("time_capsule_con
 u32 padPointerGetButtonsDown(const PadPointer*p){return p->buttons_cur&~p->buttons_old;}
 void padPointerExit(PadPointer*p){(void)p;assert(mode("joymouse")||mode("time_capsule_controller"));}
 void hidInitializeMouse(void){assert(!mode("recovery"));}
-size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if((!mode("mouse")&&!mode("mouse_scroll")&&!mode("vapp_drag_mouse")&&!mode("touch_compete")&&!mouse_search_mode())||loops<3)return 0;memset(m,0,sizeof*m);m->attributes=HidMouseAttribute_IsConnected;m->sampling_number=loops;if(mode("touch_compete")){if(loops==3){m->delta_x=1270*typed_touch_w/1280-typed_touch_w/2;m->delta_y=710*typed_touch_h/720-typed_touch_h/2;}if(loops>=6&&loops<=9)m->buttons=1;return 1;}if(mouse_search_mode()){
+static bool rgb_point(int*x,int*y){int lx=0,ly=0;
+ if(loops==7){assert(rgb_toolbar_ready);*x=rgb_toolbar_x;*y=rgb_toolbar_y;return true;}
+ if(loops==11){assert(studio_frames);lx=425;ly=655;}
+ else if(loops==15||loops==31){assert(rgb_frames);lx=937;ly=339;}
+ else if(loops==19||loops==35){lx=1104;ly=421;}
+ else if(loops==23||loops==39){lx=770;ly=503;}
+ else if(loops==27){assert(rgb_exact_frames);lx=640;ly=644;}
+ else if(loops==43){assert(rgb_reset_frames&&rgb_exact_frames>=2);lx=rgb_save_mode()?200:1000;ly=644;}
+ else if(loops==47){rgb_exit_requested=true;lx=1100;ly=655;}
+ if(!lx)return false;
+ *x=(lx*typed_touch_w+1279)/1280;*y=(ly*typed_touch_h+719)/720;return true;
+}
+
+size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if((!mode("mouse")&&!mode("mouse_scroll")&&!mode("vapp_drag_mouse")&&!mode("touch_compete")&&!mouse_search_mode()&&!rgb_mouse_mode())||loops<3)return 0;memset(m,0,sizeof*m);m->attributes=HidMouseAttribute_IsConnected;m->sampling_number=loops;if(rgb_mouse_mode()){static int ox,oy;if(loops==3){ox=typed_touch_w/2;oy=typed_touch_h/2;}int x,y;if(rgb_point(&x,&y)){m->delta_x=x-ox;m->delta_y=y-oy;m->buttons=1;ox=x;oy=y;}return 1;}if(mode("touch_compete")){if(loops==3){m->delta_x=1270*typed_touch_w/1280-typed_touch_w/2;m->delta_y=710*typed_touch_h/720-typed_touch_h/2;}if(loops>=6&&loops<=9)m->buttons=1;return 1;}if(mouse_search_mode()){
  static int oldx,oldy;if(loops==3){oldx=typed_touch_w/2;oldy=typed_touch_h/2;}
  int x=0,y=0;if(loops==7){assert(search_toolbar_ready);x=search_toolbar_x;y=search_toolbar_y;}
  else if(search_open_mode()){int lx=0,ly=0;if(loops==11||loops==23){lx=492;ly=326;}else if(loops==15){lx=410;ly=202;}else if(loops==19){lx=410;ly=326;}else if(loops==27){assert(search_touch_ready&&!loads);lx=900;ly=search_result_y;}else if(loops==31){assert(search_touch_selected&&!loads);search_touch_accept=true;lx=1130;ly=604;}x=lx*typed_touch_w/1280;y=ly*typed_touch_h/720;}
@@ -1068,14 +1156,22 @@ size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if((!mod
  if(x){m->delta_x=x-oldx;m->delta_y=y-oldy;m->buttons=1;oldx=x;oldy=y;}return 1;
  }if(mode("vapp_drag_mouse")){if(loops==3){assert(typed_music_ready);m->delta_x=typed_music_x-typed_touch_w/2;m->delta_y=typed_music_y-typed_touch_h/2;}if(loops==7||loops==8)m->buttons=1;if(loops==9){assert(typed_folder_ready);m->delta_x=typed_folder_x-typed_music_x;m->delta_y=typed_folder_y-typed_music_y;m->buttons=1;}if(loops==10)m->buttons=1;if(loops==13){m->delta_x=640*typed_touch_w/1280-typed_folder_x;m->delta_y=476*typed_touch_h/720-typed_folder_y;m->buttons=1;}return 1;}
  if(mode("mouse_scroll")){if(loops==6)m->wheel_delta_y=-1;return 1;}if(loops==3){assert(fixture_pixel_ready);m->delta_x=fixture_x-typed_touch_w/2;m->delta_y=fixture_y-typed_touch_h/2;}if(loops==5||loops==7)m->buttons=1;return 1;}
-Result hidSetTouchScreenOutputRanges(s32 w,s32 h){typed_touch_w=w;typed_touch_h=h;studio_touch_w=(unsigned)w;studio_touch_h=(unsigned)h;assert((w==1920&&h==1080)||(w==1280&&h==720));return mode("studio_palette_touch")||mode("vapp_drag_touch")||mode("theme_assets_touch")||touch_test_mode()||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")?0:1;}
-void hidInitializeTouchScreen(void){assert(mode("studio_palette_touch")||mode("vapp_drag_touch")||mode("theme_assets_touch")||touch_test_mode()||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch"));}
-size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&(mode("studio_palette_touch")||mode("vapp_drag_touch")||mode("theme_assets_touch")||touch_test_mode()||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")));memset(t,0,sizeof*t);t->sampling_number=loops;if(mode("studio_palette_touch")){
+Result hidSetTouchScreenOutputRanges(s32 w,s32 h){typed_touch_w=w;typed_touch_h=h;studio_touch_w=(unsigned)w;studio_touch_h=(unsigned)h;assert((w==1920&&h==1080)||(w==1280&&h==720));return rgb_touch_mode()||mode("studio_palette_touch")||mode("vapp_drag_touch")||mode("theme_assets_touch")||touch_test_mode()||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")?0:1;}
+void hidInitializeTouchScreen(void){assert(rgb_touch_mode()||mode("studio_palette_touch")||mode("vapp_drag_touch")||mode("theme_assets_touch")||touch_test_mode()||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch"));}
+size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&(rgb_touch_mode()||mode("studio_palette_touch")||mode("vapp_drag_touch")||mode("theme_assets_touch")||touch_test_mode()||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")));memset(t,0,sizeof*t);t->sampling_number=loops;if(rgb_touch_mode()){int x,y;if(rgb_point(&x,&y)){t->count=1;t->touches[0].x=x;t->touches[0].y=y;}}else if(mode("studio_palette_touch")){
  if(!studio_touch_stage&&studio_palette_frames){t->count=1;t->touches[0].x=200*studio_touch_w/1280;t->touches[0].y=239*studio_touch_h/720;studio_touch_stage=1;studio_touch_frame=loops;}
  else if(studio_touch_stage==1&&studio_dark_preview&&loops>studio_touch_frame+2){t->count=1;t->touches[0].x=107*studio_touch_w/1280;t->touches[0].y=653*studio_touch_h/720;studio_touch_stage=2;studio_touch_frame=loops;}
  }else if(mode("vapp_drag_touch")){if(loops==7||loops==8){assert(typed_music_ready);t->count=1;t->touches[0].x=typed_music_x;t->touches[0].y=typed_music_y;}else if(loops==9||loops==10){assert(typed_folder_ready);t->count=1;t->touches[0].x=typed_folder_x;t->touches[0].y=typed_folder_y;}else if(loops==13){t->count=1;t->touches[0].x=640*typed_touch_w/1280;t->touches[0].y=476*typed_touch_h/720;}}else if(mode("rom_touch_guard")||mode("rom_touch_launch")){if(loops==24){t->count=1;t->touches[0].x=mode("rom_touch_guard")?30:525;t->touches[0].y=750;}}else if(mode("theme_assets_touch")){if(loops==9){t->count=1;t->touches[0].x=750;t->touches[0].y=324;}}else if(mode("toolbar_custom_touch")){if(loops==8){t->count=1;t->touches[0].x=225;t->touches[0].y=967;}}else if(mode("touch_search_controls")){int x=0,y=0;if(loops==7){assert(search_toolbar_ready);t->count=1;t->touches[0].x=search_toolbar_x;t->touches[0].y=search_toolbar_y;return 1;}if(loops==11)x=990;else if(loops==15){assert(search_next_frames);x=775;}else if(loops==19){assert(search_prev_frames);x=690;}if(x){y=604;t->count=1;t->touches[0].x=x*typed_touch_w/1280;t->touches[0].y=y*typed_touch_h/720;}}
  else if(mode("touch_search")){int x=0,y=0;if(loops==7){assert(search_toolbar_ready);t->count=1;t->touches[0].x=search_toolbar_x;t->touches[0].y=search_toolbar_y;return 1;}if(loops==11||loops==23){x=492;y=326;}else if(loops==15){x=410;y=202;}else if(loops==19){x=410;y=326;}else if(loops==27){assert(search_touch_ready&&!loads);x=900;y=search_result_y;}else if(loops==31){assert(search_touch_selected&&!loads);search_touch_accept=true;x=1130;y=604;}if(x){t->count=1;t->touches[0].x=x*typed_touch_w/1280;t->touches[0].y=y*typed_touch_h/720;}}
- else if(mode("touch_library")){if(loops==7){assert(library_touch_ready);t->count=1;t->touches[0].x=library_touch_x;t->touches[0].y=library_touch_y;}else if(loops==11){t->count=1;t->touches[0].x=640*typed_touch_w/1280;t->touches[0].y=161*typed_touch_h/720;}else if(loops==17){assert(typed_music_ready);t->count=1;t->touches[0].x=typed_music_x;t->touches[0].y=typed_music_y;}}
+ else if(mode("touch_library")){
+  if(loops==7){assert(library_touch_ready);t->count=1;t->touches[0].x=library_touch_x;t->touches[0].y=library_touch_y;}
+  else if(loops==11){t->count=1;t->touches[0].x=640*typed_touch_w/1280;t->touches[0].y=161*typed_touch_h/720;library_last_tap=loops;}
+  else if(loops>=17&&library_all_visible&&!library_music_taps&&!library_page_pending&&loops>=library_last_tap+4){
+   t->count=1;library_last_tap=loops;
+   if(typed_music_ready){t->touches[0].x=typed_music_x;t->touches[0].y=typed_music_y;library_music_taps++;}
+   else{assert(library_distance>0);t->touches[0].x=library_page_x;t->touches[0].y=library_page_y;library_arrow_taps++;library_page_pending=true;library_prior_start=library_start;library_prior_distance=library_distance;}
+  }
+ }
  else if(mode("touch_folder")){if(loops==7){assert(typed_folder_ready);t->count=1;t->touches[0].x=typed_folder_x;t->touches[0].y=typed_folder_y;}else if(loops==13){assert(typed_music_ready);t->count=1;t->touches[0].x=typed_music_x;t->touches[0].y=typed_music_y;}}
  else if(mode("touch_music")){if(loops==7){assert(typed_music_ready);t->count=1;t->touches[0].x=typed_music_x;t->touches[0].y=typed_music_y;}
   else if(loops==11||loops==15||loops==19){int x=loops==11?760:loops==15?70:1080,y=loops==11?90:loops==15?190:650;t->count=1;t->touches[0].x=x*typed_touch_w/1280;t->touches[0].y=y*typed_touch_h/720;}

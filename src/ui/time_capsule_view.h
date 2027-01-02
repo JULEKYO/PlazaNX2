@@ -7,7 +7,7 @@
 #define PLZ_HISTORY_VIEW_ROWS 5u
 #define PLZ_HISTORY_ROOMS 4u /* room==ROOMS denotes the whole archive */
 typedef struct{
-    bool active,source_details,entrance;
+    bool active,source_details,entrance,timeline,timeline_from_entrance,timeline_previous_order;
     char media_root[160];
     PlzMuseumImageObserve media_observer;void*media_observer_ctx;
     PlzMuseumMedia media;
@@ -22,7 +22,7 @@ typedef enum {PLZ_HVIEW_UP,PLZ_HVIEW_DOWN,PLZ_HVIEW_PAGE_PREV,PLZ_HVIEW_PAGE_NEX
  PLZ_HVIEW_SOURCE_PREV,PLZ_HVIEW_SOURCE_NEXT,PLZ_HVIEW_PLATFORM_NEXT,
  PLZ_HVIEW_MONTH_PREV,PLZ_HVIEW_MONTH_NEXT,PLZ_HVIEW_ORDER_TOGGLE,
  PLZ_HVIEW_ACCEPT,PLZ_HVIEW_BACK,PLZ_HVIEW_RESET,PLZ_HVIEW_MEDIA,
- PLZ_HVIEW_LEFT,PLZ_HVIEW_RIGHT,PLZ_HVIEW_SOURCE_DETAILS} PlzHistoryViewCommand;
+ PLZ_HVIEW_LEFT,PLZ_HVIEW_RIGHT,PLZ_HVIEW_SOURCE_DETAILS,PLZ_HVIEW_TIMELINE} PlzHistoryViewCommand;
 bool plz_history_view_open(PlzHistoryView*);
 bool plz_history_view_media_root(PlzHistoryView*,const char*);
 void plz_history_view_media_observer(PlzHistoryView*,PlzMuseumImageObserve,void*);

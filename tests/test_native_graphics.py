@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_local_update_paint","-Wl,--wrap=plz_update_paint","-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_pointer_feedback_paint","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_local_update_paint","-Wl,--wrap=plz_update_paint","-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_pointer_feedback_paint","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_view_paint","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_color_editor_paint","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -261,6 +261,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     fake=bytearray(128);fake[16:20]=b"NRO0";struct.pack_into("<I",fake,24,128);native.write_bytes(fake)
     run("runtime_missing",0,"loads=0 system=0")
     marker.write_bytes(b"Synthetic marker only")
+    run("runtime_catalog",0,"PC_CENTER read-only review");assert native.read_bytes()==fake and marker.read_bytes()==b"Synthetic marker only"
     run("runtime_cancel",0,"loads=0 system=0")
     assert native.read_bytes()==fake and marker.read_bytes()==b"Synthetic marker only"
     run("runtime_open",0,"loads=1 system=0")
@@ -281,6 +282,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("time_capsule",0,"TIME_CAPSULE verified offline UI opened")
     run("time_capsule_media",0,"TIME_CAPSULE_MEDIA article gallery zoom video unavailable verified")
     run("time_capsule_controller",0,"TIME_CAPSULE_CONTROLLER analog repeat=")
+    run("time_capsule_timeline",0,"TIME_CAPSULE_TIMELINE chronology media return verified")
     assert tutorial.read_bytes()[8]==1
     run("fullscreen",0,"begins=14 ends=14 loads=0")
     run("fallback",0,"begins=14 ends=14 loads=0")
@@ -707,6 +709,17 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert config.read_bytes()==changed_palette
     config.write_bytes(before_palette)
 
+    # Entire custom color editor without controller: both inputs, reset, Cancel and Save.
+    for rgb_mode in ("rgb_touch_cancel","rgb_mouse_cancel","rgb_touch_save","rgb_mouse_save"):
+        reset("navigation.v1");run(rgb_mode,0,"RGB_POINTER")
+        rgb=config.read_bytes();style_id=struct.unpack_from("<I",before_palette,8)[0];offset=12+24*style_id
+        if rgb_mode.endswith("cancel"):assert rgb==before_palette
+        else:
+            assert rgb[:offset]==before_palette[:offset] and rgb[offset+8:-4]==before_palette[offset+8:-4]
+            mask,color=struct.unpack_from("<II",rgb,offset);assert mask==(struct.unpack_from("<I",before_palette,offset)[0]|1) and color==0x80ff00
+        assert ((config.parent/"layout.v1").read_bytes() if (config.parent/"layout.v1").exists() else None)==layout_before
+        config.write_bytes(before_palette)
+
     reset("navigation.v1");run("vapp_search_store",0,"VAPP Store read-only opened")
     reset("navigation.v1");run("vapp_search_studio",0,"VAPP Theme Studio opened")
     after={p.name:p.read_bytes() for p in (config.parent.parent/"addons").rglob("*") if p.is_file()} if (config.parent.parent/"addons").exists() else {}
@@ -741,6 +754,20 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert toolbar.read_bytes().startswith(b"PLZTBR07") and toolbar.read_bytes()[record:record+3]==bytes([0,18,27])
     run("vapp_addons_toolbar_open",0,"VAPP Add-on Manager opened")
     reset("navigation.v1");run("vapp_search_addons",0,"VAPP Add-on Manager opened")
+    reset("navigation.v1");reset("toolbar.v1");reset("layout.v1");reset("plz-appearance.v1")
+    runtime=d/"sdmc:/switch/butterscotch";runtime.mkdir();native=runtime/"butterscotch.nro";marker=runtime/"data.win"
+    fake=bytearray(128);fake[16:20]=b"NRO0";struct.pack_into("<I",fake,24,128);native.write_bytes(fake);marker.write_bytes(b"Synthetic marker only")
+    run("vapp_pc_library",0,"VAPP PC Gaming Center opened")
+    pins=(config.parent/"virtual-apps.v1").read_bytes()
+    assert pins[:8]==b"PLZVAPP4" and zlib.crc32(pins[:-4])==struct.unpack_from("<I",pins,len(pins)-4)[0]
+    assert (0x504c000a,1,0) in [struct.unpack_from("<III",pins,12+12*j) for j in range(struct.unpack_from("<I",pins,8)[0])]
+    reset("navigation.v1");run("vapp_pc_resume",0,"VAPP PC Gaming Center opened")
+    reset("navigation.v1");run("vapp_pc_toolbar_assign",0)
+    assert toolbar.read_bytes().startswith(b"PLZTBR08") and toolbar.read_bytes()[record:record+3]==bytes([0,19,27])
+    run("vapp_pc_toolbar_open",0,"VAPP PC Gaming Center opened")
+    reset("navigation.v1");run("vapp_search_pc",0,"VAPP PC Gaming Center opened")
+    assert native.read_bytes()==fake and marker.read_bytes()==b"Synthetic marker only"
+    native.unlink();marker.unlink();runtime.rmdir()
     for name in ("plz-library.v1","navigation.v1","virtual-apps.v1","home-placement.v1","toolbar.v1","layout.v1","plz-appearance.v1"):reset(name)
     run("org",0,"loads=0 system=0")
     library=config.parent/"plz-library.v1";assert struct.unpack_from("<I",library.read_bytes(),12)[0]==1
@@ -748,7 +775,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     def virtual_org_record():
         b=(config.parent/"virtual-apps.v1").read_bytes()
         assert b[:8]==b"PLZVAPP4" and zlib.crc32(b[:-4])==struct.unpack_from("<I",b,len(b)-4)[0]
-        n=struct.unpack_from("<I",b,8)[0];assert n==9
+        n=struct.unpack_from("<I",b,8)[0];assert n==10
         return {ident:(flags,folder) for ident,flags,folder in (struct.unpack_from("<III",b,12+12*j) for j in range(n))}
     assert virtual_org_record()[0x504c0001]==(2,1) and b"virtual:music" not in library.read_bytes()
     nav_snapshot=(config.parent/"navigation.v1").read_bytes()

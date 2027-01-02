@@ -34,8 +34,22 @@ int main(void){
   assert(!plz_appearance_palette_preview(&a,4,&preview));
  }
  a=before;assert(access(main_path,F_OK)<0);
+ /* Same hit rectangles as painter: absolute RGB range, explicit commands,
+    inactive gaps, no mutation to live/saved palette or another style. */
+ PlzAppearance draft=a;PlzColorEditor pointer;plz_color_editor_start(&pointer);
+ assert(plz_color_editor_pointer(&draft,&pointer,937,339)==PLZ_COLOR_POINTER_EDIT&&pointer.channel==0);
+ assert(plz_color_editor_pointer(&draft,&pointer,1104,421)==PLZ_COLOR_POINTER_EDIT&&pointer.channel==1);
+ assert(plz_color_editor_pointer(&draft,&pointer,770,503)==PLZ_COLOR_POINTER_EDIT&&pointer.channel==2);
+ assert(plz_theme_color(draft.style,&draft.palettes[draft.style],PLZ_BG)==0x80ff00);
+ assert(plz_color_editor_pointer(&draft,&pointer,640,644)==PLZ_COLOR_POINTER_RESET);
+ plz_color_editor_reset(&draft,&pointer);assert(!(draft.palettes[draft.style].mask&(1u<<PLZ_BG)));
+ assert(plz_color_editor_pointer(&draft,&pointer,200,644)==PLZ_COLOR_POINTER_SAVE&&plz_color_editor_pointer(&draft,&pointer,1000,644)==PLZ_COLOR_POINTER_CANCEL);
+ assert(plz_color_editor_pointer(&draft,&pointer,605,600)==PLZ_COLOR_POINTER_NONE&&access(main_path,F_OK)<0);
+ assert(!memcmp(&a,&before,sizeof a));for(unsigned i=0;i<PLZ_STYLE_COUNT;i++)if(i!=(unsigned)a.style)assert(!memcmp(&a.palettes[i],&draft.palettes[i],sizeof(PlzCustomColors)));
+
 
  unsigned cmds=0;PlzPaint paint={rect,text,&cmds,NULL};plz_color_editor_paint(&a,&e,&paint);assert(cmds>30);
+ assert(plz_color_editor_pointer(&draft,&pointer,770,339)==PLZ_COLOR_POINTER_EDIT);plz_color_editor_paint(&draft,&pointer,&paint);
  assert(plz_appearance_save(&a,dir)==PLZ_APPEAR_OK);assert(!access(main_path,F_OK));
  assert(plz_appearance_load(&b,dir)==PLZ_APPEAR_OK);
  assert(b.style==PLZ_SWITCH_2&&b.palettes[PLZ_SWITCH_2].color[PLZ_ACCENT]==0xffb84c&&b.palettes[PLZ_WII].color[PLZ_BG]==changed);

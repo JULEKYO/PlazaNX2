@@ -15,6 +15,9 @@ void plz_color_editor_slot(PlzColorEditor *editor,int direction);
 void plz_color_editor_channel(PlzColorEditor *editor,int direction);
 bool plz_color_editor_adjust(PlzAppearance *appearance,const PlzColorEditor *editor,int delta);
 void plz_color_editor_reset(PlzAppearance *appearance,const PlzColorEditor *editor);
+typedef enum {PLZ_COLOR_POINTER_NONE,PLZ_COLOR_POINTER_EDIT,PLZ_COLOR_POINTER_SAVE,PLZ_COLOR_POINTER_CANCEL,PLZ_COLOR_POINTER_RESET} PlzColorPointerAction;
+/* Pointer edits only the draft; save/cancel/reset remain explicit commands. */
+PlzColorPointerAction plz_color_editor_pointer(PlzAppearance*,PlzColorEditor*,int x,int y);
 void plz_color_editor_paint(const PlzAppearance *appearance,const PlzColorEditor *editor,const PlzPaint *paint);
 PlzAppearanceResult plz_appearance_load(PlzAppearance *appearance,const char *config_dir);
 PlzAppearanceResult plz_appearance_save(const PlzAppearance *appearance,const char *config_dir);

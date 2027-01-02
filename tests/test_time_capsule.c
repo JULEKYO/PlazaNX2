@@ -98,6 +98,34 @@ int main(void){
         v.source_details=true;for(int style=PLZ_WII;style<PLZ_STYLE_COUNT;style++)plz_history_view_paint(&v,&p,(PlzStyle)style,NULL);
     }
     CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY);CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY&&v.entrance);CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_CLOSE&&!v.active);
+    CHECK(plz_history_view_open(&v));CHECK(plz_history_view_command(&v,PLZ_HVIEW_MONTH_NEXT)==PLZ_HVIEW_STAY&&v.timeline&&!v.entrance&&v.results.count==total);
+    CHECK(v.filter.oldest_first&&v.selected==0);
+    for(size_t i=0;i<total;i++){
+        CHECK(v.selected==i);if(i+1<total)CHECK(plz_history_view_selected(&v)==plz_history_at(i));
+        for(int st=PLZ_WII;st<PLZ_STYLE_COUNT;st++)plz_history_view_paint(&v,&p,(PlzStyle)st,NULL);
+        CHECK(plz_history_view_command(&v,PLZ_HVIEW_PLATFORM_NEXT)==PLZ_HVIEW_STAY&&v.source_details);
+        for(int st=PLZ_WII;st<PLZ_STYLE_COUNT;st++)plz_history_view_paint(&v,&p,(PlzStyle)st,NULL);
+        CHECK(plz_history_view_command(&v,PLZ_HVIEW_PLATFORM_NEXT)==PLZ_HVIEW_STAY&&!v.source_details);
+        CHECK(plz_history_view_command(&v,PLZ_HVIEW_RIGHT)==PLZ_HVIEW_STAY);
+    }
+    CHECK(v.selected==total-1);CHECK(plz_history_view_command(&v,PLZ_HVIEW_PAGE_PREV)==PLZ_HVIEW_STAY&&v.selected==total-6);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY&&v.entrance&&!v.timeline);
+    CHECK(plz_history_view_touch(&v,1080,35)==PLZ_HVIEW_STAY&&v.timeline);
+    CHECK(plz_history_view_touch(&v,270,640)==PLZ_HVIEW_STAY&&v.selected==5);
+    CHECK(plz_history_view_touch(&v,110,640)==PLZ_HVIEW_STAY&&v.selected==0);
+    CHECK(plz_history_view_touch(&v,1140,640)==PLZ_HVIEW_STAY&&v.entrance&&!v.timeline);
+    CHECK(plz_history_view_touch(&v,1080,35)==PLZ_HVIEW_STAY&&v.timeline);
+    CHECK(plz_history_view_touch(&v,510,490)==PLZ_HVIEW_STAY&&v.selected==1);
+    CHECK(plz_history_view_touch(&v,510,490)==PLZ_HVIEW_STAY&&v.media.active);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY&&!v.media.active&&v.timeline&&v.selected==1);
+    CHECK(plz_history_view_touch(&v,1070,365)==PLZ_HVIEW_STAY&&v.source_details);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY&&!v.source_details&&v.timeline);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_ORDER_TOGGLE)==PLZ_HVIEW_STAY&&!v.timeline&&!v.entrance&&v.selected==1);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_ORDER_TOGGLE)==PLZ_HVIEW_STAY&&!v.filter.oldest_first);
+    const PlzHistoryEntry* kept=plz_history_view_selected(&v);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_TIMELINE)==PLZ_HVIEW_STAY&&v.timeline&&v.filter.oldest_first&&plz_history_view_selected(&v)==kept);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_TIMELINE)==PLZ_HVIEW_STAY&&!v.timeline&&!v.filter.oldest_first&&plz_history_view_selected(&v)==kept);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY&&v.entrance);CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_CLOSE);
     printf("Time Capsule: %zu records, %u checks, %u bounded rectangles, %u bounded labels, six theme paints per record\n",plz_history_count(),checks,rects,labels);
     return 0;
 }
