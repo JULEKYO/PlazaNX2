@@ -30,17 +30,31 @@ int main(void){
  path(package,inbox,"demo.plzaddon");pack(package,"1.0","first");path(save,sd,"save");plain(save,"unchanged");
  path(p,store,"core.json");
  plain(p,"{\"name\":\"Core\",\"packages\":[{\"name\":\"sample\",\"version\":\"1.0\",\"title\":\"Test App\",\"category\":\"Tools\",\"file\":\"sample.nro\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\",\"size\":3,\"direct_url\":\"https://hpak.ouncebrew.org/core/packages/sample/1.0\"}]}");
- assert(PLZ_PLAZA_COUNT==24);
+ assert(PLZ_PLAZA_COUNT==33);
  for(size_t i=0;i<PLZ_PLAZA_COUNT;i++){const PlzPlazaEntry*e=&plz_plaza_catalog[i];assert(*e->title&&*e->author&&*e->category&&*e->description&&strchr(e->repository,'/')&&*e->license&&*e->version);for(size_t j=0;j<i;j++)assert(strcmp(e->repository,plz_plaza_catalog[j].repository));}
  PlzStoreView clean={0};assert(plz_store_view_open(&clean,sd,addons,sd));assert(clean.count==PLZ_PLAZA_COUNT&&clean.tab==PLZ_STORE_INDEPENDENT);wait_view(&clean);assert(clean.count==PLZ_PLAZA_COUNT&&clean.snapshot->source[0]==PLZ_STORE_SOURCE_MISSING&&clean.snapshot->source[1]==PLZ_STORE_SOURCE_MISSING);plz_store_view_close(&clean);
  PlzStoreView readonly={0};assert(plz_store_view_open_catalog(&readonly,config,addons,sd));assert(readonly.catalog_only&&readonly.count==PLZ_PLAZA_COUNT);wait_view(&readonly);paint(&readonly);
- assert(readonly.category_sizes[0]==24&&readonly.category_count==9);
- size_t countsum=0;for(unsigned i=1;i<readonly.category_count;i++)countsum+=readonly.category_sizes[i];assert(countsum==24);
+ assert(readonly.category_sizes[0]==PLZ_PLAZA_COUNT&&readonly.category_count==9);
+ size_t countsum=0;for(unsigned i=1;i<readonly.category_count;i++)countsum+=readonly.category_sizes[i];assert(countsum==PLZ_PLAZA_COUNT);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_RIGHT);assert(readonly.selected==1);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_DOWN);assert(readonly.selected==4);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_PAGE_NEXT);assert(readonly.selected==10);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);assert(readonly.catalog_detail);paint(&readonly);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);assert(!readonly.catalog_detail&&readonly.selected==10);
+ /* Reach the newly expanded catalog's last page and detail with actual controls. */
+ for(unsigned i=0;i<6;i++)plz_store_view_command(&readonly,PLZ_STORE_CMD_PAGE_NEXT);
+ assert(readonly.selected==PLZ_PLAZA_COUNT-1&&readonly.filtered[readonly.selected]==PLZ_PLAZA_COUNT-1);
+ assert(!strcmp(plz_plaza_catalog[readonly.filtered[readonly.selected]].title,"LOVE Potion"));
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);assert(readonly.catalog_detail);paint(&readonly);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);
+ /* Search a newly added project via the real on-screen keyboard. */
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_Y);
+ const char*q="SUDOKUL";
+ for(;*q;q++){readonly.key=(size_t)(*q-'A');plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);}
+ assert(!strcmp(readonly.query,"SUDOKUL")&&readonly.count==1&&!strcmp(plz_plaza_catalog[readonly.filtered[0]].title,"SuDokuL"));
+ paint(&readonly);readonly.key=38;plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);
+ assert(!readonly.query[0]&&readonly.count==PLZ_PLAZA_COUNT);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);
  plz_store_view_touch(&readonly,58,172);assert(readonly.category==1&&readonly.count==readonly.category_sizes[1]);paint(&readonly);
  plz_store_view_touch(&readonly,320,99);assert(readonly.keyboard);plz_store_view_touch(&readonly,350,380);assert(!strcmp(readonly.query,"A"));paint(&readonly);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);assert(!readonly.keyboard);

@@ -934,7 +934,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  if(keys&HidNpadButton_AnyRight)keys|=HidNpadButton_Right;
  if(v->show_rom){
   if(keys){PlzRomScreenCommand c=PLZ_ROM_SCREEN_A;bool valid=true;
-   if(keys&HidNpadButton_B)c=PLZ_ROM_SCREEN_B;else if(keys&HidNpadButton_Up)c=PLZ_ROM_SCREEN_UP;else if(keys&HidNpadButton_Down)c=PLZ_ROM_SCREEN_DOWN;else if(keys&HidNpadButton_Left)c=PLZ_ROM_SCREEN_LEFT;else if(keys&HidNpadButton_Right)c=PLZ_ROM_SCREEN_RIGHT;else if(keys&HidNpadButton_L)c=PLZ_ROM_SCREEN_L;else if(keys&HidNpadButton_R)c=PLZ_ROM_SCREEN_R;else if(keys&HidNpadButton_X)c=PLZ_ROM_SCREEN_X;else if(keys&HidNpadButton_Y)c=PLZ_ROM_SCREEN_Y;else if(keys&HidNpadButton_ZR)c=PLZ_ROM_SCREEN_ZR;else if(keys&HidNpadButton_Minus)c=PLZ_ROM_SCREEN_MINUS;else if(keys&HidNpadButton_Plus)c=PLZ_ROM_SCREEN_PLUS;else if(!(keys&HidNpadButton_A))valid=false;
+   if(keys&HidNpadButton_B)c=PLZ_ROM_SCREEN_B;else if(keys&HidNpadButton_Up)c=PLZ_ROM_SCREEN_UP;else if(keys&HidNpadButton_Down)c=PLZ_ROM_SCREEN_DOWN;else if(keys&HidNpadButton_Left)c=PLZ_ROM_SCREEN_LEFT;else if(keys&HidNpadButton_Right)c=PLZ_ROM_SCREEN_RIGHT;else if(keys&HidNpadButton_L)c=PLZ_ROM_SCREEN_L;else if(keys&HidNpadButton_R)c=PLZ_ROM_SCREEN_R;else if(keys&HidNpadButton_X)c=PLZ_ROM_SCREEN_X;else if(keys&HidNpadButton_Y)c=PLZ_ROM_SCREEN_Y;else if(keys&HidNpadButton_ZR)c=PLZ_ROM_SCREEN_ZR;else if(keys&HidNpadButton_ZL)c=PLZ_ROM_SCREEN_ZL;else if(keys&HidNpadButton_Minus)c=PLZ_ROM_SCREEN_MINUS;else if(keys&HidNpadButton_Plus)c=PLZ_ROM_SCREEN_PLUS;else if(!(keys&HidNpadButton_A))valid=false;
    if(valid)rom_outcome(v,plz_rom_screen_command(v->rom_screen,c));
   }return false;
  }

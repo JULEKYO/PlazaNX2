@@ -19,7 +19,17 @@ int main(void){
     PlzRomPreferences*p=plz_rom_preferences_new();PlzRomView*v=plz_rom_view_new(c,p);CHECK(v!=NULL);
     PlzRomScanState st;while((st=plz_rom_catalog_step(c,3))==PLZ_ROMSCAN_ACTIVE)CHECK(plz_rom_view_sync(v,st));CHECK(plz_rom_view_sync(v,st));CHECK(st==PLZ_ROMSCAN_DONE);
     CHECK(plz_rom_view_count(v)==PLZ_ROM_SYSTEM_COUNT+3);CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_count(v)==50);
-    CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 000"));CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_index(v)==7);
+    CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 000"));CHECK(!plz_rom_view_grid(v));CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_LAYOUT)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_grid(v));
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_RIGHT)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_index(v)==1);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_DOWN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_index(v)==4);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_index(v)==10);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_LEFT)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_index(v)==9);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_UP)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_index(v)==6);
+    CHECK(plz_rom_view_touch(v,400,130)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_index(v)==7);
+    CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 007"));
+    CHECK(plz_rom_view_touch(v,900,640)==PLZ_ROM_VIEW_CHANGED&&!plz_rom_view_grid(v)&&plz_rom_view_index(v)==7);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_PREV)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_index(v)==0);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_index(v)==7);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE)==PLZ_ROM_VIEW_SAVE_REQUIRED);CHECK(plz_rom_view_index(v)==0);CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 007"));
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PIN)==PLZ_ROM_VIEW_SAVE_REQUIRED);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_LINK)==PLZ_ROM_VIEW_ASSOCIATE);

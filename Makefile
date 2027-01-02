@@ -652,6 +652,13 @@ test-controller-render:
 test: test-controller-render
 
 test: test-rom-standalone
+
+.PHONY: test-rom-grid
+test-rom-grid:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Isrc/discovery src/ui/menu_view.c src/ui/rom_view.c src/ui/raster.c src/discovery/rom_catalog.c src/core/sha256.c tests/test_rom_grid.c -o $(BUILD)/test_rom_grid
+	./$(BUILD)/test_rom_grid
+test: test-rom-grid
 .PHONY: test-rom-standalone
 test-rom-standalone: $(BUILD)/test_rom_standalone
 	$(BUILD)/test_rom_standalone

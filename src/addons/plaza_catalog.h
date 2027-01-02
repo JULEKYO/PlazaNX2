@@ -35,6 +35,15 @@ static const PlzPlazaEntry plz_plaza_catalog[]={
  {"ScummVM","ScummVM team","Emulation","Adventure-game interpreter; use lawful game files.","scummvm/scummvm","GPL-3.0","2026.4.0",false},
  {"EasyRPG Player","EasyRPG team","Emulation","Interpreter for RPG Maker 2000 and 2003 games.","EasyRPG/Player","GPL-3.0","0.8.2",false},
  {"NooDS","Hydr8gon","Emulation","DS emulator; no games included.","Hydr8gon/NooDS","GPL-3.0","Builds listed",false},
+ {"Calculator NX","EmmmaTech","Utilities","General-purpose calculator.","EmmmaTech/Calculator_NX","MIT","Source listing",false},
+ {"Snakey NX","Teddy312","Games","Snake game with solo and local multiplayer.","Teddy312/Snakey-NX","MIT","Source listing",false},
+ {"SuDokuL","Mode8fx","Games","Generated Sudoku puzzles at four difficulties.","Mode8fx/SuDokuL","MIT","1.5 (2026-05-10)",false},
+ {"Shattered Pixel Dungeon","SwitchGDX / 00-Evan","Games","Open-source roguelike; SwitchGDX source port.","SwitchGDX/shattered-pixel-dungeon-switchgdx","GPL-3.0","Source port",false},
+ {"Mindustry","SwitchGDX / Anuken","Simulation","Factory strategy source port; controller support absent.","SwitchGDX/Mindustry-SwitchGDX","GPL-3.0","Source port",false},
+ {"Planet Generator","SwitchGDX / zachkasica","Creative","Procedural pixel planets; SwitchGDX source port.","SwitchGDX/Planet-Generator-SwitchGDX","MIT","Source port",false},
+ {"Pixel Wheels","SwitchGDX / agateau","Games","Retro overhead racing; SwitchGDX source port.","SwitchGDX/pixelwheels-switchgdx","GPL-3.0+ / Apache-2.0","Source port",false},
+ {"MilkyTracker NX","RetroNX / MilkyTracker team","Creative","Editor for composing MOD and XM modules.","retronx-team/MilkyTrackerNX","GPL-3.0 / BSD","Source listing",false},
+ {"LOVE Potion","lovebrew","Development","Lua framework for developing original 2D applications.","lovebrew/lovepotion","MIT / zlib","3.0.2 (listed)",false},
 };
 #define PLZ_PLAZA_COUNT (sizeof plz_plaza_catalog/sizeof *plz_plaza_catalog)
 static inline unsigned char plz_plaza_fold(unsigned char c){return c>='A'&&c<='Z'?(unsigned char)(c+('a'-'A')):c;}

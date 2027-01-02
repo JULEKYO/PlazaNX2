@@ -9,7 +9,8 @@ typedef enum { PLZ_ROM_VIEW_NONE, PLZ_ROM_VIEW_CHANGED, PLZ_ROM_VIEW_BACK,
     PLZ_ROM_VIEW_SAVE_REQUIRED } PlzRomViewAction;
 typedef enum { PLZ_ROM_VIEW_UP,PLZ_ROM_VIEW_DOWN,PLZ_ROM_VIEW_PAGE_PREV,
     PLZ_ROM_VIEW_PAGE_NEXT,PLZ_ROM_VIEW_OPEN,PLZ_ROM_VIEW_CANCEL,PLZ_ROM_VIEW_FIND,
-    PLZ_ROM_VIEW_FAVOURITE,PLZ_ROM_VIEW_PIN,PLZ_ROM_VIEW_LINK,PLZ_ROM_VIEW_RESCAN } PlzRomViewCommand;
+    PLZ_ROM_VIEW_FAVOURITE,PLZ_ROM_VIEW_PIN,PLZ_ROM_VIEW_LINK,PLZ_ROM_VIEW_RESCAN,
+    PLZ_ROM_VIEW_LEFT,PLZ_ROM_VIEW_RIGHT,PLZ_ROM_VIEW_LAYOUT } PlzRomViewCommand;
 PlzRomView *plz_rom_view_new(PlzRomCatalog*,PlzRomPreferences*);
 void plz_rom_view_free(PlzRomView*);
 /* Catalog and preferences borrowed; sync when new scan results are committed.
@@ -26,5 +27,6 @@ bool plz_rom_view_focus(PlzRomView*,const char*id);
 const PlzRomEntry *plz_rom_view_selected(const PlzRomView*);
 size_t plz_rom_view_count(const PlzRomView*);
 size_t plz_rom_view_index(const PlzRomView*);
+bool plz_rom_view_grid(const PlzRomView*);
 void plz_rom_view_paint(const PlzRomView*,const PlzPaint*,PlzStyle,const PlzCustomColors*);
 #endif

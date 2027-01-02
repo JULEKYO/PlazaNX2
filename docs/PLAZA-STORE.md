@@ -1,6 +1,6 @@
 # Plaza catalog (offline source index)
 
-The default Store tab is independent of HPAK. Its curated catalog of 24 projects is
+The default Store tab is independent of HPAK. Its curated catalog of 33 projects is
 compiled into Plaza and available immediately, even without network access,
 HPAK or an SD catalog. It supports text search, categories, rows, pagination
 and project details from all six themes. The optional HPAK **local snapshot**
@@ -35,9 +35,25 @@ Source metadata reviewed from the official repositories, 2027-01-02:
 | ScummVM | https://github.com/scummvm/scummvm | GPL-3.0 | [Official downloads](https://www.scummvm.org/en/downloads/) list Switch package for 2026.4.0 |
 | EasyRPG Player | https://github.com/EasyRPG/Player | GPL-3.0 | [Official downloads](https://easyrpg.org/player/downloads/) list Switch release 0.8.2 |
 | NooDS | https://github.com/Hydr8gon/NooDS | GPL-3.0 | README documents Switch automated builds |
+| Calculator NX | https://github.com/EmmmaTech/Calculator_NX | MIT | Project README documents Switch calculator; no release version asserted |
+| Snakey NX | https://github.com/Teddy312/Snakey-NX | MIT | Original project README documents Switch and local play |
+| SuDokuL | https://github.com/Mode8fx/SuDokuL | MIT | [Release listing](https://github.com/Mode8fx/SuDokuL/releases) names Switch 1.5 package, 2026-05-10 (not independently tested) |
+| Shattered Pixel Dungeon | https://github.com/SwitchGDX/shattered-pixel-dungeon-switchgdx | GPL-3.0 | SwitchGDX source-port README; maintainer org listing 2025-01-13 |
+| Mindustry | https://github.com/SwitchGDX/Mindustry-SwitchGDX | GPL-3.0 | Source-port README names Switch target, missing controller support; maintainer org listing 2025-03-02 |
+| Planet Generator | https://github.com/SwitchGDX/Planet-Generator-SwitchGDX | MIT | Source-port README names Switch target; maintainer org listing 2025-01-12 |
+| Pixel Wheels | https://github.com/SwitchGDX/pixelwheels-switchgdx | GPL-3.0-or-later / Apache-2.0 | Port repository identifies Switch target, separate code licenses and CC BY-SA 4.0 assets, org listing 2025-01-13 |
+| MilkyTracker NX | https://github.com/retronx-team/MilkyTrackerNX | GPL-3.0 / New BSD | Port README and [COPYING](https://github.com/retronx-team/MilkyTrackerNX/blob/nx/COPYING) identify tracker and player-library licenses |
+| LOVE Potion | https://github.com/lovebrew/lovepotion | MIT / zlib (upstream components) | [License](https://github.com/lovebrew/lovepotion/blob/main/LICENSE.md) and [release 3.0.2 listing](https://github.com/lovebrew/lovepotion/releases); Switch target documented |
+
+The nine additional rows are ordinary utilities, games, creative and development
+projects. Source-port rows describe the documented target only; the existence of
+a port repository does not establish a published compatible binary, functional
+controller support, physical performance or the latest version. All nine are
+Switch 1 target documented, Switch 2 unverified. No source code, artwork,
+music, binaries or external project packages were imported.
 
 The index stores no third-party executable or copyrighted artwork and no
-download links. Switch 1 is documented upstream for the twenty-three non-KaiPlayer
+download links. Switch 1 is documented upstream for the thirty-two non-KaiPlayer
 entries; compatibility on Switch 2 has not been tested for **any** entry by
 Plaza. KaiPlayer's Switch 2 designation is the upstream's claim, not a local
 verification. Unverified version numbers are not guessed. "Release listed" means an upstream release page or announcement exists, not that a compatible package has been authenticated. "Source listing" means no specific release version verified. No ROMs, firmware, game data or third-party assets are bundled; emulators are listed only as source metadata for lawful content.

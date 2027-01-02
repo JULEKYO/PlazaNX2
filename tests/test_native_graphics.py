@@ -144,6 +144,11 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     prefs=config.parent/"rom-preferences.bin"
     core=d/"sdmc:/retroarch/cores/plz_test_rom_core.nro";core.parent.mkdir(parents=True)
     core_data=bytearray(512);core_data[16:20]=b"NRO0";struct.pack_into("<I",core_data,24,512);core.write_bytes(core_data)
+    grid_files=[rom.parent/f"Grid fixture {i}.nes" for i in range(8)]
+    for f in grid_files:f.write_bytes(rom_data)
+    run("rom_grid_browse",0,"ROM_GRID controller and touch browsing verified")
+    for f in grid_files:assert f.read_bytes()==rom_data;f.unlink()
+    assert not prefs.exists();reset("navigation.v1")
     run("rom_missing",0,"loads=0 system=0")
     assert prefs.exists(),"favorite/pin not saved by ROM screen"
     pref=prefs.read_bytes();assert pref[:8]==b"PLZROM01" and pref[76]==3 and hashlib.sha256(pref[:-32]).digest()==pref[-32:]
