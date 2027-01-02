@@ -9,7 +9,7 @@ static void heading(const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const
  txt(p,65,35,1150,60,35,plz_theme_color(st,pal,PLZ_TEXT),name);
 }
 static const char*const settings_names[]={"Appearance","Themes","Layout","Library","Audio","Accessibility","Controls","Storage","Advanced","About","kaiHEN","Toolbar","Diagnostics"};
-static const char*const settings_details[]={"Menu style and visual identity","Palettes and local theme assets","Density and icon geometry","Categories, search and folders","Music and sound effects","Text, contrast, motion and input","Controller assignments and navigation","SD and device information","Updates, recovery and exit","Project information and tutorial","Plugin status and supported actions","Customize shortcuts for this style","Measured performance and repair"};
+static const char*const settings_details[]={"Menu style and visual identity","Palettes and local theme assets","Density and icon geometry","Categories, search and folders","Music and sound effects","Text, contrast, motion and input","Controller assignments and navigation","SD and device information","Maintenance, recovery and exit","Project information and tutorial","Plugin status and supported actions","Customize shortcuts for this style","Measured performance and repair"};
 const char*plz_settings_name(unsigned category){return category<PLZ_SETTINGS_COUNT?settings_names[category]:"";}
 bool plz_settings_can_reset(unsigned category){return category==0||category==1||category==2||category==4||category==5||category==6;}
 /* The settings shell has one common visual and hit geometry. Category focus

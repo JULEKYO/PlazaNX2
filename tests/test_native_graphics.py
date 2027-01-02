@@ -56,6 +56,10 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial",0,"begins=14 ends=14 loads=0")
     tutorial=config.parent/"tutorial.v1"
     assert tutorial.read_bytes().startswith(b"PLZTUT01") and tutorial.read_bytes()[8]==1
+    if os.environ.get("PLZ_FRONTEND_V2_ONLY"):
+        reset("navigation.v1");reset("virtual-apps.v1")
+        run("frontend_v2_home",0,"FRONTEND_V2 all built-ins visible")
+        raise SystemExit(0)
     if os.environ.get("PLZ_STORE_COMPAT_ONLY"):
         store_root=config.parent.parent/"store";store_root.mkdir(exist_ok=True)
         metadata=store_root/"core.json";metadata.write_text('{"name":"Fixture","packages":[{"name":"sample","version":"1.0","title":"Synthetic metadata","category":"Tools","file":"sample.nro","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","size":3,"direct_url":"https://hpak.ouncebrew.org/core/packages/sample/1.0"}]}')

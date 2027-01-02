@@ -163,6 +163,11 @@ static int compare(const PlzLibraryView*v,const PlzLibrary*l,size_t a,size_t b){
    const PlzEntry*pa=plz_entry_at(l,a),*pb=plz_entry_at(l,b);
    bool ah=pa->kind==PLZ_HOME_BREW,bh=pb->kind==PLZ_HOME_BREW;if(ah!=bh)return ah?-1:1;
    if(pa->favourite!=pb->favourite)return pa->favourite?-1:1;
+   if(v->kind==PLZ_VIEW_HOME&&!ah&&!bh){
+    if(pa->play_age_known!=pb->play_age_known)return pa->play_age_known?-1:1;
+    if(pa->play_age_known&&pa->play_age_minutes!=pb->play_age_minutes)return pa->play_age_minutes<pb->play_age_minutes?-1:1;
+    if(!pa->play_age_known&&pa->last_used!=pb->last_used)return pa->last_used>pb->last_used?-1:1;
+   }
    order=folded_compare(plz_entry_display_name(pa),plz_entry_display_name(pb));if(!order)order=folded_compare(pa->path,pb->path);
   }
   return order?order:(a>b)-(a<b);

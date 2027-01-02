@@ -16,7 +16,7 @@ static const Geometry geometry[PLZ_STYLE_COUNT]={
  {6,1,{42,190,1196,205},{70,115,1140,52},{240,484,800,125}}
 };
 unsigned plz_dock_count(PlzStyle s){static const unsigned n[]={4,4,4,6,6,8};return (unsigned)s<PLZ_STYLE_COUNT?n[s]:0;}
-const char*plz_dock_name(PlzDockAction a){static const char*n[]={"Library","Folders","Theme Studio","Audio","Settings","Games","Favourites","Options","Search","Kaihena","Music Player","Emulators","Time Capsule","File Manager","System Monitor","Homebrew Store","Controller Manager","Update Center","Add-on Manager","PC Gaming Center","Steam Library"};return (unsigned)a<sizeof n/sizeof n[0]?n[a]:"";}
+const char*plz_dock_name(PlzDockAction a){static const char*n[]={"Library","Folders","Theme Studio","Audio","Settings","Games","Favourites","Options","Search","Kaihena","Spotify","Emulators","Time Capsule","File Manager","System Monitor","Homebrew Store","Controller Manager","Update Center","Add-on Manager","PC Gaming Center","Steam Library"};return (unsigned)a<sizeof n/sizeof n[0]?n[a]:"";}
 bool plz_dock_item(PlzStyle s,unsigned i,PlzRect*r,PlzDockAction*a){
  if(!r||!a||i>=plz_dock_count(s))return false;
  if(s==PLZ_SWITCH_2){static const PlzDockAction v[]={PLZ_DOCK_LIBRARY,PLZ_DOCK_SEARCH,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_SETTINGS};*a=v[i];*r=(PlzRect){200+(int)i*110,486,110,124};}
@@ -619,7 +619,7 @@ static void custom_dock(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uin
 /* Original no-art category marks. No title-specific cover, platform logo,
  * image load or texture allocation. Exact tags originate from the library
  * kind/freshness, not a title substring or guessed launchability. */
-typedef enum {FALLBACK_UNKNOWN,FALLBACK_NRO,FALLBACK_TITLE,FALLBACK_NUP,FALLBACK_DATA,FALLBACK_ROM,FALLBACK_CACHED,FALLBACK_ARCH,FALLBACK_MUSIC,FALLBACK_HISTORY,FALLBACK_FILES,FALLBACK_MONITOR,FALLBACK_STORE,FALLBACK_THEMES,FALLBACK_CONTROLLER,FALLBACK_UPDATES,FALLBACK_ADDONS,FALLBACK_PC_CENTER,FALLBACK_STEAM_LIBRARY,FALLBACK_COUNT} FallbackKind;
+typedef enum {FALLBACK_UNKNOWN,FALLBACK_NRO,FALLBACK_TITLE,FALLBACK_NUP,FALLBACK_DATA,FALLBACK_ROM,FALLBACK_CACHED,FALLBACK_ARCH,FALLBACK_MUSIC,FALLBACK_HISTORY,FALLBACK_FILES,FALLBACK_MONITOR,FALLBACK_STORE,FALLBACK_THEMES,FALLBACK_CONTROLLER,FALLBACK_UPDATES,FALLBACK_ADDONS,FALLBACK_PC_CENTER,FALLBACK_STEAM_LIBRARY,FALLBACK_SPOTIFY,FALLBACK_DISCORD,FALLBACK_MOONLIGHT,FALLBACK_TRANSFER,FALLBACK_COUNT} FallbackKind;
 static FallbackKind fallback_kind(const PlzVisualEntry*e){
  const char*s=e?e->symbol:NULL;if(!s)return FALLBACK_UNKNOWN;
  if(!strcmp(s,"HB"))return FALLBACK_NRO;
@@ -640,6 +640,10 @@ static FallbackKind fallback_kind(const PlzVisualEntry*e){
  if(!strcmp(s,"ADDONS"))return FALLBACK_ADDONS;
  if(!strcmp(s,"PC_CENTER"))return FALLBACK_PC_CENTER;
  if(!strcmp(s,"STEAM_META"))return FALLBACK_STEAM_LIBRARY;
+ if(!strcmp(s,"SPOTIFY"))return FALLBACK_SPOTIFY;
+ if(!strcmp(s,"DISCORD"))return FALLBACK_DISCORD;
+ if(!strcmp(s,"MOONLIGHT"))return FALLBACK_MOONLIGHT;
+ if(!strcmp(s,"TRANSFER"))return FALLBACK_TRANSFER;
  return FALLBACK_UNKNOWN;
 }
 static void fallback_rect(const PlzPaint*p,PlzRect g,int x,int y,int w,int h,int radius,uint32_t c){
@@ -667,6 +671,14 @@ static void fallback_glyph(const PlzPaint*p,PlzRect g,FallbackKind k,uint32_t in
   F(24,23,21,21,10,ink);F(27,26,15,15,7,base);F(33,28,3,8,1,ink);F(33,33,7,3,1,ink);break;
  case FALLBACK_MUSIC: /* Original musical note pictogram. */
   F(25,6,6,27,2,ink);F(26,6,16,6,2,ink);F(12,26,17,13,6,ink);break;
+ case FALLBACK_SPOTIFY: /* Original audio-record mark for the native frontend. */
+  F(3,3,42,42,21,ink);F(8,8,32,32,16,base);F(15,15,18,18,9,ink);F(20,20,8,8,4,base);break;
+ case FALLBACK_DISCORD: /* Two speech bubbles identify communication without claiming an official client. */
+  F(3,5,33,23,9,ink);F(8,23,8,9,3,ink);F(17,17,28,22,8,base);F(19,19,24,19,7,ink);F(36,35,6,9,2,ink);F(25,27,3,3,1,base);F(30,27,3,3,1,base);F(35,27,3,3,1,base);break;
+ case FALLBACK_MOONLIGHT:
+  F(3,8,42,29,4,ink);F(7,12,34,21,2,base);F(13,15,16,16,8,ink);F(19,12,15,15,7,base);F(17,38,14,4,2,ink);break;
+ case FALLBACK_TRANSFER:
+  F(6,9,36,6,3,ink);F(32,3,10,18,3,ink);F(6,31,36,6,3,ink);F(6,25,10,18,3,ink);break;
  case FALLBACK_HISTORY: /* Same recognizable museum mark as toolbar. */
   museum_glyph(p,g,ink);break;
  case FALLBACK_STEAM_LIBRARY:case FALLBACK_FILES: /* Original open folder and document. */
@@ -684,12 +696,12 @@ static void fallback_glyph(const PlzPaint*p,PlzRect g,FallbackKind k,uint32_t in
  #undef F
 }
 static void missing_art(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius){
- static const uint32_t palette[FALLBACK_COUNT]={0x455462,0x315e89,0x225d5e,0x69543b,0x665342,0x604c80,0x53545b,0x42545f,0x4666a7,0x8e6e45,0x267d77,0x61549c,0x2d687f,0x88587e,0x315e89,0x286d74,0x866044,0x3c617f,0x415b9b};
- static const char*const labels[FALLBACK_COUNT]={"UNKNOWN","NRO","TITLE","NUP","NUP DATA","ROM","CACHED","ARCHIVE","MUSIC","TIME CAPSULE","FILES","MONITOR","STORE","THEMES","CONTROLLER","UPDATES","ADD-ONS","PC CENTER","STEAM DATA"};
+ static const uint32_t palette[FALLBACK_COUNT]={0x455462,0x315e89,0x225d5e,0x69543b,0x665342,0x604c80,0x53545b,0x42545f,0x4666a7,0x8e6e45,0x267d77,0x61549c,0x2d687f,0x88587e,0x315e89,0x286d74,0x866044,0x3c617f,0x415b9b,0x167d51,0x475db4,0x136b78,0x365a6e};
+ static const char*const labels[FALLBACK_COUNT]={"UNKNOWN","NRO","TITLE","NUP","NUP DATA","ROM","CACHED","ARCHIVE","MUSIC","TIME CAPSULE","FILES","MONITOR","STORE","THEMES","CONTROLLER","UPDATES","ADD-ONS","PC CENTER","STEAM DATA","SPOTIFY","DISCORD","MOONLIGHT","FTP / USB"};
  FallbackKind k=fallback_kind(e);uint32_t base=palette[k],ink=0xf5f8fc;int side=r.w<r.h?r.w:r.h;
  R(p,r.x,r.y,r.w,r.h,radius,base);if(side<24)return;
  const uint8_t*app_art=k==FALLBACK_MUSIC?plz_art_music:k==FALLBACK_HISTORY?plz_art_museum:k==FALLBACK_FILES?plz_art_folder:k==FALLBACK_MONITOR?plz_art_monitor:k==FALLBACK_THEMES?plz_art_palette:k==FALLBACK_CONTROLLER?plz_art_controller:k==FALLBACK_UPDATES?plz_art_refresh:k==FALLBACK_ADDONS?plz_art_storage:k==FALLBACK_PC_CENTER?plz_art_monitor:k==FALLBACK_STEAM_LIBRARY?plz_art_book:NULL;
- bool built_in=app_art!=NULL||k==FALLBACK_STORE;
+ bool built_in=app_art!=NULL||k==FALLBACK_STORE||k>=FALLBACK_SPOTIFY;
  if(app_art&&p->image&&side>=36){
   int pad=side/14;int title_h=side/6;if(title_h<12)title_h=12;
   int icon_side=side*3/4;if(icon_side>r.h-title_h-2*pad)icon_side=r.h-title_h-2*pad;

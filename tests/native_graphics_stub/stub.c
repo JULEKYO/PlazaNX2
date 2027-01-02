@@ -28,6 +28,7 @@ static atomic_bool startup_presented;
 static pthread_t artwork_render_thread;
 static atomic_uint artwork_audits;
 static unsigned artwork_decoded_frames,artwork_corrupt_frames;
+static unsigned v2_step,v2_spotify_frames,v2_discord_frames;static bool v2_spotify_selected,v2_discord_selected,v2_catalog;static u64 v2_spotify_direction,v2_discord_direction;
 bool __real_plz_icon_override_read_report(const char*,const PlzEntry*,unsigned char*,size_t,size_t*,PlzArtworkReport*);
 bool __wrap_plz_icon_override_read_report(const char*r,const PlzEntry*e,unsigned char*d,size_t c,size_t*n,PlzArtworkReport*out){if(out){assert(!pthread_equal(pthread_self(),artwork_render_thread));atomic_fetch_add(&artwork_audits,1);}return __real_plz_icon_override_read_report(r,e,d,c,n,out);}
 
@@ -409,6 +410,22 @@ bool __wrap_plz_menu_folder_decorations(const PlzMenuLayout*l,unsigned slot,size
 void __real_plz_menu_paint_status(const PlzMenuLayout*,const PlzCustomColors*,const PlzVisualEntry*,size_t,const PlzPaint*,const char*,const char*,const char*);
 void __wrap_plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t n,const PlzPaint*p,const char*clock,const char*date,const char*battery){
  if(l&&e){
+  if(mode("frontend_v2_home")&&l->category&&!strncmp(l->category,"Home",4)){
+   size_t spotify=SIZE_MAX,discord=SIZE_MAX;bool moonlight=false,transfer=false;unsigned apps=0;
+   for(size_t i=0;i<n;i++)if(e[i].name&&e[i].symbol){
+    assert(strcmp(e[i].name,"Plaza Music")&&strcmp(e[i].name,"Music Player"));
+    if(!strcmp(e[i].symbol,"SPOTIFY"))spotify=i;
+    if(!strcmp(e[i].symbol,"DISCORD"))discord=i;
+    if(!strcmp(e[i].symbol,"MOONLIGHT"))moonlight=true;
+    if(!strcmp(e[i].symbol,"TRANSFER"))transfer=true;
+    for(size_t j=0;j<plz_virtual_app_count();j++)if(!strcmp(e[i].name,plz_virtual_app_at(j)->title)){apps++;break;}
+   }
+   v2_catalog=apps==PLZ_VAPP_COUNT&&spotify!=SIZE_MAX&&discord!=SIZE_MAX&&moonlight&&transfer;
+   v2_spotify_selected=l->selected==spotify;v2_discord_selected=l->selected==discord;
+   v2_spotify_direction=target_direction(l,n,spotify);v2_discord_direction=target_direction(l,n,discord);
+   if(v2_step==2&&v2_spotify_selected)v2_step=3;
+   if(v2_step==5&&v2_discord_selected)v2_step=6;
+  }
   if(search_controls_mode()&&search_prev_frames)search_back_frames++;
   if(inventory_dialog_mode()&&inventory_dialog_frames){assert(l->selected<n&&e[l->selected].name&&!strcmp(e[l->selected].name,"Synthetic game"));inventory_postdismiss_frames++;}
   org_dock_active=l->dock_focus;org_fav_dock=l->toolbar&&l->dock_selected<l->toolbar->count&&!strcmp(l->toolbar->slot[l->dock_selected].label,"Favourites");org_folder_index=SIZE_MAX;org_folder_selected=false;studio_toolbar_active=l->dock_focus;studio_toolbar_selected=false;if(l->toolbar&&l->dock_selected<l->toolbar->count)studio_toolbar_selected=!strcmp(l->toolbar->slot[l->dock_selected].label,"Theme Studio");
@@ -625,6 +642,11 @@ void framebufferEnd(Framebuffer*f){
   if(getenv("PLZ_STARTUP_PROFILE")){struct timespec now;assert(!clock_gettime(CLOCK_MONOTONIC,&now));double ms=(now.tv_sec-startup_window_tick.tv_sec)*1000.0+(now.tv_nsec-startup_window_tick.tv_nsec)/1000000.0;printf("HOST_STARTUP first present-return mock window-to-frame-end %.3f ms\n",ms);}
  }
  unsigned char*p=f->pixels;
+ if(mode("frontend_v2_home")){
+  const unsigned char*q=p+(size_t)(10*f->height/720)*f->stride+(size_t)(10*f->width/1280)*4;
+  if(v2_step==1&&q[0]==0x10&&q[1]==0x19&&q[2]==0x14)v2_spotify_frames++;
+  if(v2_step==4&&q[0]==0x17&&q[1]==0x1b&&q[2]==0x28)v2_discord_frames++;
+ }
  /* Optional synthetic-only framebuffer captures from this test driver. */
  const char*out=getenv("PLZ_PREVIEW_DIR");const char*shot=mode("steam_snapshot")&&virtual_ui_step==2&&steam_grid_frames?"steam-grid":mode("steam_snapshot")&&virtual_ui_step==4&&steam_query_frames?"steam-search":mode("steam_snapshot")&&virtual_ui_step==6&&steam_detail_frames?"steam-detail":mode("runtime_catalog")&&ends==8?"pc-center-grid":mode("runtime_catalog")&&ends==20?"pc-center-review":mode("runtime_catalog")&&ends==30?"pc-center-stream":mode("runtime_catalog")&&ends==34?"pc-center-desktop":(mode("studio_palette_cancel")||mode("studio_palette_apply")||mode("studio_palette_touch"))&&studio_dark_preview==1?"studio-dark-preview":mode("vapp_shop_library")&&virtual_ui_step==2&&store_ready?"store-grid":mode("vapp_shop_library")&&virtual_ui_step==3&&store_independent_detail_frames?"store-detail":mode("vapp_shop_library")&&virtual_ui_step==8&&store_search_frames?"store-search":mode("theme_assets_touch")&&ends==7?"theme-assets-ready":mode("theme_assets_touch")&&ends==13?"theme-assets-invalid":mode("themegrid")&&ends==1?"settings":mode("themegrid")&&ends==3?"style-preview":mode("preview_demo")&&ends==13?"style-preview-library":mode("access_reset_cancel")&&ends==7?"category-reset":NULL;
  if(out&&*out&&shot){char path[1024];int n=snprintf(path,sizeof path,"%s/%s.ppm",out,shot);assert(n>0&&n<(int)sizeof path);FILE*file=fopen(path,"wb");assert(file);fprintf(file,"P6\n%u %u\n255\n",f->width,f->height);for(u32 yy=0;yy<f->height;yy++)for(u32 xx=0;xx<f->width;xx++)assert(fwrite(p+(size_t)yy*f->stride+(size_t)xx*4,1,3,file)==3);assert(!fclose(file));}
@@ -678,6 +700,7 @@ void framebufferEnd(Framebuffer*f){
 }
 void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
+ if(mode("frontend_v2_home")){assert(v2_catalog&&v2_step==6&&v2_spotify_frames&&v2_discord_frames&&!loads&&!system_launches);puts("FRONTEND_V2 all built-ins visible; Spotify and Discord render and return to selected tiles");}
  if(mode("vapp_steam_library")||mode("vapp_steam_resume")||mode("vapp_search_steam")||mode("vapp_steam_toolbar_open")){assert(steam_intro_frames&&!loads&&!system_launches&&!atomic_load(&runtime_reads)&&!pc_grid_frames&&!pc_desktop_frames);if(mode("vapp_steam_library")||mode("vapp_steam_resume"))assert(steam_grid_frames&&steam_keyboard_frames&&steam_query_frames&&steam_detail_frames&&steam_virtual_return_frames);else assert(!steam_grid_frames&&!steam_missing_frames);puts("VAPP Steam Library opened");}
  if(mode("vapp_pc_library")||mode("vapp_pc_resume")||mode("vapp_search_pc")||mode("vapp_pc_toolbar_open")){assert(pc_grid_frames&&!loads&&!system_launches);if(mode("vapp_pc_library")||mode("vapp_pc_resume"))assert(pc_detail_frames&&pc_review_frames>=2&&pc_return_frames&&atomic_load(&runtime_reads)==1);puts("VAPP PC Gaming Center opened");}
  if(mode("vapp_addons_library")||mode("vapp_addons_resume")||mode("vapp_search_addons")||mode("vapp_addons_toolbar_open")){assert(addon_app_frames&&!store_app_frames&&!loads&&!system_launches);if(mode("vapp_addons_library")||mode("vapp_addons_resume"))assert(addon_inbox_frames&&addon_return_frames);puts("VAPP Add-on Manager opened");}
@@ -922,10 +945,20 @@ static u64 script_key(const char*s,unsigned frame){for(;*s;s++){if(*s==' ')conti
 static bool virtual_pin_confirm_pending;
 static u64 virtual_pin_command(bool pin){if(!pin)return 0;virtual_pin_confirm_pending=true;return HidNpadButton_Y;}
 u64 padGetButtonsDown(PadState*p){
+ if(mode("frontend_v2_home")){
+  if(p->frame<6||!v2_catalog)return 0;
+  if(v2_step==0){if(!v2_spotify_selected)return v2_spotify_direction;v2_step=1;return HidNpadButton_A;}
+  if(v2_step==1&&v2_spotify_frames>=2){v2_step=2;return HidNpadButton_B;}
+  if(v2_step==3){if(!v2_discord_selected)return v2_discord_direction;v2_step=4;return HidNpadButton_A;}
+  if(v2_step==4&&v2_discord_frames>=2){v2_step=5;return HidNpadButton_B;}
+  return 0;
+ }
  if(group_route_mode()){
-  if(p->frame<=10)return script_key("......DADA",p->frame);
+  /* Local player is now the independent Audio management screen, not a Home app. */
+  if(p->frame<=17)return script_key("......PDDDDADDDDA",p->frame);
+  if(group_step==0&&virtual_music_frames)group_step=1;
   switch(group_step){
-  case 0:if(!music_selected)return music_direction;group_step++;return HidNpadButton_A;
+  case 0:return 0;
   case 1:if(!group_ready)return 0;group_step++;return HidNpadButton_A;
   case 2:if(!group_playing)return 0;group_step++;return HidNpadButton_Left;
   case 3:group_step++;return HidNpadButton_A;
@@ -940,9 +973,11 @@ u64 padGetButtonsDown(PadState*p){
   }
  }
  if(account_route_mode()){
-  bool steam=mode("account_steam_route");if(p->frame<=10)return script_key("......DADA",p->frame);
+  bool steam=mode("account_steam_route");if(steam&&p->frame<=10)return script_key("......DADA",p->frame);
+  if(!steam&&p->frame<=17)return script_key("......PDDDDADDDDA",p->frame);
+  if(!steam&&account_ctrl_step==0&&virtual_music_frames)account_ctrl_step=1;
   switch(account_ctrl_step){
-  case 0:if(steam?!steam_selected:!music_selected)return steam?steam_direction:music_direction;account_ctrl_step++;return HidNpadButton_A;
+  case 0:if(!steam||!steam_selected)return steam?steam_direction:0;account_ctrl_step++;return HidNpadButton_A;
   case 1:if(steam?!steam_intro_frames:!account_ready)return 0;account_ctrl_step++;return steam?HidNpadButton_X:HidNpadButton_A;
   case 2:if(steam?!account_ready:!account_playing)return 0;account_ctrl_step++;return HidNpadButton_Right;
   case 3:if(steam){account_ctrl_step=8;return HidNpadButton_Plus;}account_ctrl_step++;return HidNpadButton_Down;
@@ -1406,7 +1441,7 @@ bool appletMainLoop(void){
  if(mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")){svcSleepThread(15000000);if(mode("runtime_doom_changed")&&loops==23){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/doom/default.cfg","ab");assert(f&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(mode("vapp_steam_library")||mode("vapp_steam_resume")||mode("steam_missing")||mode("steam_snapshot")||mode("vapp_pc_library")||mode("vapp_pc_resume")||mode("runtime_catalog")||mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(group_route_mode()||account_route_mode()||mode("touch_music_import")||mode("vapp_addons_library")||mode("vapp_addons_resume")||mode("vapp_updates_library")||mode("vapp_updates_resume")||local_update_mode()||rom_mode()||stream_mode()||mode("local_player")||mode("local_playlist")||mode("album_player")||mode("audio")||mode("icon")||mode("customicon")||mode("artwork_info")||mode("artwork_corrupt")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(group_route_mode()?120u:account_route_mode()?120u:mode("touch_music_import")?120u:mode("steam_missing")||mode("steam_snapshot")?65u:home_options_mode()?85u:org_pointer_mode()?70u:rgb_mode()?60u:wallpaper_mode()?90u:preset_mode()?60u:mode("studio_palette_cancel")||mode("studio_palette_apply")||mode("studio_palette_touch")?40u:typed_drag_mode()?55u:(touch_test_mode()&&!mode("touch"))||mouse_search_mode()||monitor_pointer_mode()?44u:mode("mouse_scroll")?20u:mode("time_capsule_timeline")?24u:mode("time_capsule_controller")?28u:mode("vapp_toolbar_assign")||mode("vapp_music_toolbar_assign")||mode("vapp_files_toolbar_assign")||mode("vapp_monitor_toolbar_assign")||mode("vapp_store_toolbar_assign")||mode("vapp_controller_toolbar_assign")||mode("vapp_updates_toolbar_assign")||mode("vapp_addons_toolbar_assign")||mode("vapp_pc_toolbar_assign")||mode("vapp_steam_toolbar_assign")?32u:mode("vapp_studio_toolbar_open")?30u:mode("vapp_org_move")||mode("vapp_org_resume")||mode("vapp_org_favourites")||mode("vapp_org_delete")?80u:mode("vapp_shop_library")||mode("vapp_shop_resume")?120u:mode("vapp_search_store")||mode("vapp_search_studio")||mode("vapp_search_controller")||mode("vapp_search_updates")||mode("vapp_search_addons")||mode("vapp_search_pc")||mode("vapp_search_steam")?45u:mode("vapp_steam_library")||mode("vapp_steam_resume")||mode("vapp_pc_library")||mode("vapp_pc_resume")||mode("vapp_addons_library")||mode("vapp_addons_resume")||mode("vapp_updates_library")||mode("vapp_updates_resume")||mode("vapp_controller_library")||mode("vapp_controller_resume")||mode("vapp_tools_library")||mode("vapp_tools_resume")?65u:workspace_rename_test()?145u:workspace_test()?125u:mode("vapp_search_files")?70u:mode("vapp_search_monitor")?45u:mode("vapp_library")||mode("vapp_resume")?45u:mode("card_retry")?20u:mode("artwork_info")||mode("artwork_corrupt")?38u:mode("browser_selected")?600u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_catalog")?65u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ return ++loops<=(mode("frontend_v2_home")?75u:group_route_mode()?120u:account_route_mode()?120u:mode("touch_music_import")?120u:mode("steam_missing")||mode("steam_snapshot")?65u:home_options_mode()?85u:org_pointer_mode()?70u:rgb_mode()?60u:wallpaper_mode()?90u:preset_mode()?60u:mode("studio_palette_cancel")||mode("studio_palette_apply")||mode("studio_palette_touch")?40u:typed_drag_mode()?55u:(touch_test_mode()&&!mode("touch"))||mouse_search_mode()||monitor_pointer_mode()?44u:mode("mouse_scroll")?20u:mode("time_capsule_timeline")?24u:mode("time_capsule_controller")?28u:mode("vapp_toolbar_assign")||mode("vapp_music_toolbar_assign")||mode("vapp_files_toolbar_assign")||mode("vapp_monitor_toolbar_assign")||mode("vapp_store_toolbar_assign")||mode("vapp_controller_toolbar_assign")||mode("vapp_updates_toolbar_assign")||mode("vapp_addons_toolbar_assign")||mode("vapp_pc_toolbar_assign")||mode("vapp_steam_toolbar_assign")?32u:mode("vapp_studio_toolbar_open")?30u:mode("vapp_org_move")||mode("vapp_org_resume")||mode("vapp_org_favourites")||mode("vapp_org_delete")?80u:mode("vapp_shop_library")||mode("vapp_shop_resume")?120u:mode("vapp_search_store")||mode("vapp_search_studio")||mode("vapp_search_controller")||mode("vapp_search_updates")||mode("vapp_search_addons")||mode("vapp_search_pc")||mode("vapp_search_steam")?45u:mode("vapp_steam_library")||mode("vapp_steam_resume")||mode("vapp_pc_library")||mode("vapp_pc_resume")||mode("vapp_addons_library")||mode("vapp_addons_resume")||mode("vapp_updates_library")||mode("vapp_updates_resume")||mode("vapp_controller_library")||mode("vapp_controller_resume")||mode("vapp_tools_library")||mode("vapp_tools_resume")?65u:workspace_rename_test()?145u:workspace_test()?125u:mode("vapp_search_files")?70u:mode("vapp_search_monitor")?45u:mode("vapp_library")||mode("vapp_resume")?45u:mode("card_retry")?20u:mode("artwork_info")||mode("artwork_corrupt")?38u:mode("browser_selected")?600u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_catalog")?65u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
 bool envHasNextLoad(void){return mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")||mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||search_open_mode()||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){

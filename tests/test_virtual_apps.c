@@ -13,19 +13,36 @@ typedef struct {unsigned calls;PlzVirtualAppRoute route;bool available;} Capture
 static bool open_route(void*ctx,PlzVirtualAppRoute route){Capture*c=ctx;c->calls++;c->route=route;return c->available;}
 static size_t app_row(const PlzLibraryView*v,PlzVirtualAppId id){for(size_t i=0;i<v->count;i++){const PlzVirtualApp*a=plz_library_view_virtual(v,i);if(a&&a->id==id)return i;}return SIZE_MAX;}
 static void rmfile(const char*d,const char*n){char p[512];snprintf(p,sizeof p,"%s/%s",d,n);(void)unlink(p);}
+static void le32(unsigned char*b,uint32_t x){for(unsigned i=0;i<4;i++)b[i]=(unsigned char)(x>>(8*i));}
+static uint32_t crc32(const unsigned char*b,size_t n){uint32_t c=UINT32_MAX;for(size_t i=0;i<n;i++){c^=b[i];for(unsigned j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}return ~c;}
+static void migration(void){
+ char d[]="/tmp/plz-migrate-XXXXXX",path[512];assert(mkdtemp(d));snprintf(path,sizeof path,"%s/virtual-apps.v1",d);
+ unsigned char legacy[16+11*12]={0};memcpy(legacy,"PLZVAPP4",8);le32(legacy+8,11);
+ for(unsigned i=0;i<11;i++){const PlzVirtualApp*a=plz_virtual_app_at(i);le32(legacy+12+i*12,a->id);}
+ /* Old music favorite is inside a custom folder; everything else was not pinned. */
+ le32(legacy+16,2);le32(legacy+20,7);le32(legacy+sizeof legacy-4,crc32(legacy,sizeof legacy-4));
+ FILE*f=fopen(path,"wb");assert(f&&fwrite(legacy,1,sizeof legacy,f)==sizeof legacy&&!fclose(f));
+ PlzVirtualOrganization o={0};assert(plz_virtual_org_load(d,&o)==PLZ_CONFIG_OK);
+ assert(o.home==(PLZ_VAPP_HOME_ALL&~1u)&&plz_virtual_org_favourite(&o,PLZ_VAPP_SPOTIFY)&&plz_virtual_org_folder(&o,PLZ_VAPP_SPOTIFY)==7);
+ assert(plz_virtual_org_pin(&o,PLZ_VAPP_DISCORD,false));assert(plz_virtual_org_save(d,&o)==PLZ_CONFIG_OK);
+ PlzVirtualOrganization loaded={0};assert(plz_virtual_org_load(d,&loaded)==PLZ_CONFIG_OK&&loaded.home==o.home&&loaded.favourites==o.favourites&&plz_virtual_org_folder(&loaded,PLZ_VAPP_SPOTIFY)==7);
+ assert(!(loaded.home&plz_virtual_app_home_bit(PLZ_VAPP_DISCORD)));
+ rmfile(d,"virtual-apps.v1");rmfile(d,"virtual-apps.v1.bak");assert(!rmdir(d));
+}
 int main(void){
- static const PlzVirtualAppId ids[]={0x504c0001u,0x504c0002u,0x504c0003u,0x504c0005u,0x504c0007u,0x504c0004u,0x504c0008u,0x504c0006u,0x504c0009u,0x504c000au,0x504c000bu};
- Capture c={0};assert(plz_virtual_app_count()==11&&!plz_virtual_app_at(11)&&plz_virtual_app_find(PLZ_VAPP_UPDATES));
- for(size_t i=0;i<11;i++){
+ migration();
+ static const PlzVirtualAppId ids[]={0x504c0001u,0x504c0002u,0x504c0003u,0x504c0005u,0x504c0007u,0x504c0004u,0x504c0008u,0x504c0006u,0x504c0009u,0x504c000au,0x504c000bu,0x504c000cu,0x504c000du,0x504c000eu,0x504c000fu};
+ Capture c={0};assert(plz_virtual_app_count()==PLZ_VAPP_COUNT&&!plz_virtual_app_at(PLZ_VAPP_COUNT)&&plz_virtual_app_find(PLZ_VAPP_UPDATES));
+ for(size_t i=0;i<PLZ_VAPP_COUNT;i++){
   const PlzVirtualApp*a=plz_virtual_app_at(i);assert(a&&a->id==ids[i]&&plz_virtual_app_find(a->id)==a&&plz_virtual_app_home_bit(a->id)==(1u<<i));
   assert(a->key[0]&&a->title[0]&&!strchr(a->key,'/')&&!strchr(a->key,':'));
  }
  assert(c.calls==0&&!plz_virtual_app_activate(0,false,open_route,&c)&&!plz_virtual_app_activate(ids[0],true,open_route,&c)&&c.calls==0);
- for(size_t i=0;i<11;i++){c.available=false;assert(!plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+1);c.available=true;assert(plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+2);}
+ for(size_t i=0;i<PLZ_VAPP_COUNT;i++){c.available=false;assert(!plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+1);c.available=true;assert(plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+2);}
  char d[]="/tmp/plz-virtual-XXXXXX";assert(mkdtemp(d));
  unsigned mask=0;assert(plz_virtual_home_load(d,&mask)==PLZ_CONFIG_MISSING&&mask==0);
  assert(plz_virtual_home_save(d,3)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
- assert(plz_virtual_home_save(d,2048)==PLZ_CONFIG_INVALID&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
+ assert(plz_virtual_home_save(d,PLZ_VAPP_HOME_ALL+1)==PLZ_CONFIG_INVALID&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
  assert(plz_virtual_home_save(d,15)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==15);
  assert(plz_virtual_home_save(d,63)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==63);
  assert(plz_virtual_home_save(d,127)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==127);
@@ -41,10 +58,17 @@ int main(void){
  assert(plz_virtual_home_save(d,3)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
  PlzLibrary*l=plz_library_new(32);assert(l&&plz_entry_discover(l,"sdmc:/switch/real.nro","Physical",PLZ_HOME_BREW)==PLZ_OK);
  PlzLibraryView v;plz_library_view_init(&v);v.virtual_enabled=true;
- assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0)&&v.count==12);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0)&&v.count==PLZ_VAPP_COUNT+1);
  size_t row=app_row(&v,PLZ_VAPP_MUSIC);assert(row!=SIZE_MAX&&!plz_library_view_entry(&v,l,row)&&!plz_library_view_folder(&v,l,row));
  assert(plz_library_view_search(&v,l,"time capsule",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_HISTORY)==0);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&v.count==1&&app_row(&v,PLZ_VAPP_MUSIC)==SIZE_MAX);
+ PlzVirtualOrganization defaults=plz_virtual_org_defaults();assert(defaults.home==PLZ_VAPP_HOME_ALL);
+ plz_library_view_virtual_org(&v,&defaults);assert(plz_library_view_rebuild(&v,l)&&v.count==PLZ_VAPP_COUNT+1);
+ for(size_t i=0;i<PLZ_VAPP_COUNT;i++)assert(app_row(&v,ids[i])!=SIZE_MAX);
+ assert(!strcmp(plz_virtual_app_find(PLZ_VAPP_SPOTIFY)->title,"Spotify"));
+ assert(plz_virtual_app_find(PLZ_VAPP_DISCORD)->route==PLZ_VAPP_ROUTE_DISCORD);
+ assert(plz_virtual_app_find(PLZ_VAPP_MOONLIGHT)->route==PLZ_VAPP_ROUTE_MOONLIGHT);
+ assert(plz_virtual_app_find(PLZ_VAPP_TRANSFER)->route==PLZ_VAPP_ROUTE_TRANSFER);
  v.virtual_home=mask;v.home_emulators=true;assert(plz_library_view_rebuild(&v,l)&&v.count==4&&plz_entry_count(l)==1&&plz_folder_count(l)==0);
  assert(plz_library_view_search(&v,l,"file manager",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_FILES)==0);
  assert(plz_library_view_search(&v,l,"system monitor",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_MONITOR)==0);
@@ -94,7 +118,7 @@ int main(void){
  assert(plz_navigation_save(d,&nav)==PLZ_NAV_OK&&plz_navigation_load(d,&loaded)==PLZ_NAV_OK&&plz_navigation_restore_organization(&loaded,l,&restored,true,&loaded_org)==PLZ_NAV_EXACT&&plz_library_view_virtual(&restored,restored.selected)->id==PLZ_VAPP_MUSIC);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0)&&app_row(&v,PLZ_VAPP_MUSIC)!=SIZE_MAX);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_FAVOURITES,0)&&app_row(&v,PLZ_VAPP_MUSIC)!=SIZE_MAX);
- assert(plz_library_view_search(&v,l,"music",PLZ_SEARCH_FAVOURITES)&&v.count==1&&app_row(&v,PLZ_VAPP_MUSIC)==0);
+ assert(plz_library_view_search(&v,l,"spotify",PLZ_SEARCH_FAVOURITES)&&v.count==1&&app_row(&v,PLZ_VAPP_MUSIC)==0);
  assert(plz_folder_delete(l,folder)==PLZ_OK&&plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&app_row(&v,PLZ_VAPP_MUSIC)==0); /* orphan safely visible */
  assert(plz_virtual_org_folder_deleted(&org,folder)&&plz_virtual_org_folder(&org,PLZ_VAPP_MUSIC)==0&&(org.home&1));
  assert(plz_virtual_org_save(d,&org)==PLZ_CONFIG_OK&&plz_virtual_org_load(d,&loaded_org)==PLZ_CONFIG_OK&&plz_virtual_org_favourite(&loaded_org,PLZ_VAPP_MUSIC));
