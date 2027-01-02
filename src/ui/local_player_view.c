@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "local_player_view.h"
+#include "showcase/music.inc"
+#include "showcase/paint.h"
 #include "official_login_qr.h"
 #include <stdio.h>
 #include <string.h>
@@ -220,8 +222,18 @@ void plz_local_view_paint_art(const PlzLocalView*v,const PlzLocalDeviceSnapshot*
  if(v->group_picker){group_paint(v,s,p,st,pal);return;}
  if(v->official_help){plz_login_page_paint(p,false,st,pal);return;}
  if(s->importing.stage!=PLZ_IMPORT_CLOSED){import_paint(v,s,p,st,pal);return;}
- uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT),muted=plz_theme_color(st,pal,PLZ_MUTED);
- rect(p,(PlzRect){0,0,1280,720},0,bg);txt(p,(PlzRect){48,24,580,42},34,text,v->standalone?"Plaza Music / Standalone Player":"Plaza Music / Local Music");
+ const bool custom=pal&&pal->mask;
+ uint32_t bg=custom?plz_theme_color(st,pal,PLZ_BG):0x11101c,surface=custom?plz_theme_color(st,pal,PLZ_SURFACE):0x242334;
+ uint32_t text=custom?plz_theme_color(st,pal,PLZ_TEXT):0xfff8f6,accent=custom?plz_theme_color(st,pal,PLZ_ACCENT):0xff9579;
+ uint32_t muted=custom?plz_theme_color(st,pal,PLZ_MUTED):0xbab5ce;
+ fill(p,0,0,1280,720,0,bg);
+ if(!v->keyboard){
+  wash(p,628,0,652,646,custom?surface:0x492942,bg);
+  fill(p,0,650,1280,70,0,surface);
+ }
+ fill(p,48,24,46,46,16,accent);
+ symbol(p,ART_HEADPHONES,55,31,32,bg);
+ type(p,107,21,480,51,35,text,v->standalone?"Standalone Player":"Local Music");
  char b[272];
  if(v->keyboard){
   snprintf(b,sizeof b,"Search %s: %.72s",s->playlist_selected?"My Playlist":"All Tracks",*v->browse.query?v->browse.query:"All");
@@ -242,48 +254,89 @@ void plz_local_view_paint_art(const PlzLocalView*v,const PlzLocalDeviceSnapshot*
  for(size_t i=0;i<s->count;i++){
   const PlzLocalTrack*t=&s->row[i];PlzRect r=track_box(i);
   bool focus=!v->controls&&v->selected==s->first+i;
-  rect(p,r,12,focus?accent:surface);rect(p,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},10,surface);
-  txt(p,(PlzRect){r.x+15,r.y+4,470,34},22,text,t->title[0]?t->title:"Untitled");
-  snprintf(b,sizeof b,"%s  /  %s",t->artist[0]?t->artist:"Unknown artist",t->album[0]?t->album:"Unknown album");
-  txt(p,(PlzRect){r.x+15,r.y+38,470,26},17,text,s->row_missing[i]?"Missing from scan — retained":b);
-  char time[32];time_text(time,sizeof time,t->duration);txt(p,(PlzRect){r.x+490,r.y+8,78,32},17,text,s->row_missing[i]?"Missing":time);
-  if(s->active&&s->current==source_index(s,s->first+i))txt(p,(PlzRect){r.x+490,r.y+44,78,24},15,accent,"Playing");
-  else if(s->row_member[i]&&!s->playlist_selected)txt(p,(PlzRect){r.x+490,r.y+44,78,24},15,text,"In list");
+  bool playing=s->active&&s->current==source_index(s,s->first+i);
+  if(focus){
+   rect(p,r,13,accent);
+   fill(p,r.x+3,r.y+3,r.w-6,r.h-6,10,shade(surface,accent,28));
+  }else fill(p,r.x+10,r.y+r.h,r.w-20,1,0,surface);
+  if(playing){
+   unsigned tick=(unsigned)(s->position/(PLAZA_AUDIO_RATE/8));
+   for(unsigned k=0;k<4;k++){
+    int h=s->paused?6:8+(int)((tick*(k+1)+7*k)%22);
+    fill(p,r.x+15+7*(int)k,r.y+35-h/2,4,h,2,accent);
+   }
+  }else{
+   snprintf(b,sizeof b,"%02zu",s->first+i+1);
+   center(p,(PlzRect){r.x+5,r.y,47,r.h},17,muted,b);
+  }
+  type(p,r.x+57,r.y+4,423,34,23,playing?accent:text,*t->title?t->title:"Untitled");
+  snprintf(b,sizeof b,"%s  /  %s",*t->artist?t->artist:"Unknown artist",*t->album?t->album:"Unknown album");
+  type(p,r.x+57,r.y+37,423,26,17,muted,s->row_missing[i]?"Missing from scan — retained":b);
+  char time[32];time_text(time,sizeof time,t->duration);
+  p->text(p->ctx,(PlzRect){r.x+486,r.y+9,69,29},18,text,PLZ_TEXT_RIGHT,s->row_missing[i]?"Missing":time);
+  if(playing||(!s->playlist_selected&&s->row_member[i]))
+   p->text(p->ctx,(PlzRect){r.x+480,r.y+37,75,25},15,playing?accent:muted,PLZ_TEXT_RIGHT,playing?(s->paused?"Paused":"Playing"):"In list");
  }
  rect(p,(PlzRect){48,600,120,54},10,surface);txt(p,(PlzRect){62,602,100,50},20,text,"< L");
  rect(p,(PlzRect){500,600,120,54},10,surface);txt(p,(PlzRect){514,602,100,50},20,text,"R >");
  size_t pages=(s->catalog.count+PLZ_LOCAL_PAGE-1)/PLZ_LOCAL_PAGE;
  snprintf(b,sizeof b,"Page %zu / %zu",pages?plz_local_view_page(v)/PLZ_LOCAL_PAGE+1:0,pages);
- txt(p,(PlzRect){210,600,278,54},22,text,b);
+ center(p,(PlzRect){170,600,328,50},19,muted,b);
  const PlzLocalTrack*selected=NULL;
  if(!s->active&&v->selected>=s->first&&v->selected-s->first<s->count&&!s->row_missing[v->selected-s->first])selected=&s->row[v->selected-s->first];
  const char*title=s->active?s->title:selected?selected->title:"Choose a local track";
  const char*artist=s->active?s->artist:selected?selected->artist:"";
  const char*album=s->active?s->album:selected?selected->album:"";
- rect(p,(PlzRect){640,115,600,186},18,surface);
- PlzRect cover={660,135,126,126};rect(p,cover,12,bg);
- if(art&&art->state==PLZ_ART_READY&&art->w&&art->h&&p->image)p->image(p->ctx,cover,12,art->rgba,art->w,art->h);
+ PlzRect cover={651,121,176,176};
+ fill(p,651,126,176,176,15,bg);
+ if(art&&art->state==PLZ_ART_READY&&art->w&&art->h&&p->image)
+  p->image(p->ctx,cover,13,art->rgba,art->w,art->h);
  else{
-  plz_system_icon_paint(p,PLZ_SYS_AUDIO,(PlzRect){696,153,54,54},text,bg,PLZ_SYS_NORMAL);
-  const char*cover_text=art_state==PLZ_ART_LOADING?"Reading cover":art_state==PLZ_ART_UNSUPPORTED?"Unsupported": "No cover";
-  p->text(p->ctx,(PlzRect){662,221,122,32},14,text,PLZ_TEXT_CENTER,cover_text);
+  /* A record sleeve remains legible while the album thumbnail is loading. */
+  rect(p,cover,13,accent);
+  for(int r=71;r>=33;r-=5)fill(p,739-r,200-r,r*2,r*2,r,(r/5)%2?0x171420:0x262539);
+  fill(p,711,172,56,56,28,0xffd69a);
+  fill(p,732,193,14,14,7,0x211727);
+  center(p,(PlzRect){651,271,176,24},15,bg,art_state==PLZ_ART_LOADING?"Reading cover":art_state==PLZ_ART_UNSUPPORTED?"Unsupported":"No cover");
  }
- txt(p,(PlzRect){800,120,410,32},25,text,s->active?(s->paused?"Paused":"Now playing"):selected?"Selected track":v->standalone?"No track playing":"Background music");
- txt(p,(PlzRect){800,155,410,31},22,text,title[0]?title:"Untitled");
- snprintf(b,sizeof b,"Artist: %s",artist[0]?artist:"Unknown");txt(p,(PlzRect){800,187,410,25},17,text,b);
- snprintf(b,sizeof b,"Album: %s",album[0]?album:"Unknown");txt(p,(PlzRect){800,213,410,25},17,text,b);
- char a[32],z[32];time_text(a,sizeof a,s->position);time_text(z,sizeof z,s->active?s->duration:selected?selected->duration:0);
- if(s->active)snprintf(b,sizeof b,"%s / %s    Volume %u%%",a,z,volume);else if(selected)snprintf(b,sizeof b,"Duration: %s    Volume %u%%",z,volume);else snprintf(b,sizeof b,"%s",v->standalone?"Choose a track to play":"Theme audio resumes after Stop");
- txt(p,(PlzRect){800,242,410,28},18,text,b);
- rect(p,(PlzRect){660,279,550,10},5,bg);if(s->active&&s->duration){uint64_t f=s->position>s->duration?s->duration:s->position;int w=(int)((double)f*550.0/(double)s->duration);if(w>0)rect(p,(PlzRect){660,279,w,10},5,accent);}
+ type(p,849,119,231,25,17,accent,s->active?(s->paused?"Paused":"Now playing"):selected?"Selected track":v->standalone?"No track playing":"Background music");
+ snprintf(b,sizeof b,"%u%%",volume);
+ symbol(p,ART_VOLUME,1134,121,21,muted);
+ center(p,(PlzRect){1158,119,68,25},17,muted,b);
+ type(p,848,145,378,43,30,text,*title?title:"Untitled");
+ snprintf(b,sizeof b,"Artist: %s",*artist?artist:"Unknown");type(p,849,188,377,27,19,text,b);
+ snprintf(b,sizeof b,"Album: %s",*album?album:"Unknown");type(p,849,215,377,25,17,muted,b);
+ char a[32],z[32];time_text(a,sizeof a,s->active?s->position:0);time_text(z,sizeof z,s->active?s->duration:selected?selected->duration:0);
+ int progress=s->active&&s->duration?(int)(370.0*(s->position>s->duration?s->duration:s->position)/s->duration):0;
+ fill(p,850,254,370,6,3,shade(muted,bg,134));
+ if(progress)fill(p,850,254,progress,6,3,accent);
+ fill(p,844+progress,251,12,12,6,accent);
+ type(p,849,265,140,27,16,muted,a);
+ p->text(p->ctx,(PlzRect){1080,265,141,27},16,muted,PLZ_TEXT_RIGHT,z);
+ static const unsigned icons[BUTTONS]={ART_PLAYER_PAUSE_FILLED,ART_PLAYER_SKIP_BACK_FILLED,ART_PLAYER_SKIP_FORWARD_FILLED,
+  ART_REWIND_BACKWARD_10,ART_REWIND_FORWARD_10,ART_REPEAT,ART_ARROWS_SHUFFLE,ART_PLAYER_STOP_FILLED,ART_VOLUME_2,
+  ART_VOLUME,ART_REFRESH,ART_LOGOUT,ART_PLAYLIST_ADD,ART_ARROW_UP,ART_ARROW_DOWN,ART_LIBRARY,ART_SEARCH,
+  ART_ADJUSTMENTS_HORIZONTAL,ART_FILE_IMPORT,ART_HEADPHONES,ART_DISC};
  for(unsigned i=0;i<BUTTONS;i++){
   PlzRect r=box(i);bool focus=v->controls&&v->control==i;
-  rect(p,r,10,focus?accent:surface);rect(p,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},8,surface);
   const char*label=labels[i];if(i==12&&s->playlist_selected)label="Remove from list";if(i==13&&(s->filtered||s->sorted))label="Up locked";if(i==14&&(s->filtered||s->sorted))label="Down locked";if(i==SORT_BUTTON){static const char*sorts[]={"Sort: Queue order","Sort: Title","Sort: Artist","Sort: Album"};label=(unsigned)v->browse.sort<PLZ_LOCAL_SORT_COUNT?sorts[v->browse.sort]:sorts[0];}if(i==SEARCH_BUTTON)label=s->filtered?"Search / Clear":"Search tracks";if(i==SOURCE_BUTTON)label=s->playlist_selected?"Source: My Playlist":"Source: All Tracks";if(i==5)label=s->repeat==PLZ_LOCAL_REPEAT_ONE?"Repeat: One":s->repeat==PLZ_LOCAL_REPEAT_ALL?"Repeat: All":"Repeat: Off";if(i==6)label=s->shuffle?"Shuffle: On":"Shuffle: Off";
   bool locked=(i<5&&!s->active)||(i==7&&!s->active)||(i>=12&&i<=SOURCE_BUTTON&&(!s->playlist_ready||!s->playlist_writable||s->active||s->busy||!s->available))||((i==13||i==14)&&(s->filtered||s->sorted||!s->playlist_selected));
-  if(i==GROUP_BUTTON){p->text(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},18,text,PLZ_TEXT_CENTER,v->browse.group==PLZ_GROUP_NONE?"Artist / album group":"Group active / clear");}
-  else if(i==ACCOUNT_HELP_BUTTON){p->text(p->ctx,(PlzRect){r.x+4,r.y+3,r.w-8,25},18,text,PLZ_TEXT_CENTER,label);p->text(p->ctx,(PlzRect){r.x+4,r.y+28,r.w-8,23},16,text,PLZ_TEXT_CENTER,"Not linked");}
-  else txt(p,(PlzRect){r.x+9,r.y+3,r.w-18,r.h-6},i>=SOURCE_BUTTON?17:19,locked?muted:text,label);
+  if(!i)label=s->paused?"Resume":"Pause";
+  if(i==GROUP_BUTTON)label=v->browse.group==PLZ_GROUP_NONE?"Artist / album group":"Group active / clear";
+  if(focus)rect(p,r,15,text);
+  bool main=i==0&&s->active,on=(i==5&&(s->repeat==PLZ_LOCAL_REPEAT_ONE||s->repeat==PLZ_LOCAL_REPEAT_ALL))||(i==6&&s->shuffle);
+  uint32_t ink=main?bg:locked?muted:on?accent:text;
+  if(focus||i<3||i>=SOURCE_BUTTON||on)
+   fill(p,r.x+3,r.y+3,r.w-6,r.h-6,12,main?accent:on?shade(surface,accent,34):surface);
+  if(i==ACCOUNT_HELP_BUTTON){
+   center(p,(PlzRect){r.x+4,r.y+3,r.w-8,25},17,text,label);
+   center(p,(PlzRect){r.x+4,r.y+28,r.w-8,23},15,muted,"Not linked");
+  }else{
+   int edge=i<3?28:22;
+   int inset=p->image?(i<3?53:43):10;
+   symbol(p,i==0&&s->paused?ART_PLAYER_PLAY_FILLED:icons[i],r.x+13,r.y+(r.h-edge)/2,edge,ink);
+   type(p,r.x+inset,r.y+3,r.w-inset-6,r.h-6,i<3?20:17,ink,label);
+  }
  }
  const char*status=s->filtered||s->sorted?(s->active?"Browse view only | Stop playback before editing My Playlist":"Browse view only | Clear search and use Queue order to reorder"):s->playlist_busy?"Saving playlist...":s->playlist_ready&&!s->playlist_writable?"Playlist read-only: configuration unavailable":s->playlist_result==PLZ_PLAYLIST_DUPLICATE?"Track already in My Playlist":s->playlist_result==PLZ_PLAYLIST_IO?"Playlist save failed; previous list kept":s->playlist_result==PLZ_PLAYLIST_FULL?"Playlist is full":s->playlist_result==PLZ_PLAYLIST_INVALID?"Playlist change not available":!s->available?"Audio device not ready":s->catalog.state==PLZ_CATALOG_FULL?"Library limit reached (256 tracks)":s->catalog.state==PLZ_CATALOG_PARTIAL?"Some folders could not be read":s->catalog.state==PLZ_CATALOG_ERROR?"Cannot read local music roots":s->result==PLZ_LOCAL_IO?"File read / stream error":s->result==PLZ_LOCAL_UNSUPPORTED?"Track format unsupported or changed":s->active?(v->standalone?"Stop before editing playlist. B Exit stops playback.":"Stop track before editing playlist. B Back (music continues)"):(v->standalone?"A Play | Right Controls, Up Source | L/R Pages | B / + Exit":"A Play / tap twice  |  Right Controls, Up Source  |  L/R Pages  |  B Back");
  txt(p,(PlzRect){300,662,573,40},16,text,status);

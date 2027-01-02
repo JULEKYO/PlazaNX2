@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "diagnostics_view.h"
+#include "../ui/showcase/monitor.inc"
+#include "../ui/showcase/paint.h"
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
@@ -28,29 +30,31 @@ static void button(const PlzPaint*p,PlzRect r,uint32_t bg,uint32_t fg,const char
 static void line(const PlzPaint*p,int y,uint32_t surface,uint32_t fg,const char*label,const char*value){p->rect(p->ctx,(PlzRect){64,y,1152,52},8,surface);text(p,(PlzRect){82,y+3,610,46},22,fg,PLZ_TEXT_LEFT,label);text(p,(PlzRect){700,y+3,498,46},21,fg,PLZ_TEXT_RIGHT,value);}
 static void metric(const PlzPaint*p,const PlzDiagnostics*d,PlzDiagMetric m,int y,uint32_t surface,uint32_t fg){char value[40];plz_diagnostics_value_text(plz_diagnostics_get(d,m),value,sizeof value);line(p,y,surface,fg,plz_diagnostics_metric_name(m),value);}
 /* Read-only app overview: original card layout, actual captured values only. */
-static void monitor_card(const PlzPaint*p,PlzRect r,uint32_t surface,uint32_t fg,uint32_t accent,const char*name,const char*value,const char*detail){
+static void monitor_card(const PlzPaint*p,PlzRect r,uint32_t surface,uint32_t fg,uint32_t accent,unsigned icon,const char*name,const char*value,const char*detail){
  p->rect(p->ctx,r,15,surface);
- p->rect(p->ctx,(PlzRect){r.x+16,r.y+17,5,r.h-34},2,accent);
- text(p,(PlzRect){r.x+36,r.y+13,r.w-56,37},21,fg,PLZ_TEXT_LEFT,name);
- text(p,(PlzRect){r.x+36,r.y+48,r.w-56,66},45,fg,PLZ_TEXT_LEFT,value);
+ fill(p,r.x+r.w-101,r.y+23,77,77,24,shade(surface,accent,36));
+ symbol(p,icon,r.x+r.w-85,r.y+39,45,accent);
+ fill(p,r.x+36,r.y+115,r.w-72,2,1,shade(surface,accent,49));
+ text(p,(PlzRect){r.x+36,r.y+13,r.w-150,37},21,accent,PLZ_TEXT_LEFT,name);
+ text(p,(PlzRect){r.x+36,r.y+48,r.w-150,66},45,fg,PLZ_TEXT_LEFT,value);
  text(p,(PlzRect){r.x+36,r.y+120,r.w-56,37},17,fg,PLZ_TEXT_LEFT,detail);
 }
 static void monitor_snapshot(const PlzDiagnostics*d,const PlzPaint*p,uint32_t surface,uint32_t fg,uint32_t accent){
  const PlzDiagHardware*h=&d->hardware;char value[64],detail[100];const PlzDiagFrameSummary*f=&h->frames;
  if(h->captured&&f->samples){snprintf(value,sizeof value,"%.2f FPS",f->fps_milli/1000.0);snprintf(detail,sizeof detail,"1%% low %.2f FPS | %u intervals",f->low1_fps_milli/1000.0,f->samples);}
  else{snprintf(value,sizeof value,"N/A");snprintf(detail,sizeof detail,"No captured frame intervals");}
- monitor_card(p,(PlzRect){64,132,564,174},surface,fg,accent,"Average FPS",value,detail);
+ monitor_card(p,(PlzRect){64,132,564,174},surface,fg,surface==0x12283a?0x51e6ba:accent,ART_BRAND_SPEEDTEST,"Average FPS",value,detail);
  unsigned best=PLZ_DIAG_CPU_CORES;
  if(h->captured)for(unsigned i=0;i<PLZ_DIAG_CPU_CORES;i++){const PlzDiagCore*c=&h->core[i];if(c->permission_known&&c->permitted&&c->samples&&(best==PLZ_DIAG_CPU_CORES||c->average_tenths>h->core[best].average_tenths))best=i;}
  if(best<PLZ_DIAG_CPU_CORES){const PlzDiagCore*c=&h->core[best];snprintf(value,sizeof value,"%.1f%%",c->average_tenths/10.0);snprintf(detail,sizeof detail,"Core %u | %u valid samples",best,c->samples);}
  else{snprintf(value,sizeof value,"N/A");snprintf(detail,sizeof detail,"No permitted CPU samples");}
- monitor_card(p,(PlzRect){652,132,564,174},surface,fg,accent,"Highest captured core average",value,detail);
+ monitor_card(p,(PlzRect){652,132,564,174},surface,fg,surface==0x12283a?0x94baff:accent,ART_CPU,"Highest captured core average",value,detail);
  if(h->captured&&h->gpu.known){snprintf(value,sizeof value,"%.3f ms",h->gpu.elapsed_ns/1e6);snprintf(detail,sizeof detail,"Query elapsed | %u frames old",h->gpu.frames_ago);}
  else{snprintf(value,sizeof value,"N/A");snprintf(detail,sizeof detail,"No completed GPU elapsed query");}
- monitor_card(p,(PlzRect){64,326,564,174},surface,fg,accent,"GPU time (not utilization)",value,detail);
+ monitor_card(p,(PlzRect){64,326,564,174},surface,fg,surface==0x12283a?0xce9aff:accent,ART_WAVE_SINE,"GPU time (not utilization)",value,detail);
  if(h->captured&&h->temperature[0].known){snprintf(value,sizeof value,"%.2f C",h->temperature[0].milli_celsius/1000.0);snprintf(detail,sizeof detail,"Reported SoC sensor");}
  else{snprintf(value,sizeof value,"N/A");snprintf(detail,sizeof detail,"No supported SoC sensor reading");}
- monitor_card(p,(PlzRect){652,326,564,174},surface,fg,accent,"SoC temperature",value,detail);
+ monitor_card(p,(PlzRect){652,326,564,174},surface,fg,surface==0x12283a?0xffb77d:accent,ART_TEMPERATURE,"SoC temperature",value,detail);
  char resolution[48];if(d->resolution_known&&d->width&&d->height&&d->width<=8192&&d->height<=8192)snprintf(resolution,sizeof resolution,"%u x %u",d->width,d->height);else snprintf(resolution,sizeof resolution,"N/A");
  snprintf(detail,sizeof detail,"Rendering: %s  |  Audio: %s",resolution,plz_diagnostics_audio_name(d->audio));
  text(p,(PlzRect){64,515,1152,28},20,fg,PLZ_TEXT_LEFT,detail);
@@ -101,6 +105,7 @@ static const char*export_text(PlzDiagExport s){switch(s){case PLZ_DIAG_EXPORT_OK
 void plz_diagnostics_view_paint(const PlzDiagnosticsView*v,const PlzDiagnostics*d,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  if(!v||!d||!p||!p->rect||!p->text)return;
  unsigned page=v->page<PLZ_DIAGNOSTICS_PAGES?v->page:0;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),fg=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ if(!pal||!pal->mask){if(v->monitor){bg=0x081521;surface=0x12283a;fg=0xf2fbff;accent=0x51e6ba;}}
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);button(p,back,surface,fg,"Back");button(p,export_button,surface,fg,v->monitor?"Export report":"Export log");text(p,(PlzRect){207,20,782,50},31,fg,PLZ_TEXT_CENTER,v->monitor?"System Monitor / Read-only":"Plaza-NX2 / Diagnostics");text(p,(PlzRect){64,78,1152,42},27,fg,PLZ_TEXT_LEFT,v->monitor&&page==3?"Hardware snapshot":v->monitor&&page==6?"Frame history (captured)":headings[page]);
  if(v->monitor&&page==3)monitor_snapshot(d,p,surface,fg,accent);
  else if(page==0){PlzDiagMetric m[]={PLZ_DIAG_INDEXED,PLZ_DIAG_HOMEBREW,PLZ_DIAG_NUP,PLZ_DIAG_ARCHIVES,PLZ_DIAG_INSTALLED};for(size_t i=0;i<sizeof m/sizeof*m;i++)metric(p,d,m[i],132+(int)i*60,surface,fg);text(p,(PlzRect){64,468,1152,58},21,fg,PLZ_TEXT_LEFT,"Indexed counts include cached entries; they do not prove current recognition or launch support.");text(p,(PlzRect){64,530,1152,45},20,fg,PLZ_TEXT_LEFT,v->monitor?"Aggregate counts only. No application identities or paths.":"Only aggregate data appears in the export. No application identities or paths.");}

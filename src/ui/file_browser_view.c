@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "file_browser_view.h"
+#include "../ui/showcase/files.inc"
+#include "../ui/showcase/paint.h"
 #include <inttypes.h>
 #include <time.h>
 #include <stdio.h>
@@ -48,8 +50,11 @@ static void search_paint(const PlzFileBrowser*b,const PlzPaint*p,uint32_t bg,uin
 void plz_file_browser_paint_mode(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,bool read_only_app){
  if(!b||!p||!p->rect||!p->text)return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),fg=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ if(!pal||!pal->mask){bg=0x101923;surface=0x1e3042;fg=0xf0f6ff;accent=0x70ccff;}
  if(read_only_app&&plz_file_browser_search_active(b)){search_paint(b,p,bg,surface,fg,accent);return;}
- p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);text(p,(PlzRect){44,17,read_only_app&&!plz_file_browser_info(b)?430:1192,56},31,fg,PLZ_TEXT_LEFT,read_only_app?(plz_file_browser_info(b)?"File Manager / Read-only SD":"File Manager / SD"):"Plaza-NX2 / SD File Browser");
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);fill(p,0,0,1280,5,0,accent);
+ symbol(p,ART_DEVICE_SD_CARD,46,26,38,accent);
+ text(p,(PlzRect){96,17,read_only_app&&!plz_file_browser_info(b)?378:1140,56},29,fg,PLZ_TEXT_LEFT,read_only_app?(plz_file_browser_info(b)?"File Manager / Read-only SD":"File Manager / SD"):"Plaza-NX2 / SD File Browser");
  char path[128],line[160];path_label(plz_file_browser_path(b),path,sizeof path);
  if(plz_file_browser_info(b)){
   const PlzBrowserRow*r=plz_file_browser_info(b);p->rect(p->ctx,(PlzRect){44,90,1192,500},14,surface);
@@ -72,10 +77,15 @@ void plz_file_browser_paint_mode(const PlzFileBrowser*b,const PlzPaint*p,PlzStyl
  size_t count=plz_file_browser_count(b),selected=plz_file_browser_selected(b),start=(selected/PLZ_FILE_BROWSER_PAGE_ROWS)*PLZ_FILE_BROWSER_PAGE_ROWS;
  for(size_t i=0;i<PLZ_FILE_BROWSER_PAGE_ROWS&&start+i<count;i++){
   const PlzBrowserRow*r=plz_file_browser_row(b,start+i);PlzRect rr=row_rect(i);bool active=start+i==selected;
-  p->rect(p->ctx,rr,8,active?accent:surface);if(active)p->rect(p->ctx,(PlzRect){rr.x+3,rr.y+3,rr.w-6,rr.h-6},6,surface);
+  uint32_t paper=active?shade(surface,accent,45):i%2?shade(bg,surface,125):bg;
+  p->rect(p->ctx,rr,7,paper);
+  if(active)fill(p,rr.x,rr.y,5,rr.h,2,accent);
+  if(p->image)symbol(p,r->kind==PLZ_BROWSER_FILE?ART_FILE:ART_FOLDER,rr.x+17,rr.y+10,29,
+                     r->kind==PLZ_BROWSER_FILE|| (pal&&pal->mask)?accent:0xffcb70);
+  else
   text(p,(PlzRect){rr.x+12,rr.y+3,52,rr.h-6},22,fg,PLZ_TEXT_CENTER,active?">":" ");
-  text(p,(PlzRect){rr.x+68,rr.y+3,188,rr.h-6},19,fg,PLZ_TEXT_LEFT,kind(r->kind));
-  text(p,(PlzRect){rr.x+265,rr.y+3,685,rr.h-6},21,fg,PLZ_TEXT_LEFT,r->display);
+  text(p,(PlzRect){rr.x+746,rr.y+3,185,rr.h-6},18,accent,PLZ_TEXT_LEFT,kind(r->kind));
+  text(p,(PlzRect){rr.x+65,rr.y+3,670,rr.h-6},21,fg,PLZ_TEXT_LEFT,r->display);
   if(read_only_app&&plz_file_browser_sort(b)==PLZ_BROWSER_SORT_MODIFIED&&r->kind!=PLZ_BROWSER_PROTECTED){date_label(r,line,sizeof line);text(p,(PlzRect){rr.x+956,rr.y+3,220,rr.h-6},18,fg,PLZ_TEXT_RIGHT,line);}
   else if(r->kind==PLZ_BROWSER_FILE){snprintf(line,sizeof line,"%" PRIu64 " B",r->bytes);text(p,(PlzRect){rr.x+956,rr.y+3,220,rr.h-6},18,fg,PLZ_TEXT_RIGHT,line);}
   else text(p,(PlzRect){rr.x+956,rr.y+3,220,rr.h-6},18,fg,PLZ_TEXT_RIGHT,r->kind==PLZ_BROWSER_PROTECTED?"Locked":"Open >");

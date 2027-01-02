@@ -59,3 +59,21 @@ Open a system from Emulators. ZL switches between the list and the grid. The 15 
 The screenshot sheet uses synthetic names and the software renderer. Run `make test-console-rooms` to exercise list and grid touch positions in all 17 systems. To capture separate 1280 x 720 RGBA frames, pass an existing output directory to `build-host/test_console_rooms`.
 
 ![15 system libraries](media/Showcase-Emulators.jpg)
+
+## Console icons
+
+The launcher and system libraries use local 96 × 96 photos. The images are embedded, so no download is needed on the console. See the [credits and reuse terms](../licenses/PLAZA-SHOWCASE.txt).
+
+![NES, SNES, Nintendo 64, GameCube, Wii, DS, 3DS, Game Boy, Game Boy Color, Game Boy Advance, PlayStation, PS2, PSP, Genesis and Atari 2600](media/Showcase-Hardware.png)
+
+## Local Music
+
+The library shows which track is playing while you browse. The player shows a record sleeve when artwork is missing. Use Right to focus the playback controls and L or R to change pages. Playlist editing still requires stopped playback.
+
+![Local Music playing a sample playlist](media/Showcase-Music.png)
+
+## Switch 2 utilities
+
+These are desktop renders of the C interfaces at 1280 × 720 using sample data. The example temperatures, FPS, controller states and files are fixtures. They do not measure performance on a console.
+
+![System Monitor, Controller Manager, PC Gaming Center, File Manager, Moonlight and Update Center](media/Showcase-Tools.jpg)

@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "local_update_view.h"
+#include "../ui/showcase/updates.inc"
+#include "../ui/showcase/paint.h"
 #include <switch.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -79,15 +81,24 @@ static const char*dashboard_result(PlzLuResult result){
 }
 static void dashboard(const PlzLocalUpdateView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),fg=plz_theme_color(st,pal,PLZ_TEXT),surface=plz_theme_color(st,pal,PLZ_SURFACE),muted=plz_theme_color(st,pal,PLZ_MUTED),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);
- p->text(p->ctx,(PlzRect){68,30,1000,45},34,fg,PLZ_TEXT_LEFT,"Update Center");
- p->text(p->ctx,(PlzRect){68,80,1144,27},19,muted,PLZ_TEXT_LEFT,"Plaza-NX2 / Local package review");
+ if(!pal||!pal->mask){bg=0x0b1720;fg=0xf4fcfa;surface=0x152e39;muted=0xb6ccd4;accent=0x7be6bc;}
+ fill(p,0,0,1280,720,0,bg);
+ symbol(p,ART_CIRCLE_ARROW_UP,68,31,66,accent);
+ p->text(p->ctx,(PlzRect){151,30,975,45},34,fg,PLZ_TEXT_LEFT,"Update Center");
+ p->text(p->ctx,(PlzRect){151,80,1020,27},19,muted,PLZ_TEXT_LEFT,"Plaza-NX2 / Local package review");
  for(int k=0;k<2;k++)p->rect(p->ctx,(PlzRect){68,125+190*k,1144,174},16,surface);
  p->text(p->ctx,(PlzRect){88,136,1080,34},25,fg,PLZ_TEXT_LEFT,"Installed package on SD");
  p->text(p->ctx,(PlzRect){88,326,1080,34},25,fg,PLZ_TEXT_LEFT,"Local release manifest");
  char b[160];bool settled=v->stage==PLZ_LUV_RESULT;
  bool current=settled&&v->current_result==PLZ_LU_OK;
  bool candidate=settled&&(v->result==PLZ_LU_OK||v->result==PLZ_LU_SAME_VERSION);
+ for(int i=0;i<2;i++){
+  uint32_t tone=(i?candidate:current)?accent:muted;
+  int y=125+190*i;
+  fill(p,1106,y+14,78,48,14,shade(surface,tone,33));
+  symbol(p,i?ART_DOWNLOAD:ART_DEVICE_SD_CARD,1127,y+20,36,tone);
+  fill(p,68,y+22,5,130,2,tone);
+ }
  if(current){
   snprintf(b,sizeof b,"Version %s   /   %llu bytes",v->current_image.version,(unsigned long long)v->current_image.size);
   p->text(p->ctx,(PlzRect){88,177,1080,32},23,accent,PLZ_TEXT_LEFT,b);

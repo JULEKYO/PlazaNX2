@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "controller_status_view.h"
+#include "../ui/showcase/controller.inc"
+#include "../ui/showcase/paint.h"
 #include <stdio.h>
 #include <string.h>
 #include <inttypes.h>
@@ -18,7 +20,14 @@ static void power_text(char*b,size_t n,PlzControllerPower p){if(p.known)snprintf
 static void slot_paint(const PlzPaint*p,const PlzControllerSlot*s,unsigned i,int y,uint32_t surface,uint32_t fg,uint32_t muted,uint32_t ac,bool selected){
  char title[48],detail[100],battery[128],l[32],r[32];if(i==8)snprintf(title,sizeof title,"Handheld slot");else snprintf(title,sizeof title,"Player %u slot",i+1);
  p->rect(p->ctx,(PlzRect){64,y,1152,116},10,selected?ac:surface);if(selected)p->rect(p->ctx,(PlzRect){68,y+4,1144,108},8,surface);
- text(p,(PlzRect){84,y+7,410,40},27,fg,PLZ_TEXT_LEFT,title);
+ uint32_t ink=s->state==PLZ_CTRL_CONNECTED?ac:muted;
+ fill(p,84,y+18,80,80,26,shade(surface,ink,32));
+ symbol(p,ART_DEVICE_GAMEPAD_2,95,y+29,58,ink);
+ if(s->state==PLZ_CTRL_CONNECTED){
+  fill(p,150,y+18,16,16,8,ac);
+  if(s->wired)symbol(p,ART_PLUG,470,y+12,27,ac);
+ }
+ text(p,(PlzRect){185,y+7,280,40},27,fg,PLZ_TEXT_LEFT,title);
  text(p,(PlzRect){510,y+7,686,40},24,fg,PLZ_TEXT_RIGHT,plz_controller_state_name(s->state));
  if(s->state==PLZ_CTRL_CONNECTED){
   snprintf(detail,sizeof detail,"%s | %s",plz_controller_style_name(s->style),s->wired?"Wired (HID flag)":"No wired flag");
@@ -26,8 +35,8 @@ static void slot_paint(const PlzPaint*p,const PlzControllerSlot*s,unsigned i,int
   else{power_text(l,sizeof l,s->main);snprintf(battery,sizeof battery,"Battery level: %s",l);}
  }else if(s->state==PLZ_CTRL_NO_SAMPLE){snprintf(detail,sizeof detail,"%s | 0x%08x",plz_controller_style_name(s->style),(unsigned)s->style_bits);snprintf(battery,sizeof battery,"Battery: N/A");}
  else{snprintf(detail,sizeof detail,"No confirmed connected input sample");snprintf(battery,sizeof battery,"Battery: N/A");}
- text(p,(PlzRect){84,y+47,1110,31},22,fg,PLZ_TEXT_LEFT,detail);
- text(p,(PlzRect){84,y+80,1110,31},21,muted,PLZ_TEXT_LEFT,battery);
+ text(p,(PlzRect){185,y+47,1010,31},22,fg,PLZ_TEXT_LEFT,detail);
+ text(p,(PlzRect){185,y+80,1010,31},21,muted,PLZ_TEXT_LEFT,battery);
 }
 /* Original logical controller schematic (not a device model). Every lit
  * control corresponds to an actual supported HID sample bit. */
@@ -134,12 +143,13 @@ static void test_paint(const PlzControllerStatusView*v,const PlzControllerStatus
 void plz_controller_view_paint(const PlzControllerStatusView*v,const PlzControllerStatus*s,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  if(!v||!s||!p||!p->rect||!p->text)return;
  unsigned page=v->page<PLZ_CONTROLLER_PAGES?v->page:0;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),fg=plz_theme_color(st,pal,PLZ_TEXT),muted=plz_theme_color(st,pal,PLZ_MUTED),ac=plz_theme_color(st,pal,PLZ_ACCENT);
+ if(!pal||!pal->mask){bg=0xeff4f7;surface=0xffffff;fg=0x152634;muted=0x496074;ac=0x006f81;}
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);if(v->testing){test_paint(v,s,p,surface,fg,muted,ac);return;}button(p,back,surface,fg,"Back");button(p,refresh,surface,fg,"Refresh");text(p,(PlzRect){205,20,782,50},31,fg,PLZ_TEXT_CENTER,"Controller Manager");
  text(p,(PlzRect){64,78,1152,34},22,fg,PLZ_TEXT_LEFT,s->available?"HID input slots exposed to Plaza (not all paired devices)":"HID status unavailable");
  if(s->available){for(unsigned row=0;row<3;row++){unsigned i=page*3+row;slot_paint(p,&s->slot[i],i,120+(int)row*124,surface,fg,muted,ac,row==v->row);}}
  else text(p,(PlzRect){64,150,1152,70},24,fg,PLZ_TEXT_CENTER,"No readings available. Refresh to try again.");
  text(p,(PlzRect){64,505,1152,34},20,fg,PLZ_TEXT_LEFT,"Battery levels are 0-4, not percentages; N/A means no reliable value.");
- button(p,test_open,surface,fg,"A Test selected slot");
+ button(p,test_open,ac,surface,"A Test selected slot");
  char label[32];snprintf(label,sizeof label,"Page %u / %u",page+1,PLZ_CONTROLLER_PAGES);button(p,prev,surface,fg,page?"< Previous":"First page");button(p,next,surface,fg,page+1<PLZ_CONTROLLER_PAGES?"Next >":"Last page");text(p,(PlzRect){240,604,800,48},22,fg,PLZ_TEXT_CENTER,label);
  text(p,(PlzRect){44,666,1192,36},20,fg,PLZ_TEXT_CENTER,"B Back   X Refresh   L/R Page   Up/Down Select   A Input test   |   Read-only");
 }

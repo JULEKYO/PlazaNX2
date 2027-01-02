@@ -1985,6 +1985,15 @@ static void studio_palette_paint(const View*v,const PlzPaint*p,const PlzCustomCo
  bool preset_ok=v->palette_preset_result==PLZ_APPEAR_OK;
  if(preset_selected&&preset_ok)preview.palettes[st]=v->palette_preset;
  PlzCustomColors effective;plz_accessibility_effective_palette(st,&preview.palettes[st],&v->accessibility,&effective);
+ /* Inspect the effective palette beside the scaled menu preview. */
+ for(unsigned i=0;i<PLZ_COLOR_COUNT;i++){
+  uint32_t sample=plz_theme_color(st,&effective,(PlzColorSlot)i);
+  char hex[9];snprintf(hex,sizeof hex,"#%06X",(unsigned)(sample&0xffffff));
+  int y=438+32*(int)i;
+  p->rect(p->ctx,(PlzRect){501,y,34,26},7,txt);
+  p->rect(p->ctx,(PlzRect){503,y+2,30,22},5,sample);
+  label(p,550,y,160,26,17,txt,hex);
+ }
  label(p,65,410,650,22,18,txt,preset_selected?(preset_ok?"Saved preset preview - A to apply":"Preset missing or invalid"):choice?"Preview only - press A to save":"Current appearance preview");
  plz_settings_style_preview(p,(PlzRect){180,434,300,169},st,&effective,&v->layout,v->visual,v->count);
  uint32_t preview_card=plz_theme_color(st,&effective,PLZ_SURFACE),preview_txt=plz_theme_color(st,&effective,PLZ_TEXT);

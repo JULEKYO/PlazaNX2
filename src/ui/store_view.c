@@ -391,7 +391,12 @@ void plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle style,c
  uint32_t bg=plz_theme_color(style,pal,PLZ_BG),surf=plz_theme_color(style,pal,PLZ_SURFACE),fg=plz_theme_color(style,pal,PLZ_TEXT),ac=plz_theme_color(style,pal,PLZ_ACCENT);
  if(v->catalog_only){paint_store_grid(v,p);return;}
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);
- txt(p,(PlzRect){40,15,900,54},32,fg,PLZ_TEXT_LEFT,v->addons_only?"Add-on Manager":v->catalog_only?"Homebrew Store / Offline catalog":"Plaza-NX2 / Store and add-ons");
+ if(v->addons_only){
+  if(!pal||!pal->mask){bg=0x161225;surf=0x28213d;fg=0xf9f6ff;ac=0xd4a0ff;}
+  fill(p,0,0,1280,720,0,bg);
+  symbol(p,ART_APPS,43,22,41,ac);
+ }
+ txt(p,(PlzRect){v->addons_only?100:40,15,834,54},32,fg,PLZ_TEXT_LEFT,v->addons_only?"Add-on Manager":v->catalog_only?"Homebrew Store / Offline catalog":"Plaza-NX2 / Store and add-ons");
  txt(p,(PlzRect){945,15,295,54},20,fg,PLZ_TEXT_RIGHT,"L/R Tabs");
  if(v->confirm||v->preview){
   p->rect(p->ctx,(PlzRect){120,92,1040,420},12,surf);
@@ -432,10 +437,13 @@ void plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle style,c
   else if(v->tab==PLZ_STORE_INBOX){const PlzStoreInbox*e=&v->snapshot->inbox[v->filtered[row]];name=e->filename;snprintf(b,sizeof b,"%" PRIu64 " bytes  |  A inspect",e->size);}
   else {const PlzAddonListing*e=&v->snapshot->installed[v->filtered[row]];name=*e->name?e->name:e->id;snprintf(b,sizeof b,"%s  |  %s",e->version,e->status!=PLZ_ADDON_OK?plz_addon_result_name(e->status):e->state.enabled?"Enabled":e->state.current[0]?"Disabled":"Removed");}
   p->rect(p->ctx,r,8,row==v->selected?ac:surf);if(row==v->selected)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},6,surf);
-  txt(p,(PlzRect){r.x+15,r.y+3,r.w-30,31},22,fg,PLZ_TEXT_LEFT,name);txt(p,(PlzRect){r.x+15,r.y+34,r.w-30,24},17,fg,PLZ_TEXT_LEFT,b);
+  int inset=v->addons_only?65:15;
+  if(v->addons_only)symbol(p,v->tab==PLZ_STORE_INBOX?ART_CODE:ART_APPS,r.x+15,r.y+14,32,ac);
+  txt(p,(PlzRect){r.x+inset,r.y+3,r.w-inset-15,31},22,fg,PLZ_TEXT_LEFT,name);txt(p,(PlzRect){r.x+inset,r.y+34,r.w-inset-15,24},17,fg,PLZ_TEXT_LEFT,b);
  }
  p->rect(p->ctx,(PlzRect){620,145,620,461},12,surf);char b[180];
  if(v->addons_only){
+  fill(p,620,170,5,408,2,ac);
   snprintf(b,sizeof b,"Search: %.48s  |  %zu %s",*v->query?v->query:"All",v->count,v->count==1?"match":"matches");details(p,fg,148,b);
   if(v->tab==PLZ_STORE_INBOX){
    if(v->snapshot&&v->selected<v->count){

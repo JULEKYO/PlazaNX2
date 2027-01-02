@@ -6,7 +6,7 @@
 typedef struct{unsigned rects,texts;bool title,page,repeat,artist,album,unknown,selected,cover,fallback;} Draw;
 static void rect(void*x,PlzRect r,int radius,uint32_t color){(void)radius;(void)color;Draw*d=x;assert(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);d->rects++;}
 static void text(void*x,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*s){(void)size;(void)color;(void)align;Draw*d=x;assert(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);d->texts++;if(strstr(s,"Local Music"))d->title=true;if(strstr(s,"Page 2 / 3"))d->page=true;if(strstr(s,"Repeat: All"))d->repeat=true;if(!strcmp(s,"Artist: Józef 東京"))d->artist=true;if(!strcmp(s,"Album: Łąka / 蝶"))d->album=true;if(!strcmp(s,"Album: Unknown"))d->unknown=true;if(!strcmp(s,"Selected track"))d->selected=true;if(!strcmp(s,"No cover"))d->fallback=true;}
-static void image(void*x,PlzRect r,int radius,const uint8_t*rgba,unsigned w,unsigned h){(void)radius;Draw*d=x;assert(r.x==660&&r.y==135&&r.w==126&&r.h==126&&w==2&&h==1&&rgba[0]==255);d->cover=true;}
+static void image(void*x,PlzRect r,int radius,const uint8_t*rgba,unsigned w,unsigned h){(void)radius;Draw*d=x;if(w==32&&h==32){assert(rgba&&r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);return;}assert(r.x==651&&r.y==121&&r.w==176&&r.h==176&&w==2&&h==1&&rgba[0]==255);d->cover=true;}
 int main(void){
  PlzLocalView v;plz_local_view_open(&v);
  PlzLocalDeviceSnapshot s={.catalog={.state=PLZ_CATALOG_DONE,.count=13},.generation=9,.available=true,.count=6,.current=SIZE_MAX};

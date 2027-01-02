@@ -10,7 +10,15 @@ Interface and Home symbols from Tabler Icons, outline set
 https://github.com/tabler/tabler-icons/tree/c85b1d2a4cb0ec82b50c72473d04876f6dcffe42/icons/outline
 history, building-store, search, device-desktop, file-import,
 device-gamepad-2, apps, palette, music, code, cpu, license, device-nintendo,
-tools. Rasterized to 4-bit alpha masks. Trademarks belong to their owners.
+tools, player-play, player-pause, player-skip-back, player-skip-forward,
+player-stop, rewind-backward-10, rewind-forward-10, repeat, arrows-shuffle,
+volume-2, volume, headphones, playlist-add, arrow-up, arrow-down, logout,
+refresh, library, adjustments-horizontal, disc, folder, file, device-sd-card,
+temperature, brand-speedtest, wave-sine, plug, circle-arrow-up, download,
+moon, server, devices-pc, package, arrows-transfer-up-down.
+Filled transport icons from the same project
+https://github.com/tabler/tabler-icons/tree/c85b1d2a4cb0ec82b50c72473d04876f6dcffe42/icons/filled
+Rasterized to 4-bit alpha masks. Trademarks belong to their owners.
 Steam symbol from Simple Icons (https://github.com/simple-icons/simple-icons/blob/develop/icons/steam.svg).
 Steam and the Steam logo are trademarks of Valve Corporation.
 Plaza is independent and unaffiliated with Valve and Nintendo.
@@ -461,3 +469,54 @@ Permission to use, copy, modify, and/or distribute this software for any purpose
 
 THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
 ```
+
+Console photographs from Wikimedia Commons
+
+Adapted for small tiles by cropping, isolating the hardware and downsampling.
+Photographs by Evan-Amos unless otherwise noted. Individual licenses follow.
+The adapted SNES art is also provided under CC BY-SA 3.0.
+
+gbc  Evan-Amos, Gunnar.offel  Public domain
+https://commons.wikimedia.org/wiki/File:Nintendo-Game-Boy-Color-FL.png
+
+gba  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:Nintendo-Game-Boy-Advance-Purple-FL.jpg
+
+n64  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:N64-Console-Set.jpg
+
+ds  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:Nintendo-DS-Lite-w-stylus.png
+
+ps2  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:PS2-Fat-Console-Set.png
+
+psp  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:Sony-PSP-1000-Body.png
+
+3ds  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:Nintendo-3DS-AquaOpen.png
+
+gamecube  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:GameCube-Console-Set.png
+
+wii  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:Wii-Console.png
+
+nes  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:NES-Console-Set.png
+
+snes  Evan-Amos  CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+https://commons.wikimedia.org/wiki/File:SNES-Mod1-Console-Set.png
+
+gb  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:Game-Boy-FL.png
+
+genesis  Evan-Amos, ReneeWrites  CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+https://commons.wikimedia.org/wiki/File:Sega-Genesis-Mk2-6button.png
+
+ps1  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:PSX-Console-wController.png
+
+atari  Evan-Amos  Public domain
+https://commons.wikimedia.org/wiki/File:Atari-2600-Wood-4Sw-Set.png

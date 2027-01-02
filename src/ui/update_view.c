@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "update_view.h"
 #include <stdio.h>
+#include <string.h>
 static void rect(const PlzPaint*p,int x,int y,int w,int h,int r,uint32_t color){p->rect(p->ctx,(PlzRect){x,y,w,h},r,color);}
 static void txt(const PlzPaint*p,int x,int y,int w,int h,int size,uint32_t color,const char*s){p->text(p->ctx,(PlzRect){x,y,w,h},size,color,PLZ_TEXT_LEFT,s);}
 static void heading(const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const char*name){
@@ -24,7 +25,12 @@ static PlzRect action_rect(unsigned i){return(PlzRect){376+211*(int)i,644,204,44
 void plz_settings_split_paint(const PlzSettingsPanel*q,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  if(!q||!p||!p->rect||!p->text||q->category>=PLZ_SETTINGS_COUNT||q->count>PLZ_SETTINGS_PANEL_MAX||(q->count&&q->selected>=q->count))return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- heading(p,st,pal,"Plaza-NX2  /  Settings");
+ bool plugins=q->active&&q->category==PLZ_SETTINGS_KAIHEN;
+ if(plugins&&(!pal||!pal->mask)){
+  bg=0x0c1926;surface=0x183149;text=0xf2f9ff;accent=0x67e3d5;
+  rect(p,0,0,1280,720,0,bg);
+  txt(p,45,20,800,58,34,text,"kaiHEN Manager");
+ }else heading(p,st,pal,"Plaza-NX2  /  Settings");
  for(unsigned i=0;i<PLZ_SETTINGS_COUNT;i++){PlzRect r=sidebar_rect(i);bool sel=i==q->category;rect(p,r.x,r.y,r.w,r.h,11,sel?accent:surface);rect(p,r.x+3,r.y+3,r.w-6,r.h-6,9,surface);plz_system_icon_paint(p,setting_glyphs[i],(PlzRect){r.x+12,r.y+5,26,26},sel?accent:text,surface,sel&&!q->active?PLZ_SYS_FOCUSED:PLZ_SYS_NORMAL);txt(p,r.x+48,r.y+3,r.w-58,r.h-6,19,text,settings_names[i]);}
  rect(p,358,92,876,534,17,surface);txt(p,376,98,520,37,25,text,settings_names[q->category]);
  if(q->count>PLZ_SETTINGS_PANEL_PAGE){char pages[56];snprintf(pages,sizeof pages,"Page %zu of %zu",q->selected/PLZ_SETTINGS_PANEL_PAGE+1,(q->count+PLZ_SETTINGS_PANEL_PAGE-1)/PLZ_SETTINGS_PANEL_PAGE);p->text(p->ctx,(PlzRect){936,100,278,34},17,text,PLZ_TEXT_RIGHT,pages);}
@@ -33,7 +39,16 @@ void plz_settings_split_paint(const PlzSettingsPanel*q,const PlzPaint*p,PlzStyle
   PlzRect r=split_row_rect(q,(unsigned)(j-first));bool focused=q->active&&j==q->selected;const PlzSettingsRow*row=&q->row[j];
   rect(p,r.x,r.y,r.w,r.h,10,focused?accent:bg);rect(p,r.x+3,r.y+3,r.w-6,r.h-6,8,bg);
   int values=q->preview?112:292;int name_width=r.w-values-24;
-  txt(p,r.x+13,r.y+3,name_width,r.h-6,q->preview?18:20,text,row->name);
+  if(plugins){
+   if(j<3){
+    static const PlzSystemIcon tools[]={PLZ_SYS_REFRESH,PLZ_SYS_STORAGE,PLZ_SYS_LIBRARY};
+    plz_system_icon_paint(p,tools[j],(PlzRect){r.x+14,r.y+(r.h-26)/2,26,26},accent,bg,PLZ_SYS_NORMAL);
+   }else{
+    uint32_t dot=!strcmp(row->value,"Running")?accent:plz_theme_color(st,pal,PLZ_MUTED);
+    rect(p,r.x+20,r.y+r.h/2-6,12,12,6,dot);
+   }
+   txt(p,r.x+50,r.y+3,name_width-37,r.h-6,20,text,row->name);
+  }else txt(p,r.x+13,r.y+3,name_width,r.h-6,q->preview?18:20,text,row->name);
   if(*row->value){int vwidth=values-18;if(row->adjustable&&q->active){rect(p,r.x+r.w-38,r.y+7,30,34,6,surface);rect(p,r.x+r.w-values+5,r.y+7,30,34,6,surface);p->text(p->ctx,(PlzRect){r.x+r.w-values+5,r.y+7,30,34},18,text,PLZ_TEXT_CENTER,"<");p->text(p->ctx,(PlzRect){r.x+r.w-38,r.y+7,30,34},18,text,PLZ_TEXT_CENTER,">");p->text(p->ctx,(PlzRect){r.x+r.w-values+41,r.y+4,values-84,r.h-8},18,text,PLZ_TEXT_CENTER,row->value);}else p->text(p->ctx,(PlzRect){r.x+r.w-values,r.y+4,vwidth,r.h-8},18,text,PLZ_TEXT_RIGHT,row->value);}
  }
  if(q->count&&*q->row[q->selected].detail)txt(p,376,574,840,25,16,text,q->row[q->selected].detail);

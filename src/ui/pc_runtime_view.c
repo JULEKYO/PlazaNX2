@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "pc_runtime_view.h"
+#include "../ui/showcase/runtime.inc"
+#include "../ui/showcase/paint.h"
 #include "official_login_qr.h"
 #include <stdio.h>
 #include <string.h>
@@ -65,12 +67,15 @@ static const char*center_group(unsigned i){return i<CENTER_STREAM?"Native port e
 static const char*center_status(unsigned i){if(i==CENTER_STREAM)return "External client and host required";if(i==CENTER_DESKTOP)return "Desktop manifests only";if(i==CENTER_ACCOUNT_HELP)return "No account linked";
  const PlzRuntimeDescriptor*d=plz_runtime_descriptor((PlzRuntimeKind)i);return d->evidence==PLZ_RT_UPSTREAM_ARTIFACT?"Local file review available":d->evidence==PLZ_RT_PORT_CANDIDATE?"Research only":"Native runtime unavailable";}
 static void paint_center(const PlzRuntimeView*v,const PlzPaint*p,uint32_t bg,uint32_t card,uint32_t fg,uint32_t ac,uint32_t muted){
- r(p,(PlzRect){0,0,1280,720},0,bg);t(p,(PlzRect){56,12,1168,54},34,fg,PLZ_TEXT_LEFT,"PC Gaming Center");
- t(p,(PlzRect){56,72,1168,45},22,fg,PLZ_TEXT_LEFT,"Compatibility evidence | Local inspection | Official account help");
+ r(p,(PlzRect){0,0,1280,720},0,bg);symbol(p,ART_DEVICES_PC,54,23,71,ac);
+ t(p,(PlzRect){144,12,1070,54},34,fg,PLZ_TEXT_LEFT,"PC Gaming Center");
+ t(p,(PlzRect){144,68,1070,45},22,fg,PLZ_TEXT_LEFT,"Compatibility evidence | Local inspection | Official account help");
  if(v->stage==PLZ_RTV_LIST){unsigned first=v->catalog_index/CENTER_PAGE*CENTER_PAGE;
   for(unsigned j=0;j<CENTER_PAGE&&first+j<CENTER_COUNT;j++){unsigned i=first+j;PlzRect q=center_card(j);bool sel=v->catalog_index==i;
    r(p,q,14,sel?ac:card);if(sel)r(p,(PlzRect){q.x+3,q.y+3,q.w-6,q.h-6},11,card);
-   plz_system_icon_paint(p,i==CENTER_STREAM?PLZ_SYS_MONITOR:i==CENTER_DESKTOP?PLZ_SYS_LIBRARY:i==CENTER_ACCOUNT_HELP?PLZ_SYS_HELP:PLZ_SYS_GAMES,(PlzRect){q.x+16,q.y+13,60,60},ac,card,PLZ_SYS_NORMAL);
+   if(sel)r(p,(PlzRect){q.x+21,q.y+4,q.w-42,4},2,ac);
+   if(p->image&&i<SHOW_COUNT)symbol(p,ART_PACKAGE,q.x+19,q.y+16,50,sel?ac:muted);
+   else plz_system_icon_paint(p,i==CENTER_STREAM?PLZ_SYS_MONITOR:i==CENTER_DESKTOP?PLZ_SYS_LIBRARY:i==CENTER_ACCOUNT_HELP?PLZ_SYS_HELP:PLZ_SYS_GAMES,(PlzRect){q.x+16,q.y+13,60,60},ac,card,PLZ_SYS_NORMAL);
    t(p,(PlzRect){q.x+92,q.y+19,q.w-108,42},18,fg,PLZ_TEXT_LEFT,center_group(i));
    t(p,(PlzRect){q.x+16,q.y+80,q.w-32,59},22,fg,PLZ_TEXT_LEFT,center_short(i));
    r(p,(PlzRect){q.x+14,q.y+145,q.w-28,48},8,bg);
@@ -117,7 +122,9 @@ static void paint_center(const PlzRuntimeView*v,const PlzPaint*p,uint32_t bg,uin
  t(p,(PlzRect){56,661,980,44},19,fg,PLZ_TEXT_LEFT,v->stage==PLZ_RTV_LIST?"D-pad Select | A Details | Touch Tile":"Read-only review | B Return");
  center_button(p,center_back(),card,fg,"B Back");
 }
-void plz_runtime_view_paint(const PlzRuntimeView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){if(!v||!p||!p->rect||!p->text||v->stage==PLZ_RTV_CLOSED)return;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),card=plz_theme_color(st,pal,PLZ_SURFACE),txt=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT),muted=plz_theme_color(st,pal,PLZ_MUTED);if(v->catalog_only){paint_center(v,p,bg,card,txt,accent,muted);return;}r(p,(PlzRect){0,0,1280,720},0,bg);t(p,(PlzRect){65,22,1150,50},32,txt,PLZ_TEXT_LEFT,"Plaza-NX2 / Local PC runtimes");if(v->stage==PLZ_RTV_LIST){for(unsigned i=0;i<SHOW_COUNT;i++){const PlzRuntimeDescriptor*d=plz_runtime_descriptor((PlzRuntimeKind)i);PlzRect q=row(i);r(p,q,9,i==(unsigned)v->selected?accent:card);r(p,(PlzRect){q.x+3,q.y+3,q.w-6,q.h-6},7,card);plz_system_icon_paint(p,PLZ_SYS_OPEN,(PlzRect){q.x+13,q.y+5,40,40},i==(unsigned)v->selected?accent:muted,card,PLZ_SYS_NORMAL);t(p,(PlzRect){q.x+63,q.y+4,590,q.h-8},23,txt,PLZ_TEXT_LEFT,d->label);t(p,(PlzRect){q.x+670,q.y+4,q.w-690,q.h-8},18,muted,PLZ_TEXT_RIGHT,state(d));}t(p,(PlzRect){65,625,900,35},17,muted,PLZ_TEXT_LEFT,"Details only. No PC executable or game is downloaded or run here.");center_button(p,legacy_center(),card,txt,"X PC Gaming Center (read-only)");r(p,(PlzRect){985,650,230,50},8,card);t(p,(PlzRect){985,650,230,50},20,txt,PLZ_TEXT_CENTER,"B Back");return;}
+void plz_runtime_view_paint(const PlzRuntimeView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){if(!v||!p||!p->rect||!p->text||v->stage==PLZ_RTV_CLOSED)return;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),card=plz_theme_color(st,pal,PLZ_SURFACE),txt=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT),muted=plz_theme_color(st,pal,PLZ_MUTED);if(v->catalog_only){
+ if(!pal||!pal->mask){bg=0x10101b;card=0x242338;txt=0xf8f8ff;accent=0xb7f27b;muted=0xc6c5de;}
+ paint_center(v,p,bg,card,txt,accent,muted);return;}r(p,(PlzRect){0,0,1280,720},0,bg);t(p,(PlzRect){65,22,1150,50},32,txt,PLZ_TEXT_LEFT,"Plaza-NX2 / Local PC runtimes");if(v->stage==PLZ_RTV_LIST){for(unsigned i=0;i<SHOW_COUNT;i++){const PlzRuntimeDescriptor*d=plz_runtime_descriptor((PlzRuntimeKind)i);PlzRect q=row(i);r(p,q,9,i==(unsigned)v->selected?accent:card);r(p,(PlzRect){q.x+3,q.y+3,q.w-6,q.h-6},7,card);plz_system_icon_paint(p,PLZ_SYS_OPEN,(PlzRect){q.x+13,q.y+5,40,40},i==(unsigned)v->selected?accent:muted,card,PLZ_SYS_NORMAL);t(p,(PlzRect){q.x+63,q.y+4,590,q.h-8},23,txt,PLZ_TEXT_LEFT,d->label);t(p,(PlzRect){q.x+670,q.y+4,q.w-690,q.h-8},18,muted,PLZ_TEXT_RIGHT,state(d));}t(p,(PlzRect){65,625,900,35},17,muted,PLZ_TEXT_LEFT,"Details only. No PC executable or game is downloaded or run here.");center_button(p,legacy_center(),card,txt,"X PC Gaming Center (read-only)");r(p,(PlzRect){985,650,230,50},8,card);t(p,(PlzRect){985,650,230,50},20,txt,PLZ_TEXT_CENTER,"B Back");return;}
  const PlzRuntimeDescriptor*d=plz_runtime_descriptor(v->selected);if(!d)return;t(p,(PlzRect){65,85,1150,52},28,txt,PLZ_TEXT_LEFT,d->label);t(p,(PlzRect){65,142,1150,36},20,accent,PLZ_TEXT_LEFT,state(d));t(p,(PlzRect){65,184,1150,42},18,muted,PLZ_TEXT_LEFT,d->upstream?d->upstream:"No verified source");t(p,(PlzRect){65,230,1150,45},18,txt,PLZ_TEXT_LEFT,d->note);
  if(d->native_nro){t(p,(PlzRect){65,280,1150,33},18,txt,PLZ_TEXT_LEFT,d->native_nro);t(p,(PlzRect){65,320,1150,33},18,txt,PLZ_TEXT_LEFT,d->required_marker);t(p,(PlzRect){65,358,1150,40},18,muted,PLZ_TEXT_LEFT,v->selected==PLZ_RUNTIME_DOOM?"Also needs default.cfg and chocolate-doom.cfg beside the NRO.":"Install official runner separately. Supply only game files you own.");}
  if(v->stage==PLZ_RTV_REVIEWING||v->stage==PLZ_RTV_RECHECKING)t(p,(PlzRect){65,414,1150,45},23,accent,PLZ_TEXT_LEFT,v->stage==PLZ_RTV_REVIEWING?"Checking selected files locally...":"Rechecking reviewed executable and marker...");

@@ -1,5 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "stream_view.h"
+#include "../ui/showcase/stream.inc"
+#include "../ui/showcase/paint.h"
 #include <stdio.h>
 #include <string.h>
 #define ITEMS (PLZ_STREAM_ROWS+2u)
@@ -50,8 +52,11 @@ static const char*status(PlzStreamState s){
 void plz_stream_view_paint(const PlzStreamView*v,const PlzStreamSnapshot*s,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const char*notice){
  if(!v||!s||!p||!p->rect||!p->text)return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- rect(p,(PlzRect){0,0,1280,720},0,bg);txt(p,(PlzRect){60,22,1160,54},34,text,"Plaza-NX2 / Host PC Streaming");
- txt(p,(PlzRect){60,79,1160,38},22,text,"Super Moonlight NX2 — Sunshine host required. Not native PC execution.");
+ if(!pal||!pal->mask){bg=0x070c20;surface=0x16254b;text=0xecf6ff;accent=0x85d7ff;}
+ rect(p,(PlzRect){0,0,1280,720},0,bg);wash(p,0,0,1280,336,shade(surface,accent,30),bg);
+ symbol(p,ART_MOON,58,32,67,accent);
+ txt(p,(PlzRect){146,19,1070,54},34,text,"Super Moonlight NX2");
+ txt(p,(PlzRect){146,72,1070,38},21,text,"Host PC Streaming  /  Sunshine host required. Not native PC execution.");
  if(v->confirming||v->verifying){
   const PlzStreamCandidate*c=&s->rows[v->selected<PLZ_STREAM_ROWS?v->selected:0].candidate;
   rect(p,(PlzRect){160,146,960,430},20,surface);
@@ -68,12 +73,14 @@ void plz_stream_view_paint(const PlzStreamView*v,const PlzStreamSnapshot*s,const
  for(size_t i=0;i<PLZ_STREAM_ROWS;i++){
   const PlzStreamRow*r=&s->rows[i];PlzRect b=row(i);
   rect(p,b,12,v->selected==i?accent:surface);rect(p,(PlzRect){b.x+3,b.y+3,b.w-6,b.h-6},9,surface);
-  txt(p,(PlzRect){b.x+15,b.y+5,1130,33},22,text,plz_stream_path(i));
+  bool found=i<s->checked&&r->state==PLZ_STREAM_CANDIDATE;
+  symbol(p,found?ART_SERVER:ART_DEVICE_DESKTOP,b.x+18,b.y+17,40,found?accent:text);
+  txt(p,(PlzRect){b.x+81,b.y+5,1064,33},22,text,plz_stream_path(i));
   char line[160];
   if(i>=s->checked)snprintf(line,sizeof line,"%s",s->state==PLZ_STREAM_WORK_SCANNING?"Checking...":"Unchecked");
   else if(r->state==PLZ_STREAM_CANDIDATE)snprintf(line,sizeof line,"Candidate %s | SHA %02x%02x%02x%02x%02x%02x... | %llu bytes",r->candidate.metadata.version,r->candidate.digest[0],r->candidate.digest[1],r->candidate.digest[2],r->candidate.digest[3],r->candidate.digest[4],r->candidate.digest[5],(unsigned long long)r->candidate.bytes);
   else snprintf(line,sizeof line,"%s",status(r->state));
-  txt(p,(PlzRect){b.x+15,b.y+42,1130,28},18,text,line);
+  txt(p,(PlzRect){b.x+81,b.y+42,1064,28},18,text,line);
  }
  button(p,refresh_box(),surface,accent,text,v->selected==PLZ_STREAM_ROWS,"X Refresh local candidates");
  button(p,back_box(),surface,accent,text,v->selected==PLZ_STREAM_ROWS+1,"B Back");
