@@ -45,6 +45,9 @@ PlzMusicResult plz_music_load_hbc(PlazaAudioMixer*m,const char*root,const char*l
  static const char *names[]={"homebrew-channel.wav","homebrew-channel.opus","homebrew-channel.mp3","homebrew-channel.flac","homebrew-channel.ogg"};
  for(unsigned i=0;i<sizeof names/sizeof*names;i++)if(try_file(m,&r,root,NULL,names[i],i==1))return r;
  if(legacy&&*legacy)for(unsigned i=0;i<sizeof names/sizeof*names;i++)if(try_file(m,&r,legacy,NULL,names[i],i==1))return r;
+ /* Cloud Lantern is a separately composed local fallback, never the named
+    third-party soundtrack. Invalid custom candidates remain visible as errors. */
+ if(r.state==PLZ_MUSIC_MISSING&&try_file(m,&r,root,NULL,"builtin/cloud-lantern.mp3",false)){r.state=PLZ_MUSIC_ORIGINAL;return r;}
  (void)plazaAudioStopMusic(m,180);
  return r;
 }

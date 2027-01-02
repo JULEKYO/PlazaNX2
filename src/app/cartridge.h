@@ -22,7 +22,7 @@ bool plz_card_refresh(PlzCartridge*,PlzCardRead,void*);
 bool plz_card_remember(PlzCartridge*,uint64_t);
 bool plz_card_known(const PlzCartridge*,uint64_t);
 PlzCardStatus plz_card_status(const PlzCartridge*,uint64_t,PlzCardSource);
-/* Fresh read before any OS handoff. Unknown physical state blocks if previously verified. */
+/* Fresh read before any OS handoff. An unverified title blocks even without prior physical-card history. */
 PlzCardStatus plz_card_recheck(PlzCartridge*,uint64_t,PlzCardRead,PlzCardReadSource,void*);
 PlzCardConfigResult plz_card_load(const char*,PlzCartridge*);
 PlzCardConfigResult plz_card_save(const char*,PlzCartridge*);

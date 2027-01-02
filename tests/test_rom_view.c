@@ -19,7 +19,7 @@ int main(void){
     PlzRomCatalog*c=plz_rom_catalog_new(root,NULL,0,100);CHECK(c!=NULL);
     PlzRomPreferences*p=plz_rom_preferences_new();PlzRomView*v=plz_rom_view_new(c,p);CHECK(v!=NULL);
     PlzRomScanState st;while((st=plz_rom_catalog_step(c,3))==PLZ_ROMSCAN_ACTIVE)CHECK(plz_rom_view_sync(v,st));CHECK(plz_rom_view_sync(v,st));CHECK(st==PLZ_ROMSCAN_DONE);
-    CHECK(plz_rom_view_count(v)==5);CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_count(v)==50);
+    CHECK(plz_rom_view_count(v)==PLZ_ROM_SYSTEM_COUNT+3);CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_count(v)==50);
     CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 000"));CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_index(v)==7);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE)==PLZ_ROM_VIEW_SAVE_REQUIRED);CHECK(plz_rom_view_index(v)==0);CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 007"));
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PIN)==PLZ_ROM_VIEW_SAVE_REQUIRED);
@@ -40,6 +40,16 @@ int main(void){
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_DOWN)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_count(v)==1);
     CHECK(plz_rom_view_touch(v,1120,480)==PLZ_ROM_VIEW_SAVE_REQUIRED);CHECK(plz_rom_view_count(v)==0);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_CANCEL)==PLZ_ROM_VIEW_CHANGED);
+    for(int style=PLZ_WII;style<PLZ_STYLE_COUNT;style++)plz_rom_view_paint(v,&paint,(PlzStyle)style,NULL);
+    CHECK(plz_rom_view_count(v)==PLZ_ROM_SYSTEM_COUNT+3);
+    /* All categories remain visible with no files. Navigate to SNES (empty). */
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_DOWN)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_DOWN)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_count(v)==0);
+    CHECK(plz_rom_view_query(v,"Game"));CHECK(plz_rom_view_count(v)==0);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_CANCEL)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT)==PLZ_ROM_VIEW_CHANGED);
     for(int style=PLZ_WII;style<PLZ_STYLE_COUNT;style++)plz_rom_view_paint(v,&paint,(PlzStyle)style,NULL);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_CANCEL)==PLZ_ROM_VIEW_BACK);
     plz_rom_view_free(v);plz_rom_preferences_free(p);plz_rom_catalog_free(c);

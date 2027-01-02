@@ -22,6 +22,10 @@ with tempfile.TemporaryDirectory() as temp:
     build(base);assert verify(path,"a"*40)[2]=="diagnostic"
     sd=[(NRO,data),(APP+"notices/BUILD-COMMIT.txt","a"*40+"\n"),(APP+"notices/SHA256SUMS.txt",manifest),(APP+"builtin/quiet-orbit.opus",b"fixture"),(APP+"builtin/click.wav",b"fixture")]
     build(sd);assert verify(path)[2]=="SD-ready"
+    build(sd+[(APP+"builtin/cloud-lantern.mp3",b"fixture")]);assert verify(path)[2]=="SD-ready"
+    build(base+[("optional/builtin/cloud-lantern.mp3",b"fixture")]);assert verify(path)[2]=="diagnostic"
+    bad(sd+[(APP+"builtin/other.mp3",b"x")])
+    bad(base+[("optional/builtin/cloud-lantern.mp3",b"x"),("optional/builtin/cloud-lantern.mp3/child",b"x")])
     bad(sd+[("hbmenu.nro",data)])
     bad(base+[("../bad",b"x")])
     bad(base+[("build-commit.TXT",b"x")])

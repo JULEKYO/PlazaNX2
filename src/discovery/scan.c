@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: ISC */
+#define _DEFAULT_SOURCE
 #define _POSIX_C_SOURCE 200809L
 #include "scan.h"
 #include "nro_metadata.h"
@@ -168,7 +169,7 @@ static bool quick_resource_dir(const char*rel){
 }
 #define backend_nro plz_homebrew_backend_nro
 PlzScanReason plz_scan_nro_path_policy(const char*canonical){switch(plz_homebrew_path_policy(canonical)){case PLZ_HB_PATH_ACCEPTED:return PLZ_SCAN_REASON_ACCEPTED;case PLZ_HB_PATH_LONG:return PLZ_SCAN_REASON_LONG_LOADER_PATH;case PLZ_HB_PATH_PROTECTED:return PLZ_SCAN_REASON_PROTECTED;default:return PLZ_SCAN_REASON_INVALID_PATH;}}
-const char*plz_scan_reason_name(PlzScanReason reason){static const char*const text[]={"Accepted","Accepted - no metadata/artwork","Intentionally hidden","Malformed header","Unsupported header/version","Unreadable file","Protected/private location","Invalid path","Library capacity reached","Accepted - loader path exceeds 511 bytes","Resource subtree deferred","Not scanned","Accepted - artwork unavailable"};return (unsigned)reason<PLZ_SCAN_REASON_COUNT?text[reason]:"Unknown";}
+const char*plz_scan_reason_name(PlzScanReason reason){static const char*const text[]={"Accepted","Accepted - no metadata/artwork","Intentionally hidden","Malformed header","Unsupported header/version","Unreadable file","Protected/private location","Invalid path","Library capacity reached","Accepted - loader path exceeds 511 bytes","Resource subtree deferred","Not scanned","Accepted - artwork unavailable","Emulator core or internal resource"};return (unsigned)reason<PLZ_SCAN_REASON_COUNT?text[reason]:"Unknown";}
 static bool quick_known_root(const char*r){const char*roots[]={"switch","roms","Games","nx2-relink","iz2s/modules/nx2-brerun","nx2-brerun/games","nx2"};for(size_t i=0;i<sizeof roots/sizeof*roots;i++)if(prefix(r,roots[i]))return true;return false;}
 /* Read only documented application/game roots. Validate every parent
    component so a host symlink cannot redirect a quick check into private
@@ -208,6 +209,7 @@ PlzScan *plz_scan_new_scope(const char*root,unsigned max_depth,uint64_t max_entr
 }
 
 PlzScanReason plz_scan_nro_selected_policy(const char*canonical){
+ if(canonical&&!strncmp(canonical,"sdmc:/",6)&&plz_homebrew_internal_component(canonical+6))return PLZ_SCAN_REASON_INTERNAL_COMPONENT;
  PlzScanReason policy=plz_scan_nro_path_policy(canonical);if(policy!=PLZ_SCAN_REASON_ACCEPTED)return policy;
  const char*rel=canonical+6;
  /* No backend/system helpers, Plaza executable, updater or private staging. */
@@ -248,6 +250,18 @@ PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
   if(s->quick_shallow){char canonical[PLZ_PATH_CAP];int cn=snprintf(canonical,sizeof canonical,"sdmc:/%s",rel);
    if(!(cn>0&&(size_t)cn<sizeof canonical&&plz_nup_candidate_path(canonical))&&!suffix(rel,".nsp")&&!suffix(rel,".nsz")&&!suffix(rel,".xci")&&!suffix(rel,".nro"))continue;
   }
+  if(plz_homebrew_internal_component(rel)){s->stats.excluded++;audit_path(s,rel,PLZ_SCAN_REASON_INTERNAL_COMPONENT);continue;}
+  /* A directory listing already supplies the type on FAT/host adapters
+   * which support d_type. Skip known regular non-candidates without one
+   * stat per unrelated asset. DT_UNKNOWN still uses the original stat;
+   * candidate and directory paths always get their original validation. */
+#if defined(DT_REG)
+  if(d->d_type==DT_REG){
+   char candidate[PLZ_PATH_CAP];int cn=snprintf(candidate,sizeof candidate,"sdmc:/%s",rel);
+   if(!suffix(rel,".nro")&&!suffix(rel,".nsp")&&!suffix(rel,".nsz")&&!suffix(rel,".xci")&&
+      !(cn>0&&(size_t)cn<sizeof candidate&&plz_nup_candidate_path(candidate))){s->stats.irrelevant_regular_skipped++;continue;}
+  }
+#endif
   struct stat st;if(lstat(path,&st)){s->stats.errors++;audit_path(s,rel,PLZ_SCAN_REASON_UNREADABLE);continue;}if(S_ISLNK(st.st_mode)){s->stats.symlinks++;audit_path(s,rel,PLZ_SCAN_REASON_PROTECTED);continue;}
   if(S_ISDIR(st.st_mode)){
    if(prefix(rel,"switch/Plaza-NX2/update-inbox")||prefix(rel,"switch/Plaza-NX2/.plaza-update")){s->stats.excluded++;audit_path(s,rel,PLZ_SCAN_REASON_PROTECTED);continue;}

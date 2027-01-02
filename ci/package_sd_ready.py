@@ -19,6 +19,7 @@ NOTICES = ("LICENSE.md", "DEJAVU-FONT.txt", "PLAZA-JP-OFL.txt",
 META = ("BUILD-COMMIT.txt", "SHA256SUMS.txt", "TEST-PL.md", "HARDWARE-ACCEPTANCE.md")
 OPTIONAL_CLICK = APP / "sfx/click.wav"
 ORIGINAL_MUSIC = pathlib.Path("optional/builtin/quiet-orbit.opus")
+CLOUD_LANTERN = pathlib.Path("optional/builtin/cloud-lantern.mp3")
 MUSIC_NOTICE = pathlib.Path("optional/QUIET-ORBIT.txt")
 
 def regular(path: pathlib.Path, limit: int) -> bytes:
@@ -39,6 +40,9 @@ def stage(source: pathlib.Path, out: pathlib.Path):
             paths[p.relative_to(source).as_posix()] = p
         elif not p.is_dir():
             raise ValueError("Unexpected special file")
+    # Old diagnostic packages remain valid; new packages add one exact reserved path.
+    if str(CLOUD_LANTERN) in paths:
+        expected.add(str(CLOUD_LANTERN))
     if set(paths) != expected:
         raise ValueError("Unexpected diagnostic package contents")
     commit = regular(source / "BUILD-COMMIT.txt", 64)
@@ -55,12 +59,14 @@ def stage(source: pathlib.Path, out: pathlib.Path):
         files[APP / "notices" / name] = regular(source / name, 512 * 1024)
     files[APP / "builtin" / "click.wav"] = regular(source / OPTIONAL_CLICK, 512 * 1024)
     files[APP / "builtin" / "quiet-orbit.opus"] = regular(source / ORIGINAL_MUSIC, 1024 * 1024)
+    if str(CLOUD_LANTERN) in paths:
+        files[APP / "builtin" / "cloud-lantern.mp3"] = regular(source / CLOUD_LANTERN, 1024 * 1024)
     files[APP / "notices" / "QUIET-ORBIT.txt"] = regular(source / MUSIC_NOTICE, 512 * 1024)
     files[APP / "notices" / "START-HERE.txt"] = (
         "Extract the switch folder to your SD card. This is a separate Plaza-NX2 test, not a root hbmenu replacement.\n"
         "Back up an existing Plaza-NX2.nro before replacing it. This package includes no configuration or saves.\n"
         "Built-in click is an original last-resort navigation sound; custom sfx files retain priority.\n"
-        "Original Quiet Orbit is a last-resort fallback only, never overrides your user music.\n"
+        "Original Quiet Orbit and, when included, Cloud Lantern are separate last-resort fallbacks; local user audio takes precedence.\n"
         "Required license notices and source/build information are kept here. See TEST-PL.md.\n"
         "Use the original diagnostic ZIP, not this SD-ready layout, for local updater staging.\n"
     ).encode()

@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native $(BUILD)/test_brerun_association $(BUILD)/test_icon_observer $(BUILD)/test_home_toolbar $(BUILD)/test_direct_drag $(BUILD)/test_discovery_r41 $(BUILD)/test_plugins_switch2 $(BUILD)/test_file_ops $(BUILD)/test_file_ops_fat $(BUILD)/test_file_ops_panel $(BUILD)/test_cpu_metrics $(BUILD)/test_cpu_native $(BUILD)/test_rom_catalog $(BUILD)/test_rom_view $(BUILD)/test_developer_overlay $(BUILD)/test_pc_runtime $(BUILD)/test_pc_runtime_worker $(BUILD)/test_time_capsule $(BUILD)/test_visual_qa $(BUILD)/test_local_update $(BUILD)/test_local_update_native_guard $(BUILD)/plaza_updatectl
+test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_folder_card_art $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native $(BUILD)/test_brerun_association $(BUILD)/test_icon_observer $(BUILD)/test_home_toolbar $(BUILD)/test_direct_drag $(BUILD)/test_discovery_r41 $(BUILD)/test_plugins_switch2 $(BUILD)/test_file_ops $(BUILD)/test_file_ops_fat $(BUILD)/test_file_ops_panel $(BUILD)/test_cpu_metrics $(BUILD)/test_cpu_native $(BUILD)/test_rom_catalog $(BUILD)/test_rom_view $(BUILD)/test_developer_overlay $(BUILD)/test_pc_runtime $(BUILD)/test_pc_runtime_worker $(BUILD)/test_time_capsule $(BUILD)/test_visual_qa $(BUILD)/test_local_update $(BUILD)/test_local_update_native_guard $(BUILD)/plaza_updatectl
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
 	./$(BUILD)/test_library_config
@@ -30,6 +30,7 @@ test: $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BU
 	./$(BUILD)/test_home_view
 	./$(BUILD)/test_config_fat_replace
 	./$(BUILD)/test_menu_r36
+	./$(BUILD)/test_folder_card_art
 	./$(BUILD)/test_raster_sampling parallel
 	./$(BUILD)/test_accessibility
 	./$(BUILD)/test_controls_tutorial
@@ -560,6 +561,14 @@ test-original-music:
 	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_OPUSFILE -DPLZ_HAVE_COMPRESSED $$(pkg-config --cflags opusfile) -Isrc/audio src/audio/mixer.c src/audio/music_source.c src/audio/compressed_source.c src/audio/vorbis_source.c src/audio/track_tags.c tests/test_original_music.c $$(pkg-config --libs opusfile) -lm -o $(BUILD)/test_original_music
 	./$(BUILD)/test_original_music assets/music/quiet-orbit.opus
 
+# Original alternate menu ambience; exercises the production bounded MP3 decoder.
+.PHONY: test-original-hbc
+test-original-hbc:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HAVE_COMPRESSED -Isrc/audio src/audio/mixer.c src/audio/music_source.c src/audio/compressed_source.c src/audio/vorbis_source.c src/audio/track_tags.c tests/test_original_hbc.c -lm -o $(BUILD)/test_original_hbc
+	./$(BUILD)/test_original_hbc assets/music/cloud-lantern.mp3
+test: test-original-hbc
+
 .PHONY: test-verify-plaza-zip
 test-verify-plaza-zip:
 	python3 tests/test_verify_plaza_zip.py
@@ -641,3 +650,7 @@ test-album-art-sanitize:
 .PHONY: test-standalone-music
 test-standalone-music:
 	python3 tests/test_standalone_music.py
+
+$(BUILD)/test_folder_card_art: src/ui/menu_view.c src/ui/raster.c tests/test_folder_card_art.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_folder_card_art.c -o $@

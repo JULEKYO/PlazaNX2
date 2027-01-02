@@ -34,6 +34,11 @@ with tempfile.TemporaryDirectory() as temp:
     assert (out / APP / "builtin/click.wav").read_bytes() == b"fixture"
     assert (out / APP / "notices/LICENSE.md").read_text() == "fixture"
     assert run(out).returncode != 0
+    # New diagnostic adds exactly one reserved original asset; old fixtures still stage.
+    (source / "optional/builtin/cloud-lantern.mp3").write_bytes(b"synthetic-cloud")
+    assert run(root / "both").returncode == 0
+    assert (root / "both" / APP / "builtin/cloud-lantern.mp3").read_bytes() == b"synthetic-cloud"
+    assert not (out / APP / "builtin/cloud-lantern.mp3").exists()
     (source / "hbmenu.nro").write_bytes(b"bad")
     assert run(root / "bad").returncode != 0 and not (root / "bad").exists()
     (source / "hbmenu.nro").unlink()

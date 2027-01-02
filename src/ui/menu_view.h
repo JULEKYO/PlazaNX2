@@ -34,6 +34,8 @@ typedef struct { PlzStyle style; unsigned cols,rows,capacity,visible,page,pages;
 typedef struct { const char *name; const char *kind; uint32_t icon_color; const char *symbol; bool favourite; const uint8_t *icon_rgba;unsigned icon_w,icon_h;unsigned folder_shape; } PlzVisualEntry;
 typedef enum { PLZ_TEXT_LEFT,PLZ_TEXT_CENTER,PLZ_TEXT_RIGHT } PlzTextAlign;
 typedef struct {void (*rect)(void *ctx,PlzRect r,int radius,uint32_t color);void (*text)(void *ctx,PlzRect r,int font_px,uint32_t color,PlzTextAlign alignment,const char *label);void *ctx;void (*image)(void *ctx,PlzRect r,int radius,const uint8_t *rgba,unsigned w,unsigned h);} PlzPaint;
+typedef enum { PLZ_CARD_BADGE_NONE,PLZ_CARD_BADGE_PRESENT,PLZ_CARD_BADGE_MISSING,PLZ_CARD_BADGE_UNKNOWN } PlzCardBadge;
+void plz_card_badge_paint(const PlzPaint*,PlzRect,PlzCardBadge);
 void plz_system_icon_paint(const PlzPaint*p,PlzSystemIcon icon,PlzRect r,uint32_t color,uint32_t surface,PlzSystemIconState state);
 const char *plz_style_name(PlzStyle style);
 bool plz_custom_color_set(PlzCustomColors *colors,PlzColorSlot slot,const char *hex);

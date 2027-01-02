@@ -23,7 +23,9 @@ static void meta(size_t i,uint64_t id,unsigned type,unsigned storage){metadata[i
 static void expect(PlzCardStatus s,PlzCardSource source,PlzCardAvailability av,bool block){assert(s.source==source);assert(s.availability==av);assert(s.block_launch==block);}
 int main(void){
  int ctx=1;PlzCartridge c;plz_card_init(&c);
- expect(plz_card_recheck(&c,1,plz_card_ns_snapshot,plz_card_ns_source,&ctx),PLZ_CARD_SOURCE_UNKNOWN,PLZ_CARD_AVAIL_UNKNOWN,false);
+ expect(plz_card_recheck(&c,1,plz_card_ns_snapshot,plz_card_ns_source,&ctx),PLZ_CARD_SOURCE_UNKNOWN,PLZ_CARD_AVAIL_UNKNOWN,true);
+ bad_meta=true;expect(plz_card_recheck(&c,9,plz_card_ns_snapshot,plz_card_ns_source,&ctx),PLZ_CARD_SOURCE_UNKNOWN,PLZ_CARD_AVAIL_UNKNOWN,true);bad_meta=false;
+ bad_presence=true;expect(plz_card_recheck(&c,9,plz_card_ns_snapshot,plz_card_ns_source,&ctx),PLZ_CARD_SOURCE_UNKNOWN,PLZ_CARD_AVAIL_UNKNOWN,true);bad_presence=false;
  inserted=true;cards[0]=1;cards[1]=2;card_count=2;
  assert(plz_card_refresh(&c,plz_card_ns_snapshot,&ctx));assert(c.dirty&&plz_card_known(&c,1)&&plz_card_known(&c,2));
  expect(plz_card_status(&c,1,PLZ_CARD_SOURCE_UNKNOWN),PLZ_CARD_SOURCE_PHYSICAL,PLZ_CARD_AVAIL_PRESENT,false);

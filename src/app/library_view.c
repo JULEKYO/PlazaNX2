@@ -50,15 +50,19 @@ static bool folder_exists(const PlzLibrary*l,uint32_t id){for(size_t i=0;i<plz_f
 #define AUTO_INDEX1 ((size_t)PLZ_FOLDER_MAX)
 #define AUTO_INDEX2 ((size_t)PLZ_FOLDER_MAX+1u)
 #define AUTO_INDEX_UNKNOWN ((size_t)PLZ_FOLDER_MAX+2u)
+#define AUTO_EMULATORS PLZ_FOLDER_AUTO_EMULATORS
+#define AUTO_INDEX_EMULATORS ((size_t)PLZ_FOLDER_MAX+3u)
 #define HOME_FOLDER_BASE ((size_t)PLZ_LIBRARY_MAX)
 static const PlzFolder automatic1={.id=AUTO_SW1,.name="Switch games",.color=0xc43b3b,.manual_order=0,.icon=1};
 static const PlzFolder automatic2={.id=AUTO_SW2,.name="Switch 2 games",.color=0x488ba8,.manual_order=0,.icon=1};
 static const PlzFolder automatic_unknown={.id=AUTO_UNKNOWN,.name="Unknown games",.color=0x6a757e,.manual_order=0,.icon=1};
-bool plz_library_view_is_auto_folder(uint32_t id){return id==AUTO_SW1||id==AUTO_SW2||id==AUTO_UNKNOWN;}
-static const PlzFolder*folder_at_index(const PlzLibrary*l,size_t i){return i==AUTO_INDEX1?&automatic1:i==AUTO_INDEX2?&automatic2:i==AUTO_INDEX_UNKNOWN?&automatic_unknown:plz_folder_at(l,i);}
+static const PlzFolder automatic_emulators={.id=AUTO_EMULATORS,.name="Emulators",.color=0x5c75bb,.manual_order=0,.icon=1};
+bool plz_library_view_is_emulator_folder(const PlzFolder*f){return f==&automatic_emulators;}
+bool plz_library_view_is_auto_folder(uint32_t id){return id==AUTO_SW1||id==AUTO_SW2||id==AUTO_UNKNOWN||id==AUTO_EMULATORS;}
+static const PlzFolder*folder_at_index(const PlzLibrary*l,size_t i){return i==AUTO_INDEX1?&automatic1:i==AUTO_INDEX2?&automatic2:i==AUTO_INDEX_UNKNOWN?&automatic_unknown:i==AUTO_INDEX_EMULATORS?&automatic_emulators:plz_folder_at(l,i);}
 static bool include(const PlzLibraryView*v,const PlzEntry*e){
  if(!e||(e->kind==PLZ_ROM_SHORTCUT&&!e->on_home))return false;
- if(e->kind==PLZ_HOME_BREW&&!plz_homebrew_path_allowed(e->path))return false;
+ if(e->kind==PLZ_HOME_BREW&&(!plz_homebrew_path_allowed(e->path)||plz_homebrew_internal_component(e->path+6)))return false;
  if((e->kind==PLZ_NUP_INVENTORY||e->kind==PLZ_ARCHIVE_INVENTORY)&&!plz_inventory_path_allowed(e->path))return false;
  if(v->kind==PLZ_VIEW_HIDDEN)return e->hidden;
  if(e->hidden)return false;
@@ -82,7 +86,7 @@ const PlzFolder *plz_library_view_folder(const PlzLibraryView*v,const PlzLibrary
  return (v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_SEARCH||v->kind==PLZ_VIEW_HIDDEN)&&v->index[row]>=HOME_FOLDER_BASE?folder_at_index(l,v->index[row]-HOME_FOLDER_BASE):NULL;}
 static bool search_entry_visible(const PlzEntry*e,PlzSearchFilter f){
  if(!e||(e->kind==PLZ_ROM_SHORTCUT&&!e->on_home))return false;
- if(e->kind==PLZ_HOME_BREW&&!plz_homebrew_path_allowed(e->path))return false;
+ if(e->kind==PLZ_HOME_BREW&&(!plz_homebrew_path_allowed(e->path)||plz_homebrew_internal_component(e->path+6)))return false;
  if((e->kind==PLZ_NUP_INVENTORY||e->kind==PLZ_ARCHIVE_INVENTORY)&&!plz_inventory_path_allowed(e->path))return false;
  if(f==PLZ_SEARCH_HIDDEN)return e->hidden;
  if(e->hidden)return false;
@@ -181,6 +185,7 @@ bool plz_library_view_rebuild(PlzLibraryView*v,const PlzLibrary*l){
   if(sw1&&!folder_exists(l,AUTO_SW1))v->index[v->count++]=base+AUTO_INDEX1;
   if(sw2&&!folder_exists(l,AUTO_SW2))v->index[v->count++]=base+AUTO_INDEX2;
   if(base&&unknown&&!folder_exists(l,AUTO_UNKNOWN))v->index[v->count++]=base+AUTO_INDEX_UNKNOWN;
+  if(base&&v->home_emulators&&!folder_exists(l,AUTO_EMULATORS))v->index[v->count++]=base+AUTO_INDEX_EMULATORS;
   for(size_t i=0;i<plz_folder_count(l);i++)if(!base||!plz_folder_at(l,i)->hidden)v->index[v->count++]=base+i;
  }
  if(v->kind==PLZ_VIEW_HIDDEN)for(size_t i=0;i<plz_folder_count(l);i++)if(plz_folder_at(l,i)->hidden)v->index[v->count++]=HOME_FOLDER_BASE+i;
@@ -204,7 +209,7 @@ bool plz_library_view_open_folder(PlzLibraryView*v,const PlzLibrary*l,uint32_t i
  if(!v||!l)return false;
  bool from_home=v->kind==PLZ_VIEW_HOME;
  if(folder_exists(l,id)){bool opened=plz_library_view_select(v,l,PLZ_VIEW_FOLDER,id);if(opened)v->home_origin=from_home;return opened;}
- if(!plz_library_view_is_auto_folder(id))return false;
+ if(id==AUTO_EMULATORS||!plz_library_view_is_auto_folder(id))return false;
  if(!plz_library_view_select(v,l,id==AUTO_SW1?PLZ_VIEW_SWITCH1:id==AUTO_SW2?PLZ_VIEW_SWITCH2:PLZ_VIEW_UNKNOWN_GAMES,0))return false;
  v->generated_folder=true;v->home_origin=from_home;return true;
 }

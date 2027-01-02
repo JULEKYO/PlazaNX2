@@ -9,9 +9,9 @@
 typedef enum { PLZ_SCAN_SCOPE_FULL,PLZ_SCAN_SCOPE_QUICK,PLZ_SCAN_SCOPE_RECOVERY,PLZ_SCAN_SCOPE_BACKGROUND,PLZ_SCAN_SCOPE_SELECTED } PlzScanScope;
 typedef enum { PLZ_SCAN_ACTIVE, PLZ_SCAN_DONE, PLZ_SCAN_PARTIAL, PLZ_SCAN_CAPPED, PLZ_SCAN_CANCELLED } PlzScanState;
 typedef enum { PLZ_HEADER_RECOGNIZED, PLZ_HEADER_MALFORMED, PLZ_HEADER_UNSUPPORTED, PLZ_HEADER_UNREADABLE } PlzHeaderStatus;
-typedef enum { PLZ_SCAN_REASON_ACCEPTED,PLZ_SCAN_REASON_NO_METADATA,PLZ_SCAN_REASON_HIDDEN,PLZ_SCAN_REASON_MALFORMED,PLZ_SCAN_REASON_UNSUPPORTED,PLZ_SCAN_REASON_UNREADABLE,PLZ_SCAN_REASON_PROTECTED,PLZ_SCAN_REASON_INVALID_PATH,PLZ_SCAN_REASON_LIBRARY_FULL,PLZ_SCAN_REASON_LONG_LOADER_PATH,PLZ_SCAN_REASON_RESOURCE_DEFERRED,PLZ_SCAN_REASON_NOT_SCANNED,PLZ_SCAN_REASON_NO_ARTWORK,PLZ_SCAN_REASON_COUNT } PlzScanReason;
+typedef enum { PLZ_SCAN_REASON_ACCEPTED,PLZ_SCAN_REASON_NO_METADATA,PLZ_SCAN_REASON_HIDDEN,PLZ_SCAN_REASON_MALFORMED,PLZ_SCAN_REASON_UNSUPPORTED,PLZ_SCAN_REASON_UNREADABLE,PLZ_SCAN_REASON_PROTECTED,PLZ_SCAN_REASON_INVALID_PATH,PLZ_SCAN_REASON_LIBRARY_FULL,PLZ_SCAN_REASON_LONG_LOADER_PATH,PLZ_SCAN_REASON_RESOURCE_DEFERRED,PLZ_SCAN_REASON_NOT_SCANNED,PLZ_SCAN_REASON_NO_ARTWORK,PLZ_SCAN_REASON_INTERNAL_COMPONENT,PLZ_SCAN_REASON_COUNT } PlzScanReason;
 typedef struct { const char *path; const char *display_name; PlzEntryKind kind; PlzHeaderStatus status; PlzScanReason reason; uint64_t bytes; const char *publisher,*version; bool icon_available,content_only,hbmenu_favourite,diagnostic_only; PlzGamePlatform platform; } PlzScanItem;
-typedef struct { uint64_t visited, candidates, excluded, symlinks, errors, depth_skipped,metadata_cache_hits,directories_opened;uint64_t resource_deferred,directory_stamp_checks;bool quick_scope,background_scope,checkpoint_skipped,checkpoint_index_complete; } PlzScanStats;
+typedef struct { uint64_t visited, candidates, excluded, symlinks, errors, depth_skipped,metadata_cache_hits,directories_opened;uint64_t resource_deferred,directory_stamp_checks,irrelevant_regular_skipped;bool quick_scope,background_scope,checkpoint_skipped,checkpoint_index_complete; } PlzScanStats;
 typedef struct PlzScan PlzScan;
 typedef struct {uint64_t mtime,device,inode;} PlzScanDirectoryStamp;
 typedef void (*PlzScanDirectoryFound)(const char*relative,PlzScanDirectoryStamp stamp,void*context);

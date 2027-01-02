@@ -41,6 +41,7 @@ jobs:
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-fallback-art
           python3 tests/test_gpu_full_host.py
           make test-original-music
+          make test-original-hbc
           make test-compressed-audio
           PLZ_TEST_OPUS_CFLAGS="$(pkg-config --cflags opusfile)" PLZ_TEST_OPUS_LIBS="$(pkg-config --libs opusfile)" make test-vorbis-audio
           PLZ_TEST_OPUS_CFLAGS="$(pkg-config --cflags opusfile)" PLZ_TEST_OPUS_LIBS="$(pkg-config --libs opusfile)" make test-track-tags
@@ -225,6 +226,7 @@ jobs:
           cp assets/sfx/click.wav gpu-diagnostic/optional/sfx/click.wav
           mkdir -p gpu-diagnostic/optional/builtin
           cp assets/music/quiet-orbit.opus gpu-diagnostic/optional/builtin/
+          cp assets/music/cloud-lantern.mp3 gpu-diagnostic/optional/builtin/
           cp assets/music/README.md gpu-diagnostic/optional/QUIET-ORBIT.txt
           cp docs/GPU-TEST.pl.md gpu-diagnostic/TEST-PL.md
           cp docs/HARDWARE-ACCEPTANCE.md gpu-diagnostic/
@@ -250,6 +252,7 @@ jobs:
           mkdir -p gpu-cpu-device/switch/Plaza-NX2/sfx gpu-cpu-device/optional/builtin
           cp assets/sfx/click.wav gpu-cpu-device/switch/Plaza-NX2/sfx/
           cp assets/music/quiet-orbit.opus gpu-cpu-device/optional/builtin/
+          cp assets/music/cloud-lantern.mp3 gpu-cpu-device/optional/builtin/
           cp assets/music/README.md gpu-cpu-device/optional/QUIET-ORBIT.txt
           python3 ci/package_sd_ready.py --in gpu-cpu-device --out gpu-sd-ready
       - name: Retain clean SD-ready CPU bundle

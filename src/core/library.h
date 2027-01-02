@@ -12,6 +12,7 @@
 #define PLZ_FOLDER_AUTO_SWITCH1 UINT32_MAX
 #define PLZ_FOLDER_AUTO_SWITCH2 (UINT32_MAX-1u)
 #define PLZ_FOLDER_AUTO_UNKNOWN (UINT32_MAX-2u)
+#define PLZ_FOLDER_AUTO_EMULATORS (UINT32_MAX-3u)
 #define PLZ_FOLDER_PREVIEW_MAX 4u
 typedef enum { PLZ_HOME_BREW=1, PLZ_NUP_INVENTORY=2, PLZ_ARCHIVE_INVENTORY=3, PLZ_INSTALLED_TITLE=4, PLZ_ROM_SHORTCUT=5 } PlzEntryKind;
 typedef enum { PLZ_PLATFORM_UNKNOWN, PLZ_PLATFORM_SWITCH1, PLZ_PLATFORM_SWITCH2 } PlzGamePlatform;
@@ -26,6 +27,7 @@ typedef enum {PLZ_HB_PATH_ACCEPTED,PLZ_HB_PATH_LONG,PLZ_HB_PATH_INVALID,PLZ_HB_P
 /* Pure shared policy: candidate visibility, scanner and artwork source. No I/O. */
 PlzHomebrewPathPolicy plz_homebrew_path_policy(const char*canonical);
 bool plz_homebrew_path_allowed(const char*canonical);
+bool plz_homebrew_internal_component(const char*relative);
 bool plz_homebrew_directory_allowed(const char*relative);
 bool plz_homebrew_backend_technical(const char*relative);
 bool plz_homebrew_backend_nro(const char*relative);

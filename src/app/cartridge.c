@@ -29,14 +29,14 @@ bool plz_card_refresh(PlzCartridge*c,PlzCardRead read,void*ctx){
  return ok;
 }
 PlzCardStatus plz_card_status(const PlzCartridge*c,uint64_t id,PlzCardSource source){
- PlzCardStatus s={PLZ_CARD_SOURCE_UNKNOWN,PLZ_CARD_AVAIL_UNKNOWN,false};
+ PlzCardStatus s={PLZ_CARD_SOURCE_UNKNOWN,PLZ_CARD_AVAIL_UNKNOWN,true};
  if(!c||!id)return s;
  bool present=c->card.presence==PLZ_CARD_PRESENT&&c->card.count<=PLZ_CARD_LIMIT&&includes(c->card.ids,c->card.count,id);
  bool physical=present||plz_card_known(c,id)||source==PLZ_CARD_SOURCE_PHYSICAL||source==PLZ_CARD_SOURCE_BOTH;
  bool installed=source==PLZ_CARD_SOURCE_INSTALLED||source==PLZ_CARD_SOURCE_BOTH;
  s.source=physical?(installed?PLZ_CARD_SOURCE_BOTH:PLZ_CARD_SOURCE_PHYSICAL):(installed?PLZ_CARD_SOURCE_INSTALLED:PLZ_CARD_SOURCE_UNKNOWN);
- if(present)s.availability=PLZ_CARD_AVAIL_PRESENT;
- else if(installed)s.availability=PLZ_CARD_AVAIL_INSTALLED; /* OS still owns launch entitlement. */
+ if(present){s.availability=PLZ_CARD_AVAIL_PRESENT;s.block_launch=false;}
+ else if(installed){s.availability=PLZ_CARD_AVAIL_INSTALLED;s.block_launch=false;} /* OS still owns launch entitlement. */
  else if(physical){
   s.block_launch=true;
   if(c->card.presence==PLZ_CARD_EMPTY)s.availability=PLZ_CARD_AVAIL_MISSING;

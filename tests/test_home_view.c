@@ -43,6 +43,8 @@ static void home(void){
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&plz_library_view_open_folder(&v,l,f)&&row_for(&v,l,grouped)==0);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&plz_library_view_choose(&v,row_for(&v,l,sw1)));
  assert(plz_library_view_rebuild(&v,l)&&v.selected==row_for(&v,l,sw1));
+ v.home_emulators=true;assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0));assert(folder_for(&v,l,"Emulators")==PLZ_FOLDER_AUTO_EMULATORS);
+ assert(row_for(&v,l,z)==0&&row_for(&v,l,a)>0);size_t em=SIZE_MAX;for(size_t i=0;i<v.count;i++){const PlzFolder*ef=plz_library_view_folder(&v,l,i);if(ef&&ef->id==PLZ_FOLDER_AUTO_EMULATORS)em=i;}assert(em>0&&em<row_for(&v,l,a));assert(plz_library_view_choose(&v,em)&&plz_library_view_rebuild(&v,l)&&v.selected==em);assert(!plz_library_view_open_folder(&v,l,PLZ_FOLDER_AUTO_EMULATORS));
  char d[]="/tmp/plz-home-XXXXXX";assert(mkdtemp(d));assert(plz_library_save(l,d)==PLZ_CONFIG_OK);
  PlzLibrary*loaded=plz_library_new(32);assert(loaded&&plz_library_load(loaded,d)==PLZ_CONFIG_OK);
  assert(plz_entry_find(loaded,sw1)->on_home&&!plz_entry_find(loaded,sw2)->on_home&&!plz_entry_find(loaded,a)->on_home);
@@ -59,9 +61,10 @@ static void max_home(void){
  for(unsigned i=0;i<3;i++){char id[32];snprintf(id,sizeof id,"title:%016x",i+1);assert(plz_entry_discover_installed(l,i+1,"Game",(PlzGamePlatform)i)==PLZ_OK&&plz_entry_on_home(l,id,true)==PLZ_OK);}
  for(unsigned i=3;i<PLZ_LIBRARY_MAX;i++){char p[64],name[32];snprintf(p,sizeof p,"sdmc:/switch/%04u.nro",i);snprintf(name,sizeof name,"App %04u",i);assert(plz_entry_discover(l,p,name,PLZ_HOME_BREW)==PLZ_OK);}
  for(unsigned i=0;i<PLZ_FOLDER_MAX;i++){char name[32];uint32_t id;snprintf(name,sizeof name,"Folder %03u",i);assert(plz_folder_create(l,name,0,&id)==PLZ_OK);}
- assert(plz_library_view_select(v,l,PLZ_VIEW_HOME,0)&&v->count==PLZ_VIEW_MAX);
+ v->home_emulators=true;assert(plz_library_view_select(v,l,PLZ_VIEW_HOME,0)&&v->count==PLZ_VIEW_MAX);
+ assert(folder_for(v,l,"Emulators")==PLZ_FOLDER_AUTO_EMULATORS);
  for(size_t i=0;i<v->count;i++)assert((plz_library_view_entry(v,l,i)!=NULL)!=(plz_library_view_folder(v,l,i)!=NULL));
  assert(!plz_library_view_entry(v,l,v->count)&&!plz_library_view_folder(v,l,v->count));
  free(v);plz_library_free(l);
 }
-int main(void){home();max_home();puts("PASS mixed Home rows, automatic game folders, persistent game shortcuts, hidden/content guards, and 4227-row maximum");}
+int main(void){home();max_home();puts("PASS mixed Home rows, automatic game folders, persistent game shortcuts, hidden/content guards, and full Home capacity including Emulators");}

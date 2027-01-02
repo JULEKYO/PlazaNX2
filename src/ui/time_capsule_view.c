@@ -5,12 +5,22 @@
 #define VIEW_WIDTH 1280
 static const PlzRect filters[]={{28,78,225,53},{263,78,245,53},{518,78,334,53},{862,78,390,53}};
 static const PlzRect prev={28,615,158,50},next={196,615,158,50},details={831,615,200,50},back={1041,615,211,50},reset={364,615,145,50};
-static PlzRect row_rect(size_t i){return (PlzRect){28,145+(int)i*65,648,57};}
+static PlzRect row_rect(size_t i){return (PlzRect){48,184+(int)i*82,520,74};}
 static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
+static unsigned room_for(const PlzHistoryEntry *e){
+    unsigned month=plz_history_month(e);
+    return month<202610?0:month<202612?1:month<202701?2:3;
+}
+static size_t room_count(unsigned room){
+    size_t n=0;for(size_t i=0;i<plz_history_count();i++)if(room_for(plz_history_at(i))==room)n++;
+    return n;
+}
+static PlzRect room_rect(unsigned i){return (PlzRect){62+(int)i*294,277,278,275};}
 const PlzHistoryEntry*plz_history_view_selected(const PlzHistoryView*v){return v&&v->active&&v->selected<v->results.count?plz_history_at(v->results.index[v->selected]):NULL;}
 static bool refresh(PlzHistoryView*v,bool preserve){
     const PlzHistoryEntry*e=preserve?plz_history_view_selected(v):NULL;
     PlzHistoryResults r;if(!plz_history_filter(v->filter,&r))return false;
+    if(v->room<PLZ_HISTORY_ROOMS){size_t n=0;for(size_t i=0;i<r.count;i++)if(room_for(plz_history_at(r.index[i]))==v->room)r.index[n++]=r.index[i];r.count=n;}
     v->results=r;v->selected=0;
     if(e)for(size_t i=0;i<r.count;i++)if(plz_history_at(r.index[i])==e){v->selected=i;break;}
     if(!r.count)v->source_details=false;
@@ -18,10 +28,25 @@ static bool refresh(PlzHistoryView*v,bool preserve){
 }
 bool plz_history_view_open(PlzHistoryView*v){
     if(!v||!plz_history_validate())return false;
-    memset(v,0,sizeof *v);v->active=true;v->month_count=plz_history_months(v->months);return refresh(v,false);
+    memset(v,0,sizeof *v);v->active=true;v->entrance=true;v->room=PLZ_HISTORY_ROOMS;v->filter.oldest_first=true;v->month_count=plz_history_months(v->months);return refresh(v,false);
+}
+static void enter_room(PlzHistoryView*v,unsigned room){
+    if(room>PLZ_HISTORY_ROOMS)return;
+    v->room=room;v->entrance=false;v->source_details=false;v->month_index=0;
+    v->filter=(PlzHistoryFilter){.oldest_first=true};
+    if(room<PLZ_HISTORY_ROOMS){v->entrance_focus=room;v->visited_rooms|=1u<<room;}
+    (void)refresh(v,false);
 }
 PlzHistoryViewResult plz_history_view_command(PlzHistoryView*v,PlzHistoryViewCommand cmd){
     if(!v||!v->active)return PLZ_HVIEW_CLOSE;
+    if(v->entrance){
+        if(cmd==PLZ_HVIEW_BACK){v->active=false;return PLZ_HVIEW_CLOSE;}
+        if(cmd==PLZ_HVIEW_ACCEPT){enter_room(v,v->entrance_focus);return PLZ_HVIEW_STAY;}
+        if(cmd==PLZ_HVIEW_ORDER_TOGGLE){enter_room(v,PLZ_HISTORY_ROOMS);return PLZ_HVIEW_STAY;}
+        if(cmd==PLZ_HVIEW_UP||cmd==PLZ_HVIEW_PAGE_PREV)v->entrance_focus=(v->entrance_focus+PLZ_HISTORY_ROOMS-1)%PLZ_HISTORY_ROOMS;
+        if(cmd==PLZ_HVIEW_DOWN||cmd==PLZ_HVIEW_PAGE_NEXT)v->entrance_focus=(v->entrance_focus+1)%PLZ_HISTORY_ROOMS;
+        return PLZ_HVIEW_STAY;
+    }
     switch(cmd){
     case PLZ_HVIEW_UP:if(v->selected)v->selected--;break;
     case PLZ_HVIEW_DOWN:if(v->selected+1<v->results.count)v->selected++;break;
@@ -36,13 +61,20 @@ PlzHistoryViewResult plz_history_view_command(PlzHistoryView*v,PlzHistoryViewCom
         v->filter.month=v->month_index?v->months[v->month_index-1]:0;(void)refresh(v,false);break;}
     case PLZ_HVIEW_ORDER_TOGGLE:v->filter.oldest_first=!v->filter.oldest_first;(void)refresh(v,true);break;
     case PLZ_HVIEW_ACCEPT:if(v->results.count)v->source_details=!v->source_details;break;
-    case PLZ_HVIEW_BACK:if(v->source_details)v->source_details=false;else{v->active=false;return PLZ_HVIEW_CLOSE;}break;
-    case PLZ_HVIEW_RESET:v->filter=(PlzHistoryFilter){0};v->month_index=0;v->source_details=false;(void)refresh(v,false);break;
+    case PLZ_HVIEW_BACK:if(v->source_details)v->source_details=false;else{v->entrance=true;v->room=PLZ_HISTORY_ROOMS;v->filter=(PlzHistoryFilter){.oldest_first=true};v->month_index=0;(void)refresh(v,false);}break;
+    case PLZ_HVIEW_RESET:v->filter=(PlzHistoryFilter){.oldest_first=true};v->month_index=0;v->source_details=false;(void)refresh(v,false);break;
     }
     return PLZ_HVIEW_STAY;
 }
 PlzHistoryViewResult plz_history_view_touch(PlzHistoryView*v,int x,int y){
     if(!v||!v->active)return PLZ_HVIEW_CLOSE;
+    if(v->entrance){
+        if(hit((PlzRect){945,615,307,50},x,y))return plz_history_view_command(v,PLZ_HVIEW_BACK);
+        if(hit((PlzRect){28,615,455,50},x,y))return plz_history_view_command(v,PLZ_HVIEW_ACCEPT);
+        if(hit((PlzRect){493,615,435,50},x,y))return plz_history_view_command(v,PLZ_HVIEW_ORDER_TOGGLE);
+        for(unsigned i=0;i<PLZ_HISTORY_ROOMS;i++)if(hit(room_rect(i),x,y)){enter_room(v,i);return PLZ_HVIEW_STAY;}
+        return PLZ_HVIEW_STAY;
+    }
     if(hit(filters[0],x,y))return plz_history_view_command(v,PLZ_HVIEW_ORDER_TOGGLE);
     if(hit(filters[1],x,y))return plz_history_view_command(v,PLZ_HVIEW_MONTH_NEXT);
     if(hit(filters[2],x,y))return plz_history_view_command(v,PLZ_HVIEW_PLATFORM_NEXT);
@@ -75,50 +107,143 @@ static void button(const PlzPaint*p,PlzRect r,uint32_t bg,uint32_t fg,const char
 static void lines(const PlzPaint*p,const char*s,int x,int y,int width,int h,int size,uint32_t color,size_t columns,size_t max,bool words){
     char rows[12][64];if(max>12)max=12;size_t n=plz_history_wrap(s,columns,rows,max,words);for(size_t i=0;i<n;i++)label(p,(PlzRect){x,y+(int)i*h,width,h},size,color,rows[i]);
 }
+/* Original geometric museum mark, not a reconstruction of any historical
+ * media. The palette follows the active style and custom accessibility colors. */
+static void monument(const PlzPaint*p,int x,int y,uint32_t a,uint32_t surface){
+    p->rect(p->ctx,(PlzRect){x,y,56,48},10,a);
+    p->rect(p->ctx,(PlzRect){x+8,y+9,40,5},2,surface);
+    for(int col=0;col<3;col++)p->rect(p->ctx,(PlzRect){x+11+col*13,y+18,7,17},2,surface);
+    p->rect(p->ctx,(PlzRect){x+7,y+39,42,4},2,surface);
+}
+static const char*era(unsigned room){
+    static const char*const names[]={"01  |  The beginnings","02  |  Early ecosystem","03  |  A growing community","04  |  Recent history","Exhibition timeline"};
+    return names[room<=PLZ_HISTORY_ROOMS?room:PLZ_HISTORY_ROOMS];
+}
+static void era_art(const PlzPaint*p,int x,int y,unsigned room,uint32_t a,uint32_t surface,uint32_t bg,uint32_t muted){
+    if(room==0){ /* Public discussion: original overlapping speech panels. */
+        p->rect(p->ctx,(PlzRect){x+20,y+10,126,56},13,a);
+        p->rect(p->ctx,(PlzRect){x+38,y+60,14,16},3,a);
+        p->rect(p->ctx,(PlzRect){x+83,y+47,126,44},11,bg);
+        p->rect(p->ctx,(PlzRect){x+174,y+82,13,15},2,bg);
+        for(int i=0;i<3;i++){p->rect(p->ctx,(PlzRect){x+44+i*27,y+30,14,5},2,surface);p->rect(p->ctx,(PlzRect){x+104+i*27,y+66,14,5},2,a);}
+    }else if(room==1){ /* An abstract display and its emerging visuals. */
+        p->rect(p->ctx,(PlzRect){x+32,y+4,166,83},12,a);
+        p->rect(p->ctx,(PlzRect){x+40,y+12,150,67},8,bg);
+        p->rect(p->ctx,(PlzRect){x+55,y+43,29,25},5,muted);
+        p->rect(p->ctx,(PlzRect){x+90,y+27,37,41},6,a);
+        p->rect(p->ctx,(PlzRect){x+133,y+18,40,50},6,surface);
+        p->rect(p->ctx,(PlzRect){x+106,y+84,15,12},2,a);
+        p->rect(p->ctx,(PlzRect){x+76,y+94,78,6},3,a);
+    }else if(room==2){ /* Connected archive resources, no technical diagram. */
+        p->rect(p->ctx,(PlzRect){x+50,y+25,130,6},3,muted);
+        p->rect(p->ctx,(PlzRect){x+110,y+30,6,40},3,muted);
+        p->rect(p->ctx,(PlzRect){x+19,y+6,63,45},10,bg);
+        p->rect(p->ctx,(PlzRect){x+145,y+6,63,45},10,bg);
+        p->rect(p->ctx,(PlzRect){x+78,y+62,72,37},10,a);
+        for(int i=0;i<3;i++){
+            p->rect(p->ctx,(PlzRect){x+28+i*16,y+25,9,6},2,a);
+            p->rect(p->ctx,(PlzRect){x+154+i*16,y+25,9,6},2,a);
+            p->rect(p->ctx,(PlzRect){x+90+i*17,y+78,9,6},2,surface);
+        }
+    }else{ /* Modern ecosystem mosaic. */
+        for(int row=0;row<2;row++)for(int col=0;col<4;col++){
+            int i=row*4+col;
+            p->rect(p->ctx,(PlzRect){x+28+col*44,y+6+row*47,36,39},7,(i==0||i==5||i==7)?a:bg);
+            p->rect(p->ctx,(PlzRect){x+39+col*44,y+20+row*47,14,11},3,(i==0||i==5||i==7)?surface:a);
+        }
+    }
+}
 void plz_history_view_paint(const PlzHistoryView*v,const PlzPaint*p,PlzStyle style,const PlzCustomColors*pal){
     if(!v||!v->active||!p||!p->text||!p->rect)return;
     uint32_t bg=plz_theme_color(style,pal,PLZ_BG),surface=plz_theme_color(style,pal,PLZ_SURFACE),fg=plz_theme_color(style,pal,PLZ_TEXT),accent=plz_theme_color(style,pal,PLZ_ACCENT),muted=plz_theme_color(style,pal,PLZ_MUTED);
-    p->rect(p->ctx,(PlzRect){0,0,VIEW_WIDTH,720},0,bg);label(p,(PlzRect){28,13,710,54},35,fg,"Time Capsule");
-    p->text(p->ctx,(PlzRect){750,17,502,45},19,muted,PLZ_TEXT_RIGHT,"Curated offline snapshot | Jan 1, 2027");
-    char month[32],line[120];(void)plz_history_month_label(v->filter.month,month,sizeof month);
-    snprintf(line,sizeof line,"%s  [X]",v->filter.oldest_first?"Oldest first":"Newest first");button(p,filters[0],surface,fg,line);
+    char month[32],line[120];
+    p->rect(p->ctx,(PlzRect){0,0,VIEW_WIDTH,720},0,bg);
+    monument(p,28,12,accent,surface);
+    label(p,(PlzRect){100,9,610,44},37,fg,"TIME CAPSULE");
+    label(p,(PlzRect){103,49,600,26},17,muted,"THE DIGITAL MUSEUM  /  THE SWITCH 2 COMMUNITY");
+    p->text(p->ctx,(PlzRect){740,20,512,32},18,muted,PLZ_TEXT_RIGHT,"OFFLINE ARCHIVE  |  SOURCED EXHIBITS");
+    if(v->entrance){
+        /* An original museum interior rendered with bounded solid geometry. */
+        static const char *names[]={"The beginnings","Early ecosystem","Growing community","Recent history"};
+        p->rect(p->ctx,(PlzRect){28,91,1224,498},20,surface);
+        p->rect(p->ctx,(PlzRect){45,108,1190,9},4,accent);
+        p->rect(p->ctx,(PlzRect){48,133,1184,125},18,bg);
+        label(p,(PlzRect){75,148,1130,50},39,fg,"A journey through the Switch 2 scene");
+        label(p,(PlzRect){76,206,1130,34},22,muted,"From early public records to a growing community. Explore the evidence.");
+        for(unsigned i=0;i<PLZ_HISTORY_ROOMS;i++){
+            PlzRect r=room_rect(i);int x=r.x;
+            bool focused=v->entrance_focus==i;
+            p->rect(p->ctx,r,14,focused?accent:bg);
+            if(focused)p->rect(p->ctx,(PlzRect){r.x+4,r.y+4,r.w-8,r.h-8},12,bg);
+            p->rect(p->ctx,(PlzRect){x+17,295,244,143},19,surface);
+            /* Distinct conceptual art; not historical photography. */
+            era_art(p,x+24,313,i,accent,surface,bg,muted);
+            snprintf(line,sizeof line,"ERA %02u  |  %zu exhibits",i+1,room_count(i));
+            label(p,(PlzRect){x+16,450,246,30},18,accent,line);
+            lines(p,names[i],x+16,480,246,25,22,fg,21,2,true);
+            label(p,(PlzRect){x+16,527,246,20},16,focused?accent:muted,focused?"SELECTED":((v->visited_rooms&(1u<<i))?"Opened":"Not opened"));
+        }
+        button(p,(PlzRect){28,615,455,50},surface,fg,"A   Enter selected room");
+        button(p,(PlzRect){493,615,435,50},surface,fg,"X   Browse all exhibits");
+        button(p,(PlzRect){945,615,307,50},surface,fg,"B   Back");
+        p->text(p->ctx,(PlzRect){28,676,1224,32},17,muted,PLZ_TEXT_CENTER,"L/R or Up/Down Select room | Touch a room to enter | Offline original illustrations");
+        return;
+    }
+    (void)plz_history_month_label(v->filter.month,month,sizeof month);
+    snprintf(line,sizeof line,"%s  [X]",v->filter.oldest_first?"Chronological":"Newest first");button(p,filters[0],surface,fg,line);
     snprintf(line,sizeof line,"%s  [+ / -]",month);button(p,filters[1],surface,fg,line);
     snprintf(line,sizeof line,"%s  [Y]",plz_history_platform_name(v->filter.platform));button(p,filters[2],surface,fg,line);
     snprintf(line,sizeof line,"%s  [ZL / ZR]",plz_history_source_name(v->filter.source));button(p,filters[3],surface,fg,line);
     size_t count=v->results.count,start=v->selected/PLZ_HISTORY_VIEW_ROWS*PLZ_HISTORY_VIEW_ROWS;
+    const PlzHistoryEntry*e=plz_history_view_selected(v);
+    label(p,(PlzRect){29,144,548,30},21,fg,era(v->room<PLZ_HISTORY_ROOMS?v->room:(e?room_for(e):PLZ_HISTORY_ROOMS)));
+    p->rect(p->ctx,(PlzRect){34,188,3,390},1,muted);
     for(size_t i=0;i<PLZ_HISTORY_VIEW_ROWS&&start+i<count;i++){
-        const PlzHistoryEntry*e=plz_history_at(v->results.index[start+i]);PlzRect r=row_rect(i);
-        bool active=v->selected==start+i;p->rect(p->ctx,r,11,active?accent:surface);if(active)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},9,surface);
-        char date[11];memcpy(date,e->utc,10);date[10]=0;
-        label(p,(PlzRect){r.x+12,r.y+4,112,23},17,muted,date);
-        label(p,(PlzRect){r.x+125,r.y+2,r.w-137,30},21,fg,e->title);
-        snprintf(line,sizeof line,"%s | %s",plz_history_source_name(e->source),plz_history_evidence_name(e->evidence));
-        label(p,(PlzRect){r.x+125,r.y+31,r.w-137,24},17,muted,line);
+        const PlzHistoryEntry*row=plz_history_at(v->results.index[start+i]);PlzRect r=row_rect(i);
+        bool active=v->selected==start+i;
+        p->rect(p->ctx,(PlzRect){29,r.y+30,13,13},6,active?accent:muted);
+        p->rect(p->ctx,r,12,active?accent:surface);
+        if(active)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},10,surface);
+        char date[11];memcpy(date,row->utc,10);date[10]=0;
+        label(p,(PlzRect){r.x+12,r.y+5,126,25},18,active?accent:muted,date);
+        lines(p,row->title,r.x+143,r.y+4,r.w-155,24,20,fg,35,2,true);
+        snprintf(line,sizeof line,"%s | %s",plz_history_source_name(row->source),plz_history_evidence_name(row->evidence));
+        label(p,(PlzRect){r.x+12,r.y+51,r.w-24,20},16,muted,line);
     }
     if(!count){
-        p->rect(p->ctx,(PlzRect){28,145,648,447},16,surface);p->text(p->ctx,(PlzRect){44,258,616,60},26,fg,PLZ_TEXT_CENTER,"No records match these filters");
-        p->text(p->ctx,(PlzRect){44,327,616,50},20,muted,PLZ_TEXT_CENTER,"Change a filter or reset to browse the archive.");
+        p->rect(p->ctx,(PlzRect){48,184,520,402},16,surface);
+        p->text(p->ctx,(PlzRect){60,294,496,45},23,fg,PLZ_TEXT_CENTER,"No exhibits match these filters");
+        lines(p,"Change a filter or reset to browse the archive.",78,350,460,28,19,muted,40,3,true);
     }
-    p->rect(p->ctx,(PlzRect){690,145,562,447},18,surface);const PlzHistoryEntry*e=plz_history_view_selected(v);
+    p->rect(p->ctx,(PlzRect){589,145,663,448},18,surface);
     if(e){
-        lines(p,e->title,712,161,518,33,28,fg,30,2,true);
-        snprintf(line,sizeof line,"%.10s  %.8s UTC",e->utc,e->utc+11);label(p,(PlzRect){712,231,518,32},20,accent,line);
-        snprintf(line,sizeof line,"%s | %s",plz_history_source_name(e->source),plz_history_platform_name(e->platform));label(p,(PlzRect){712,266,518,28},18,muted,line);
-        label(p,(PlzRect){712,299,518,28},20,fg,v->source_details?"Primary source URL":plz_history_evidence_name(e->evidence));
+        snprintf(line,sizeof line,"EXHIBIT %02zu  /  %02zu",v->selected+1,count);
+        label(p,(PlzRect){615,160,590,25},18,accent,line);
+        lines(p,e->title,615,190,611,35,30,fg,36,2,true);
+        if(strlen(e->utc)==21)snprintf(line,sizeof line,"%.10s to %.10s  |  Date range",e->utc,e->utc+11);
+        else if(strlen(e->utc)==10)snprintf(line,sizeof line,"%.10s  |  Date of record",e->utc);
+        else snprintf(line,sizeof line,"%.10s  %.8s UTC",e->utc,e->utc+11);
+        label(p,(PlzRect){615,264,611,25},19,accent,line);
+        snprintf(line,sizeof line,"%s | %s",plz_history_source_name(e->source),plz_history_evidence_name(e->evidence));
+        label(p,(PlzRect){615,295,611,25},18,muted,line);
+        label(p,(PlzRect){615,332,611,28},22,fg,v->source_details?"PRIMARY SOURCE":"THE STORY");
         if(v->source_details){
-            lines(p,e->url,712,337,518,29,18,fg,47,5,false);
-            lines(p,"Read-only citation. No internet connection or external page is opened by Plaza.",712,490,518,26,17,muted,49,3,true);
+            lines(p,e->url,615,370,611,25,18,fg,47,5,strncmp(e->url,"https://",8)!=0);
+            lines(p,"Offline citation only. No external page is opened.",615,511,611,26,17,muted,50,2,true);
         }else{
-            lines(p,e->summary,712,337,518,28,20,fg,42,7,true);
-            label(p,(PlzRect){712,550,518,29},17,muted,"A View source | This is a historical record");
+            lines(p,e->summary,615,370,611,25,20,fg,45,7,true);
+            label(p,(PlzRect){615,551,611,26},17,muted,"A  Read citation  |  Historical evidence, not a tutorial");
         }
     }else{
-        label(p,(PlzRect){712,166,518,43},27,fg,"Offline, cited history");
-        lines(p,"Dated upstream releases and public Plaza commits. No firmware, exploit files, commercial assets or network calls.",712,236,518,31,20,fg,44,5,true);
+        monument(p,615,171,accent,surface);
+        label(p,(PlzRect){615,236,610,45},32,fg,"Welcome to the archive");
+        lines(p,"Explore public historical records in chronological order. Each exhibit identifies its evidence and original source.",615,304,611,33,23,fg,40,6,true);
     }
     button(p,prev,surface,fg,start?"L Previous":"First page");button(p,next,surface,fg,start+PLZ_HISTORY_VIEW_ROWS<count?"R Next":"Last page");button(p,reset,surface,fg,"Reset");
-    snprintf(line,sizeof line,"%zu records | %zu / %zu",count,count?start/PLZ_HISTORY_VIEW_ROWS+1:0,(count+PLZ_HISTORY_VIEW_ROWS-1)/PLZ_HISTORY_VIEW_ROWS);
-    p->text(p->ctx,(PlzRect){519,616,302,48},19,fg,PLZ_TEXT_CENTER,line);
-    button(p,details,surface,fg,v->source_details?"A Summary":"A Source");button(p,back,surface,fg,v->source_details?"B Summary":"B Back");
-    p->text(p->ctx,(PlzRect){28,676,1224,32},17,muted,PLZ_TEXT_CENTER,"L/R Page | X Order | +/- Month | Y Platform | ZL/ZR Source | A Details | B Back");
+    snprintf(line,sizeof line,"%zu / %zu exhibits",count?v->selected+1:0,count);
+    p->text(p->ctx,(PlzRect){519,616,302,26},19,fg,PLZ_TEXT_CENTER,line);
+    p->rect(p->ctx,(PlzRect){532,650,276,6},3,muted);
+    if(count)p->rect(p->ctx,(PlzRect){532,650,(int)(276*(v->selected+1)/count),6},3,accent);
+    button(p,details,surface,fg,v->source_details?"A Story":"A Source");button(p,back,surface,fg,v->source_details?"B Story":"B Museum");
+    p->text(p->ctx,(PlzRect){28,676,1224,32},17,muted,PLZ_TEXT_CENTER,"Up/Down Exhibit | L/R Page | X Order | +/- Month | Y Platform | ZL/ZR Source | A Details | B Back");
 }

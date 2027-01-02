@@ -15,6 +15,12 @@ typedef struct {char text[16384];size_t used;} Recorder;
 static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)ctx;(void)radius;(void)color;assert(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);}
 static void text(void*ctx,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*s){(void)size;(void)color;(void)align;rect(ctx,r,0,0);Recorder*c=ctx;size_t n=strlen(s);assert(c->used+n+2<sizeof c->text);memcpy(c->text+c->used,s,n);c->used+=n;c->text[c->used++]='\n';c->text[c->used]=0;}
 int main(void){
+ PlzDiagnostics start;plz_diagnostics_init(&start);char startup_log[PLZ_DIAG_TEXT_CAP];
+ assert(plz_diagnostics_set(&start,PLZ_DIAG_STARTUP_CACHED_ROWS,true,2));
+ assert(plz_diagnostics_set(&start,PLZ_DIAG_STARTUP_FIRST_PRESENT_US,true,400000));
+ assert(!plz_diagnostics_set(&start,PLZ_DIAG_STARTUP_INPUT_CYCLE_US,true,UINT64_MAX));
+ assert(plz_diagnostics_format(&start,startup_log,sizeof startup_log)&&strstr(startup_log,"Startup cached rows before discovery: 2")&&strstr(startup_log,"Startup first successful present (us): 400000")&&strstr(startup_log,"Startup first input cycle completed (us): Unavailable")&&strstr(startup_log,"not OS boot"));
+
  PlzDiagnostics d;plz_diagnostics_init(&d);char log[PLZ_DIAG_TEXT_CAP];assert(plz_diagnostics_format(&d,log,sizeof log)&&strstr(log,"Unavailable")&&!strstr(log,"last=0 us"));
  /* Exact distribution fixture and ring eviction: 99 frames at 10ms,
   * one 100ms frame gives nearest rank p99=10ms, peak=100ms, 1% low=10 FPS. */

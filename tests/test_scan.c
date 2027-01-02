@@ -88,7 +88,35 @@ static void homebrew_priority(void){
  for(size_t i=sizeof dirs/sizeof*dirs;i>0;i--)rmdir_rel(root,dirs[i-1]);
  assert(!rmdir(root));puts("PASS ordinary /switch apps first, no duplicate traversal, nested config/bin apps included, private saves excluded");
 }
+static unsigned internal_audits;
+static void internal_audit(const PlzScanItem*i,void*context){(void)context;if(i->reason==PLZ_SCAN_REASON_INTERNAL_COMPONENT)internal_audits++;}
+static void emulator_resources(void){
+ char root[]="/tmp/plz-emu-resources-XXXXXX";assert(mkdtemp(root));
+ const char*dirs[]={"switch","switch/RetroArch","switch/RetroArch/cores","switch/RetroArch/shaders","switch/Tools","switch/Tools/cores"};
+ for(size_t i=0;i<sizeof dirs/sizeof*dirs;i++)mkdir_rel(root,dirs[i]);
+ unsigned char nro[128]={0};memcpy(nro+16,"NRO0",4);put(nro,24,sizeof nro,4);
+ const char*visible[]={"switch/RetroArch/retroarch.nro","switch/Tools/cores/Independent.nro","switch/RetroArchish.nro"};
+ for(size_t i=0;i<sizeof visible/sizeof*visible;i++)file_rel(root,visible[i],nro,sizeof nro);
+ file_rel(root,"switch/flat_LIBRETRO_libnx.NRO",nro,sizeof nro);
+ char name[128];for(unsigned i=0;i<2000;i++){snprintf(name,sizeof name,"switch/RetroArch/cores/core%u.nro",i);file_rel(root,name,nro,sizeof nro);}
+ for(unsigned i=0;i<500;i++){snprintf(name,sizeof name,"switch/Tools/resource%u.png",i);file_rel(root,name,nro,sizeof nro);}
+ for(unsigned scope=PLZ_SCAN_SCOPE_FULL;scope<=PLZ_SCAN_SCOPE_QUICK;scope++){
+  Counts c={.library=plz_library_new(8)};PlzScan*s=plz_scan_new_scope(root,0,0,found,&c,(PlzScanScope)scope);internal_audits=0;plz_scan_set_audit(s,internal_audit,NULL);
+  PlzScanState st;do{st=plz_scan_step(s,128);}while(st==PLZ_SCAN_ACTIVE);
+  PlzScanStats stats=plz_scan_stats(s);assert(st==PLZ_SCAN_DONE&&c.nro==3&&internal_audits==3&&stats.visited<550);
+  printf("Resource profile scope=%u visited=%llu regular noncandidate stat skips=%llu internal audit=%u\n",scope,(unsigned long long)stats.visited,(unsigned long long)stats.irrelevant_regular_skipped,internal_audits);
+  plz_scan_free(s);plz_library_free(c.library);
+ }
+ assert(plz_scan_nro_selected_policy("sdmc:/switch/RetroArch/cores/core1.nro")==PLZ_SCAN_REASON_INTERNAL_COMPONENT);
+ assert(plz_scan_nro_selected_policy("sdmc:/switch/Tools/cores/Independent.nro")==PLZ_SCAN_REASON_ACCEPTED);
+ assert(plz_homebrew_internal_component("switch/flat_LIBRETRO_libnx.NRO"));
+ for(unsigned i=0;i<2000;i++){snprintf(name,sizeof name,"switch/RetroArch/cores/core%u.nro",i);remove_rel(root,name);}
+ for(unsigned i=0;i<500;i++){snprintf(name,sizeof name,"switch/Tools/resource%u.png",i);remove_rel(root,name);}
+ for(size_t i=0;i<sizeof visible/sizeof*visible;i++)remove_rel(root,visible[i]);
+ remove_rel(root,"switch/flat_LIBRETRO_libnx.NRO");for(size_t i=sizeof dirs/sizeof*dirs;i>0;i--)rmdir_rel(root,dirs[i-1]);assert(!rmdir(root));
+}
 int main(void){
+ emulator_resources();
  homebrew_priority();
  split_inventory();
  inventory_exclusions();

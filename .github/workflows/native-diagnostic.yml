@@ -74,6 +74,7 @@ jobs:
           cp assets/sfx/click.wav device-test/switch/Plaza-NX2/sfx/click.wav
           mkdir -p device-test/optional/builtin
           cp assets/music/quiet-orbit.opus device-test/optional/builtin/
+          cp assets/music/cloud-lantern.mp3 device-test/optional/builtin/
           cp assets/music/README.md device-test/optional/QUIET-ORBIT.txt
           test "$(du -sb device-test | cut -f1)" -lt 10000000
       - name: Retain separate-app test for one day

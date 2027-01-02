@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -40,6 +40,14 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
         return kind,folder,fallback,identity,query,flags
     def style():
         return struct.unpack_from("<I",config.read_bytes(),8)[0] if config.exists() else 5
+    # Real monotonic host-only first framebuffer end, not the fake SDK clock.
+    # Test uses the actual launcher entry and exercises cold + warm config.
+    if os.environ.get("PLZ_STARTUP_PROFILE"):
+        assert not (config.parent/"plz-library.v1").exists()
+        run("idle_artwork",0,"HOST_STARTUP first present-return mock window-to-frame-end")
+        assert (config.parent/"plz-library.v1").exists()
+        run("idle_artwork",0,"HOST_STARTUP first present-return mock window-to-frame-end")
+        os.environ.pop("PLZ_STARTUP_PROFILE",None)
     run("windowfail",1)
     run("createfail",2)
     run("linearfail",3,"begins=0 ends=0 loads=0")
@@ -48,6 +56,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial",0,"begins=14 ends=14 loads=0")
     tutorial=config.parent/"tutorial.v1"
     assert tutorial.read_bytes().startswith(b"PLZTUT01") and tutorial.read_bytes()[8]==1
+    run("rom_virtual_home",0,"VIRTUAL HOME")
     run("idle_artwork",0,"begins=70 ends=70 loads=0")
     overlay=config.parent/"developer-overlay.v1"
     run("overlay_save",0,"loads=0 system=0")
@@ -338,7 +347,9 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert struct.unpack_from("<I",data,12)[0]==1, "virtual folder saved through controller"
     # Real mixed Home selection -> options -> multiselect -> atomic move.
     multi=[nro.parent/"z01.nro",nro.parent/"z02.nro"]
-    for p in multi:p.write_bytes(nro.read_bytes())
+    for i,p in enumerate(multi,1):
+        content=bytearray(nro.read_bytes());at=128+56+len(jpeg)
+        title=f"Z{i:02d} fixture".encode();content[at:at+32]=title.ljust(32,b"\0");p.write_bytes(content)
     run("multi_move",0,"begins=22 ends=22 loads=0")
     data=lib.read_bytes()
     version,nfolders,nentries=struct.unpack_from("<III",data,8)
@@ -405,15 +416,15 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("search_resume",0,"begins=7 ends=7 loads=1")
     assert nav_state()[0]==11 and nav_state()[4]=="T"
     reset("navigation.v1")
-    # DS is four tiles per default page, not a four-app library limit.
+    # DS is four tiles per default page. The generated Home folder occupies the first row; identical app identity now lies at row 9, not 8.
     extra=[]
     for i in range(1,11):
         p=nro.parent/f"z{i:02}.nro";p.write_bytes(nro.read_bytes());extra.append(p)
     run("ds_pages",0,"begins=8 ends=8 loads=1")
     kind,_,fallback,identity,_,_=nav_state()
-    assert kind==10 and fallback==8 and identity=="sdmc:/switch/z08.nro"
+    assert kind==10 and fallback==9 and identity=="sdmc:/switch/z08.nro"
     run("nav_resume",0,"begins=7 ends=7 loads=1") # no L/R; directly reopens page 3 selection
-    assert nav_state()[2:4]==(8,"sdmc:/switch/z08.nro")
+    assert nav_state()[2:4]==(9,"sdmc:/switch/z08.nro")
     assert style()==1
     for p in extra:p.unlink()
     reset("plz-library.v1");reset("navigation.v1")
@@ -429,7 +440,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
             slot,kind,fid,n=struct.unpack_from("<IIII",raw,pos);pos+=16
             identity=raw[pos:pos+n].decode();pos+=n;entries.append((slot,kind,fid,identity))
         maps.append((mode,entries))
-    assert maps[1][0]==2 and any(slot==4 and identity=="sdmc:/switch/test.nro" for slot,_,_,identity in maps[1][1]), maps
+    assert maps[1][0]==2 and (0,2,0xfffffffc,"") in maps[1][1] and any(slot==5 and identity=="sdmc:/switch/test.nro" for slot,_,_,identity in maps[1][1]), maps
     assert all(mode==0 for i,(mode,_) in enumerate(maps) if i!=1), maps
     run("placement_resume",0,"loads=1")
     assert nav_state()[3]=="sdmc:/switch/test.nro"
@@ -447,7 +458,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
         for _ in range(nr):
             sl,ki,fi,n=struct.unpack_from("<IIII",raw,pos);pos+=16;identity=raw[pos:pos+n].decode();pos+=n;rows.append((sl,ki,fi,identity))
         maps.append((md,rows))
-    assert maps[5][0]==2 and any(x[0]==1 and x[3]=="sdmc:/switch/test.nro" for x in maps[5][1]),maps
+    assert maps[5][0]==2 and (0,2,0xfffffffc,"") in maps[5][1] and any(x[0]==2 and x[3]=="sdmc:/switch/test.nro" for x in maps[5][1]),maps
     reset("home-placement.v1");reset("navigation.v1");reset("plz-library.v1")
     run("direct_undo",0,"loads=0 system=0")
     raw=placement.read_bytes();assert all(struct.unpack_from("<II",raw,16+i*8)==(0,0) for i in range(6)),"Undo failed to restore Automatic"
@@ -460,6 +471,10 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("installed_resume",0,"begins=7 ends=7 loads=0 system=1")
     assert nav_state()[3]=="title:0000000000000111"
     reset("navigation.v1")
+    # Unknown source on a freshly indexed game must not launch even with no card history.
+    reset("cartridge.v1")
+    run("card_history",0,"CARTRIDGE queries=")
+    assert not nav.exists(), "unverified title without history must never persist navigation"
     run("card_missing",0,"CARTRIDGE queries=")
     card=config.parent/"cartridge.v1"
     assert card.read_bytes().startswith(b"PLZCARD1")

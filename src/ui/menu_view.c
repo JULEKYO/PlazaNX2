@@ -262,7 +262,7 @@ bool plz_menu_folder_decorations(const PlzMenuLayout*l,unsigned local,size_t cou
  int w=count>=1000?42:count>=100?36:24;
  if(l->style==PLZ_DS&&l->ds_asymmetric){if(icon.w<w+4)return false;out->badge=(PlzRect){icon.x+icon.w-w-2,icon.y+2,w,20};}
  else{if(w>r.w-10)w=r.w-10;out->badge=(PlzRect){r.x+r.w-w-5,r.y+5,w,20};}
- if(icon.w>=64&&icon.h>=64){int side=icon.w/5;if(side>20)side=20;if(side<12)side=12;int ox=icon.x+icon.w-2*side-3,oy=icon.y+icon.h-2*side-3;
+ if(icon.w>=64&&icon.h>=64){int side=icon.w/5;if(side>20)side=20;if(side<12)side=12;int ox=icon.x+(icon.w-2*side)/2,oy=icon.y+icon.h-2*side-icon.h/9;
   for(unsigned j=0;j<4;j++)out->preview[j]=(PlzRect){ox+(int)(j%2)*side,oy+(int)(j/2)*side,side-1,side-1};}
  return true;
 }
@@ -501,25 +501,53 @@ static void missing_art(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int ra
  if(named){const char*name=k==FALLBACK_DATA&&side<90?"DATA":labels[k];T(p,r.x+3,r.y+area_h,r.w-6,title_h,side<84?12:16,ink,PLZ_TEXT_CENTER,name);}
  if(large)T(p,r.x+4,r.y+r.h-noart_h-2,r.w-8,noart_h,12,ink,PLZ_TEXT_CENTER,"NO ART");
 }
+/* Original high-contrast card status badge; no asset or colour-only
+ * semantics. All dimensions are local, bounded and renderer-independent. */
+void plz_card_badge_paint(const PlzPaint*p,PlzRect r,PlzCardBadge state){
+ if(!p||!p->rect||state==PLZ_CARD_BADGE_NONE||r.w<25||r.h<25)return;
+ int d=r.w<r.h?r.w:r.h;if(d>34)d=34;
+ int x=r.x,y=r.y;uint32_t surface=0x293345,ink=0xf5f8fc;
+ #define B(a,b,c,e,z,k) R(p,x+(a)*d/34,y+(b)*d/34,((a+c)*d/34-(a)*d/34),((b+e)*d/34-(b)*d/34),(z)*d/34,k)
+ B(0,0,34,34,9,ink);B(1,1,32,32,8,surface);
+ B(8,4,19,25,4,ink);B(22,4,5,5,0,surface);B(11,10,13,9,2,surface);
+ for(int i=0;i<4;i++){B(11+3*i,22,2,4,0,surface);}
+ /* Contrasting circular state inset with unique visible mark. */
+ uint32_t status=state==PLZ_CARD_BADGE_PRESENT?0x17604a:state==PLZ_CARD_BADGE_MISSING?0x923434:0x55516f;
+ B(16,16,17,17,8,ink);B(17,17,15,15,7,status);
+ if(state==PLZ_CARD_BADGE_PRESENT){
+  for(int i=0;i<4;i++){B(20+i,24+i,2,2,1,ink);}
+  for(int i=0;i<7;i++){B(23+i,27-i,2,2,1,ink);}
+ }else if(state==PLZ_CARD_BADGE_MISSING){
+  for(int i=0;i<10;i++){B(20+i,20+i,2,2,1,ink);}
+ }else{
+  B(21,19,7,2,1,ink);B(27,21,2,4,1,ink);B(24,24,4,2,1,ink);
+  B(23,26,2,2,1,ink);B(23,30,2,1,0,ink);
+ }
+ #undef B
+}
 static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius,uint32_t muted){
  uint32_t base=e?e->icon_color:muted;
  if(e&&e->icon_rgba&&e->icon_w&&e->icon_h&&p->image){R(p,r.x,r.y,r.w,r.h,radius,base);p->image(p->ctx,r,radius,e->icon_rgba,e->icon_w,e->icon_h);return;}
  if(e&&e->folder_shape){
-  R(p,r.x,r.y,r.w,r.h,radius,base);
-  uint32_t bright=blend(base,0xffffff,120),mid=blend(base,0xffffff,74),dark=blend(base,0x101622,70);
-  int x=r.x+r.w/10,y=r.y+r.h/7,w=r.w*8/10,h=r.h*7/10,corner=(r.w<r.h?r.w:r.h)/12;
+  /* Original roomy console-style folder: distinct silhouette against the
+   * tile, raised tab, paper lip, shaped front and short cast shadow. */
+  uint32_t bright=blend(base,0xffffff,140),mid=blend(base,0xffffff,70),dark=blend(base,0x101622,125);
+  int x=r.x+r.w/16,y=r.y+r.h/9,w=r.w*14/16,h=r.h*7/9,corner=(r.w<r.h?r.w:r.h)/9;
   if(w<12||h<12)return;
-  /* Soft folded folder silhouette, raised tab and front panel with gentle
-   * depth. Original vector geometry, not extracted console artwork. */
-  R(p,x+2,y+h/5,w,h*4/5,corner,dark);
-  R(p,x,y,w*47/100,h*43/100,corner,bright);
-  R(p,x,y+h/5,w,h*3/4,corner,mid);
-  R(p,x+2,y+h/3,w-4,h*2/3,corner,bright);
-  R(p,x+3,y+h/3+2,w-6,h/9,corner/2,blend(bright,0xffffff,70));
+  int lip=h/7,front=y+h/3,depth=h/14+1;
+  R(p,x+2,y+h/5+depth,w-1,h*4/5,corner,dark);
+  R(p,x,y,w*43/100,h/2,corner,dark);
+  R(p,x+1,y+1,w*43/100-2,h/2,corner,bright);
+  R(p,x,y+h/5,w,h*4/5,corner,dark);
+  R(p,x+1,y+h/5+1,w-2,h*3/4,corner,mid);
+  R(p,x+w/9,y+h/5+2,w*7/9,h/3,corner/2,0xf2f6fa);
+  R(p,x,front,w,h-(front-y),corner,dark);
+  R(p,x+1,front+1,w-2,h-(front-y)-depth,corner,bright);
+  R(p,x+3,front+3,w-6,lip,corner/2,blend(bright,0xffffff,100));
   if(e->folder_shape==2)R(p,x+w/10,y+h*3/5,w*8/10,h/8,corner/3,mid);
   PlzSystemIcon glyph=PLZ_SYS_FOLDER;
   if(e->symbol){if(!strcmp(e->symbol,"G"))glyph=PLZ_SYS_GAMES;else if(!strcmp(e->symbol,"T"))glyph=PLZ_SYS_OPTIONS;else if(!strcmp(e->symbol,"M"))glyph=PLZ_SYS_AUDIO;else if(!strcmp(e->symbol,"S"))glyph=PLZ_SYS_SETTINGS;else if(!strcmp(e->symbol,"*"))glyph=PLZ_SYS_STAR;else if(!strcmp(e->symbol,"HB"))glyph=PLZ_SYS_LIBRARY;else if(!strcmp(e->symbol,"A"))glyph=PLZ_SYS_STORAGE;}
-  if(glyph!=PLZ_SYS_FOLDER){int d=(w<h?w:h)/3;plz_system_icon_paint(p,glyph,(PlzRect){x+(w-d)/2,y+h/2,d,d},dark,bright,PLZ_SYS_NORMAL);}
+  if(glyph!=PLZ_SYS_FOLDER){int d=(w<h?w:h)/4;plz_system_icon_paint(p,glyph,(PlzRect){x+w/8,y+h/2,d,d},dark,bright,PLZ_SYS_NORMAL);}
   return;
  }
  missing_art(p,r,e,radius);

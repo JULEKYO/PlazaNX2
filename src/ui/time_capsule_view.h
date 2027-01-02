@@ -3,9 +3,11 @@
 #define PLZ_TIME_CAPSULE_VIEW_H
 #include "time_capsule.h"
 #include "menu_view.h"
-#define PLZ_HISTORY_VIEW_ROWS 7u
+#define PLZ_HISTORY_VIEW_ROWS 5u
+#define PLZ_HISTORY_ROOMS 4u /* room==ROOMS denotes the whole archive */
 typedef struct{
-    bool active,source_details;
+    bool active,source_details,entrance;
+    unsigned room,entrance_focus,visited_rooms;
     PlzHistoryFilter filter;
     PlzHistoryResults results;
     size_t selected,month_index,month_count;

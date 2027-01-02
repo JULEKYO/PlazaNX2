@@ -8,7 +8,7 @@ void plz_audio_paint(PlzAudioPreferences pref,PlzAudioDeviceStatus status,unsign
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  rect(p,0,0,1280,720,0,bg);txt(p,65,30,1150,52,32,text,"Plaza-NX2 / Audio");
  char m[40],s[40];snprintf(m,sizeof m,"%u%%",pref.music);snprintf(s,sizeof s,"%u%%",pref.sfx);
- const char*names[]={"Background music","Music volume","Sound effects volume","Music source"};const char*values[]={pref.enabled?"On":"Off",m,s,pref.homebrew_channel?"Homebrew Channel":"Default / theme"};
+ const char*names[]={"Background music","Music volume","Sound effects volume","Music source"};const char*values[]={pref.enabled?"On":"Off",m,s,pref.homebrew_channel?"HBC-style / original":"Default / theme"};
  for(unsigned i=0;i<4;i++){int y=105+97*(int)i;rect(p,65,y,1150,88,16,i==selected?accent:surface);rect(p,69,y+4,1142,80,13,surface);txt(p,90,y+8,550,68,26,text,names[i]);txt(p,650,y+8,540,68,24,text,values[i]);}
  char state[192],detail[256];
  const char *failure_names[]={"","memory allocation","audout init","unsupported output format","audout start","buffer submit","buffer release","no buffer releases"};
@@ -23,7 +23,7 @@ void plz_audio_paint(PlzAudioPreferences pref,PlzAudioDeviceStatus status,unsign
  else snprintf(state,sizeof state,"Audio output ready - no active music");
  switch(status.music.state){
  case PLZ_MUSIC_OFF:snprintf(detail,sizeof detail,"Background music is off.");break;
- case PLZ_MUSIC_ORIGINAL:snprintf(detail,sizeof detail,"Quiet Orbit - Plaza-NX2 original fallback.");break;
+ case PLZ_MUSIC_ORIGINAL:snprintf(detail,sizeof detail,"%s - Plaza-NX2 original fallback.",pref.homebrew_channel?"Cloud Lantern":"Quiet Orbit");break;
  case PLZ_MUSIC_LOADED:snprintf(detail,sizeof detail,"Local source: %s",status.music.path);break;
  case PLZ_MUSIC_MISSING:snprintf(detail,sizeof detail,pref.homebrew_channel?"Add your homebrew-channel.wav, .opus, .mp3, .flac or .ogg to /switch/Plaza-NX2.":"No local music found. Add music.wav, .opus, .mp3, .flac or .ogg to /switch/Plaza-NX2.");break;
  case PLZ_MUSIC_NO_OPUS_DECODER:snprintf(detail,sizeof detail,"Opus not linked. Convert your local file to PCM16 music.wav.");break;

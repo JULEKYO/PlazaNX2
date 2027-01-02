@@ -103,6 +103,7 @@ void plz_rom_screen_reopen(PlzRomScreen*s,const char*identity){
  s->pins_dirty=true;s->stage=SCREEN_LIST;s->pending_id[0]=0;
  if(plz_rom_shortcut_identity(identity)){strcpy(s->pending_id,identity+4);notice(s,"Finding pinned ROM");}
 }
+void plz_rom_screen_show_apps(PlzRomScreen*s){if(s){s->stage=SCREEN_LIST;plz_rom_view_show_apps(s->view);}}
 static void scan_refresh(PlzRomScreen*s){Worker*w=s->worker;mutexLock(&w->lock);w->refresh=true;++w->generation;w->state=PLZ_ROMSCAN_ACTIVE;mutexUnlock(&w->lock);notice(s,"Refreshing local ROMs");}
 static void backend_path(PlzRomScreen*s){
     if(s->option<s->option_count)(void)plz_rom_backend_default_path(s->options[s->option],s->location!=0,s->path,sizeof s->path);

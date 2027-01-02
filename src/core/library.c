@@ -69,6 +69,21 @@ bool plz_inventory_path_allowed(const char*path){
  for(size_t i=0;i<sizeof restricted/sizeof*restricted;i++)if(path_prefix(rel,restricted[i]))return plz_nup_library_relative(rel)&&plz_nup_candidate_path(path);
  return true;
 }
+/* Presentation-only classification for documented emulator core/resource
+ * layouts. Ordinary standalone NROs retain their identity and on-disk files;
+ * generic directories elsewhere (e.g. /switch/Tools/cores) are not excluded. */
+bool plz_homebrew_internal_component(const char*r){
+ if(!r)return false;
+ const char*name=strrchr(r,'/');name=name?name+1:r;
+ if(suffix_fold(name,"_libretro_libnx.nro")||suffix_fold(name,"_libretro.nro"))return true;
+ static const char* const roots[]={"retroarch","switch/retroarch","switch/retroarch-s2","retroarch-s2"};
+ static const char* const dirs[]={"cores","assets","autoconfig","database","filters","info","overlays","playlists","shaders","thumbnails"};
+ for(size_t i=0;i<sizeof roots/sizeof*roots;i++)if(path_prefix(r,roots[i])&&r[strlen(roots[i])]=='/'){
+  const char*rest=r+strlen(roots[i])+1;
+  for(size_t j=0;j<sizeof dirs/sizeof*dirs;j++)if(path_prefix(rest,dirs[j]))return true;
+ }
+ return false;
+}
 bool plz_homebrew_backend_technical(const char*r){if(!r)return true;const char*roots[]={"iz2s/modules","switch/nx2-brerun","switch/nx2-brerun-test","switch/nx2-relink","nx2-brerun","nx2-relink","nx2"};for(size_t i=0;i<sizeof roots/sizeof*roots;i++)if(path_prefix(r,roots[i]))return true;return false;}
 bool plz_homebrew_backend_nro(const char*r){return r&&(equal_fold(r,"switch/nx2-relink/nx2-relink.nro")||equal_fold(r,"switch/nx2-brerun/nx2-brerun.nro")||equal_fold(r,"switch/nx2-brerun-test/nx2-brerun.nro")||equal_fold(r,"iz2s/modules/nx2-brerun/nx2-brerun.nro")||equal_fold(r,"iz2s/modules/nx2-brerun-test/nx2-brerun.nro"));}
 bool plz_homebrew_directory_allowed(const char*r){
@@ -239,7 +254,7 @@ PlzResult plz_entry_discover_installed(PlzLibrary*l,uint64_t title_id,const char
 }
 static ptrdiff_t folder_index(const PlzLibrary*l,uint32_t id){if(!l||!id)return -1;for(size_t i=0;i<l->folder_count;i++)if(l->folders[i].id==id)return(ptrdiff_t)i;return -1;}
 static bool folder_name_exists(const PlzLibrary*l,const char*n,uint32_t ignore){for(size_t i=0;i<l->folder_count;i++)if(l->folders[i].id!=ignore&&equal_fold(l->folders[i].name,n))return true;return false;}
-PlzResult plz_folder_create(PlzLibrary*l,const char*n,uint32_t color,uint32_t*id){if(!l||!id||!valid_name(n))return PLZ_INVALID;if(folder_name_exists(l,n,0))return PLZ_EXISTS;if(l->folder_count==PLZ_FOLDER_MAX||(l->next_folder==0||l->next_folder>=PLZ_FOLDER_AUTO_UNKNOWN))return PLZ_LIMIT;PlzFolder*f=&l->folders[l->folder_count++];memset(f,0,sizeof *f);f->id=l->next_folder++;strcpy(f->name,n);f->color=color;f->icon=0;f->manual_order=(uint32_t)l->folder_count;*id=f->id;return PLZ_OK;}
+PlzResult plz_folder_create(PlzLibrary*l,const char*n,uint32_t color,uint32_t*id){if(!l||!id||!valid_name(n))return PLZ_INVALID;if(folder_name_exists(l,n,0))return PLZ_EXISTS;if(l->folder_count==PLZ_FOLDER_MAX||(l->next_folder==0||l->next_folder>=PLZ_FOLDER_AUTO_EMULATORS))return PLZ_LIMIT;PlzFolder*f=&l->folders[l->folder_count++];memset(f,0,sizeof *f);f->id=l->next_folder++;strcpy(f->name,n);f->color=color;f->icon=0;f->manual_order=(uint32_t)l->folder_count;*id=f->id;return PLZ_OK;}
 PlzResult plz_folder_rename(PlzLibrary*l,uint32_t id,const char*n){if(!l||!valid_name(n)||!id)return PLZ_INVALID;ptrdiff_t i=folder_index(l,id);if(i<0)return PLZ_NOT_FOUND;if(folder_name_exists(l,n,id))return PLZ_EXISTS;strcpy(l->folders[i].name,n);return PLZ_OK;}
 unsigned plz_library_folder_style(const PlzLibrary*l){return l?l->folder_style:0;}
 PlzResult plz_library_set_folder_style(PlzLibrary*l,unsigned style){if(!l||style>1)return PLZ_INVALID;l->folder_style=style;return PLZ_OK;}
@@ -263,7 +278,7 @@ PlzResult plz_folder_move_order(PlzLibrary*l,uint32_t id,int direction,bool incl
  f->manual_order=l->folders[best].manual_order;l->folders[best].manual_order=rank;return PLZ_OK;
 }
 static bool folder_visible_entry(const PlzEntry*e){
- return e&&(e->kind!=PLZ_ROM_SHORTCUT||e->on_home)&&(e->kind!=PLZ_HOME_BREW||plz_homebrew_path_allowed(e->path))&&((e->kind!=PLZ_NUP_INVENTORY&&e->kind!=PLZ_ARCHIVE_INVENTORY)||plz_inventory_path_allowed(e->path));
+ return e&&(e->kind!=PLZ_ROM_SHORTCUT||e->on_home)&&(e->kind!=PLZ_HOME_BREW||(plz_homebrew_path_allowed(e->path)&&!plz_homebrew_internal_component(e->path+6)))&&((e->kind!=PLZ_NUP_INVENTORY&&e->kind!=PLZ_ARCHIVE_INVENTORY)||plz_inventory_path_allowed(e->path));
 }
 static bool eligible_home_game(const PlzEntry*e){return folder_visible_entry(e)&&!e->content_only&&e->kind!=PLZ_HOME_BREW&&e->kind!=PLZ_ROM_SHORTCUT;}
 bool plz_folder_summary(const PlzLibrary*l,uint32_t id,PlzFolderSummary*out){

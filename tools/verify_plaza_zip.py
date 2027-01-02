@@ -85,7 +85,7 @@ def verify(path, expected_commit=None, expected_sha=None):
         if sd:
             manifest = APP + "notices/SHA256SUMS.txt"
             commit_file = APP + "notices/BUILD-COMMIT.txt"
-            if any(not (n == APP + "Plaza-NX2.nro" or n in (APP + "builtin/quiet-orbit.opus", APP + "builtin/click.wav")
+            if any(not (n == APP + "Plaza-NX2.nro" or n in (APP + "builtin/quiet-orbit.opus", APP + "builtin/cloud-lantern.mp3", APP + "builtin/click.wav")
                         or (n.startswith(APP + "notices/") and "/" not in n[len(APP+"notices/"):] and (n.endswith((".txt",".md")) or n == APP+"notices/optional-click.wav")))
                    for n in names):
                 raise Invalid("Unexpected contents in clean SD layout.")
@@ -95,7 +95,7 @@ def verify(path, expected_commit=None, expected_sha=None):
             for n in names:
                 if n in NRO_PATHS: continue
                 if n in (APP + "sfx/click.wav", "optional/sfx/click.wav",
-                         "optional/builtin/quiet-orbit.opus", "optional/QUIET-ORBIT.txt"): continue
+                         "optional/builtin/quiet-orbit.opus", "optional/builtin/cloud-lantern.mp3", "optional/QUIET-ORBIT.txt"): continue
                 if n.startswith("gpu-notices/") and not n.lower().endswith((".nro",".exe",".dll",".so",".bat",".cmd",".ps1",".sh")): continue
                 if "/" not in n and (n.endswith((".txt",".md")) or n == "SHA256SUMS"): continue
                 raise Invalid("Unexpected diagnostic package entry.")

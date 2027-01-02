@@ -25,8 +25,11 @@ IDs, no personal data beyond the known game titles. A read-only recovery
 session does not write it. Identity history does not itself prove a card is
 inserted. Known physical-only titles cannot pass the prelaunch guard when
 the card is absent, contains another title, or availability cannot be checked.
-An unverified title is not falsely classified physical or digital; the
-ordinary OS launch path remains responsible for authorization.
+An unverified title is not falsely classified physical or digital. The launcher
+now keeps the user in its own dialog when neither matching inserted media nor
+confirmed installed base storage can be established. Retry or Cancel remains
+local; no launch is requested while availability is unknown. Authorization
+for verified sources still belongs to the normal operating system.
 
 Polling a small card snapshot and refreshing selected title source requires
 no entire SD/library scan. Re-query immediately before a launch request;

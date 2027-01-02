@@ -34,7 +34,18 @@ static void automatic_folders(void){
  assert(plz_entry_find(l,first)->last_used!=0&&plz_entry_find(l,third)->last_used!=0);plz_library_free(l);
  char file[1024];snprintf(file,sizeof file,"%s/plz-library.v1",dir);assert(!unlink(file)&&!rmdir(dir));
 }
+static void cached_internal_components(void){
+ PlzLibrary*l=plz_library_new(16);assert(l);const char*core="sdmc:/switch/RetroArch/cores/example.nro";
+ assert(plz_entry_discover(l,core,"Old core",PLZ_HOME_BREW)==PLZ_OK);
+ assert(plz_entry_discover(l,"sdmc:/switch/Tool/cores/real.nro","Real",PLZ_HOME_BREW)==PLZ_OK);
+ assert(plz_entry_favourite(l,core,true)==PLZ_OK);
+ PlzLibraryView v;plz_library_view_init(&v);assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&v.count==1);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_FAVOURITES,0)&&v.count==0);
+ assert(plz_entry_count(l)==2&&plz_entry_find(l,core)->favourite);
+ plz_library_free(l);
+}
 int main(void){
+ cached_internal_components();
  automatic_folders();
  PlzLibrary*l=plz_library_new(8);assert(l);
  const char*a="sdmc:/switch/z.nro",*b="sdmc:/switch/a.nro",*g="sdmc:/Games/game.nup";
