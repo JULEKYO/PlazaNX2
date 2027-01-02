@@ -7,4 +7,7 @@
 void plz_org_paint_artwork(const PlzOrganization*,const PlzLibrary*,const PlzPaint*,PlzStyle,const PlzCustomColors*,const PlzArtworkReport*,const char*cache_status,bool reload);
 bool plz_org_artwork_reload_touch(int x,int y);
 void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal);
+/* Local, read-only failure report; no backend operation. */
+void plz_org_inventory_notice_paint(const PlzPaint*,PlzStyle,const PlzCustomColors*,const char*reason);
+bool plz_org_inventory_dismiss_touch(int x,int y);
 #endif

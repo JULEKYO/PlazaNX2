@@ -16,7 +16,7 @@ static PlzControllerStyle style(u32 bits){
  default:return PLZ_CTRL_UNKNOWN;
  }
 }
-static bool read_attributes(HidNpadIdType id,PlzControllerStyle type,u32*out){
+static bool read_state(HidNpadIdType id,PlzControllerStyle type,HidNpadCommonState*out){
  HidNpadCommonState state={0};size_t n=0;
  switch(type){
  case PLZ_CTRL_FULL:n=hidGetNpadStatesFullKey(id,&state,1);break;
@@ -26,11 +26,29 @@ static bool read_attributes(HidNpadIdType id,PlzControllerStyle type,u32*out){
  case PLZ_CTRL_RIGHT:n=hidGetNpadStatesJoyRight(id,&state,1);break;
  case PLZ_CTRL_EXTERNAL:n=hidGetNpadStatesSystemExt(id,&state,1);break;
  case PLZ_CTRL_GENERIC:n=hidGetNpadStatesSystem(id,&state,1);break;
- case PLZ_CTRL_GC:{HidNpadGcState gc={0};n=hidGetNpadStatesGc(id,&gc,1);state.attributes=gc.attributes;break;}
+ case PLZ_CTRL_GC:{HidNpadGcState gc={0};n=hidGetNpadStatesGc(id,&gc,1);state.attributes=gc.attributes;state.buttons=gc.buttons;state.sampling_number=gc.sampling_number;state.analog_stick_l=gc.analog_stick_l;state.analog_stick_r=gc.analog_stick_r;break;}
  default:return false;
  }
  if(n!=1)return false;
- *out=state.attributes;return true;
+ *out=state;return true;
+}
+static bool read_attributes(HidNpadIdType id,PlzControllerStyle type,u32*out){HidNpadCommonState state={0};if(!read_state(id,type,&state))return false;*out=state.attributes;return true;}
+void plz_controller_input_read(PlzControllerInput*out,unsigned slot){
+ if(!out)return;
+ memset(out,0,sizeof *out);if(slot>=PLZ_CONTROLLER_SLOTS||!hidGetSharedmemAddr())return;
+ HidNpadIdType id=slot==8?HidNpadIdType_Handheld:(HidNpadIdType)(HidNpadIdType_No1+slot);
+ u32 before=hidGetNpadStyleSet(id);PlzControllerStyle st=style(before);
+ if(!before&&slot==8)st=PLZ_CTRL_HANDHELD;
+ if(!before&&slot!=8)return;
+ HidNpadCommonState a={0};
+ if(!read_state(id,st,&a)||!(a.attributes&HidNpadAttribute_IsConnected)||hidGetNpadStyleSet(id)!=before)return;
+ out->available=true;out->style=st;out->sample_number=a.sampling_number;out->buttons=a.buttons;
+ /* Generic SDK samples have synthetic zero axes; a single Joy only exposes
+  * its own stick. Split/handheld flags must explicitly report that side. */
+ out->left_known=st==PLZ_CTRL_FULL||st==PLZ_CTRL_GC||st==PLZ_CTRL_LEFT||((st==PLZ_CTRL_DUAL||st==PLZ_CTRL_HANDHELD)&&(a.attributes&HidNpadAttribute_IsLeftConnected));
+ out->right_known=st==PLZ_CTRL_FULL||st==PLZ_CTRL_GC||st==PLZ_CTRL_RIGHT||((st==PLZ_CTRL_DUAL||st==PLZ_CTRL_HANDHELD)&&(a.attributes&HidNpadAttribute_IsRightConnected));
+ if(out->left_known){out->lx=a.analog_stick_l.x;out->ly=a.analog_stick_l.y;}
+ if(out->right_known){out->rx=a.analog_stick_r.x;out->ry=a.analog_stick_r.y;}
 }
 static PlzControllerPower power(HidPowerInfo p){
  /* No Result from SDK; zero-filled unknown is indistinguishable from an

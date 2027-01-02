@@ -18,8 +18,9 @@ typedef struct {bool ready,linear,in_frame;u32 stride,width,height;void*pixels;}
 typedef enum {HidNpadIdType_No1=0,HidNpadIdType_No2,HidNpadIdType_No3,HidNpadIdType_No4,HidNpadIdType_No5,HidNpadIdType_No6,HidNpadIdType_No7,HidNpadIdType_No8,HidNpadIdType_Handheld=0x20} HidNpadIdType;
 enum {HidNpadStyleTag_NpadFullKey=1u<<0,HidNpadStyleTag_NpadHandheld=1u<<1,HidNpadStyleTag_NpadJoyDual=1u<<2,HidNpadStyleTag_NpadJoyLeft=1u<<3,HidNpadStyleTag_NpadJoyRight=1u<<4,HidNpadStyleTag_NpadGc=1u<<5,HidNpadStyleTag_NpadSystemExt=1u<<29,HidNpadStyleTag_NpadSystem=1u<<30};
 enum {HidNpadAttribute_IsConnected=1u<<0,HidNpadAttribute_IsWired=1u<<1,HidNpadAttribute_IsLeftConnected=1u<<2,HidNpadAttribute_IsLeftWired=1u<<3,HidNpadAttribute_IsRightConnected=1u<<4,HidNpadAttribute_IsRightWired=1u<<5};
-typedef struct {u32 attributes;} HidNpadCommonState;
-typedef struct {u32 attributes;} HidNpadGcState;
+typedef struct {s32 x,y;} HidAnalogStickState;
+typedef struct {u64 sampling_number,buttons;HidAnalogStickState analog_stick_l,analog_stick_r;u32 attributes;} HidNpadCommonState;
+typedef struct {u64 sampling_number,buttons;HidAnalogStickState analog_stick_l,analog_stick_r;u32 attributes;} HidNpadGcState;
 typedef struct {bool is_powered,is_charging;uint8_t reserved[6];u32 battery_level;} HidPowerInfo;
 void*hidGetSharedmemAddr(void);u32 hidGetNpadStyleSet(HidNpadIdType);
 size_t hidGetNpadStatesFullKey(HidNpadIdType,HidNpadCommonState*,size_t);
@@ -38,6 +39,8 @@ enum { PIXEL_FORMAT_RGBA_8888=1, HidNpadStyleSet_NpadStandard=1 };
 #define HidNpadButton_B (UINT64_C(1)<<1)
 #define HidNpadButton_X (UINT64_C(1)<<2)
 #define HidNpadButton_Y (UINT64_C(1)<<3)
+#define HidNpadButton_StickL (UINT64_C(1)<<4)
+#define HidNpadButton_StickR (UINT64_C(1)<<5)
 #define HidNpadButton_L (UINT64_C(1)<<6)
 #define HidNpadButton_R (UINT64_C(1)<<7)
 #define HidNpadButton_ZL (UINT64_C(1)<<8)
@@ -48,10 +51,15 @@ enum { PIXEL_FORMAT_RGBA_8888=1, HidNpadStyleSet_NpadStandard=1 };
 #define HidNpadButton_Up (UINT64_C(1)<<13)
 #define HidNpadButton_Right (UINT64_C(1)<<14)
 #define HidNpadButton_Down (UINT64_C(1)<<15)
-#define HidNpadButton_AnyLeft HidNpadButton_Left
-#define HidNpadButton_AnyRight HidNpadButton_Right
-#define HidNpadButton_AnyUp HidNpadButton_Up
-#define HidNpadButton_AnyDown HidNpadButton_Down
+/* Distinct synthetic stick bits exercise SDK Any* normalization, not D-pad aliases. */
+#define HidNpadButton_StickLLeft (UINT64_C(1)<<16)
+#define HidNpadButton_StickLUp (UINT64_C(1)<<17)
+#define HidNpadButton_StickLRight (UINT64_C(1)<<18)
+#define HidNpadButton_StickLDown (UINT64_C(1)<<19)
+#define HidNpadButton_AnyLeft (HidNpadButton_Left|HidNpadButton_StickLLeft)
+#define HidNpadButton_AnyRight (HidNpadButton_Right|HidNpadButton_StickLRight)
+#define HidNpadButton_AnyUp (HidNpadButton_Up|HidNpadButton_StickLUp)
+#define HidNpadButton_AnyDown (HidNpadButton_Down|HidNpadButton_StickLDown)
 NWindow*nwindowGetDefault(void);
 Result framebufferCreate(Framebuffer*,NWindow*,u32,u32,u32,u32);
 Result framebufferMakeLinear(Framebuffer*);

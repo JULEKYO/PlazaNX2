@@ -9,7 +9,8 @@ static const PlzVirtualApp apps[]={
  {PLZ_VAPP_FILES,"files","File Manager","Read-only SD file browser",PLZ_VAPP_ROUTE_FILE_BROWSER},
  {PLZ_VAPP_MONITOR,"monitor","System Monitor","Read-only measured system diagnostics",PLZ_VAPP_ROUTE_DIAGNOSTICS},
  {PLZ_VAPP_STORE,"store","Homebrew Store","Offline independent and local metadata catalogs",PLZ_VAPP_ROUTE_STORE_CATALOG},
- {PLZ_VAPP_THEMES,"themes","Theme Studio","Live layout previews and local appearance editor",PLZ_VAPP_ROUTE_THEME_ASSETS}
+ {PLZ_VAPP_THEMES,"themes","Theme Studio","Live layout previews and local appearance editor",PLZ_VAPP_ROUTE_THEME_ASSETS},
+ {PLZ_VAPP_CONTROLLER,"controller","Controller Manager","Read-only controller status and live input test",PLZ_VAPP_ROUTE_CONTROLLER}
 };
 size_t plz_virtual_app_count(void){return sizeof apps/sizeof apps[0];}
 const PlzVirtualApp*plz_virtual_app_at(size_t i){return i<plz_virtual_app_count()?&apps[i]:NULL;}
@@ -21,6 +22,17 @@ bool plz_virtual_app_activate(PlzVirtualAppId id,bool recovery,PlzVirtualAppOpen
 /* Published virtual IDs retain their pin bits; new IDs append to the registry. Pin mask is
  * stable versioned metadata, not a physical file identity. */
 unsigned plz_virtual_app_home_bit(PlzVirtualAppId id){for(size_t i=0;i<plz_virtual_app_count();i++)if(apps[i].id==id)return 1u<<(unsigned)i;return 0;}
+static size_t app_index(PlzVirtualAppId id){for(size_t i=0;i<plz_virtual_app_count();i++)if(apps[i].id==id)return i;return SIZE_MAX;}
+bool plz_virtual_org_favourite(const PlzVirtualOrganization*o,PlzVirtualAppId id){return o&&(o->favourites&plz_virtual_app_home_bit(id));}
+uint32_t plz_virtual_org_folder(const PlzVirtualOrganization*o,PlzVirtualAppId id){size_t i=app_index(id);return o&&i<PLZ_VAPP_COUNT?o->folder[i]:0;}
+bool plz_virtual_org_toggle_favourite(PlzVirtualOrganization*o,PlzVirtualAppId id){unsigned bit=plz_virtual_app_home_bit(id);if(!o||!bit)return false;o->favourites^=bit;return true;}
+bool plz_virtual_org_pin(PlzVirtualOrganization*o,PlzVirtualAppId id,bool pinned){size_t i=app_index(id);if(!o||i>=PLZ_VAPP_COUNT)return false;unsigned bit=1u<<(unsigned)i;o->folder[i]=0;if(pinned)o->home|=bit;else o->home&=~bit;return true;}
+bool plz_virtual_org_move(PlzVirtualOrganization*o,PlzVirtualAppId id,const PlzLibrary*l,uint32_t folder){size_t i=app_index(id);if(!o||!l||i>=PLZ_VAPP_COUNT||folder>=PLZ_FOLDER_AUTO_EMULATORS)return false;if(!folder)return plz_virtual_org_pin(o,id,true);
+ bool found=false;for(size_t j=0;j<plz_folder_count(l);j++){const PlzFolder*f=plz_folder_at(l,j);if(f&&f->id==folder){found=true;break;}}if(!found)return false;
+ o->folder[i]=folder;o->home&=~(1u<<(unsigned)i);return true;}
+bool plz_virtual_org_folder_deleted(PlzVirtualOrganization*o,uint32_t folder){if(!o||!folder||folder>=PLZ_FOLDER_AUTO_EMULATORS)return false;bool changed=false;for(size_t i=0;i<PLZ_VAPP_COUNT;i++)if(o->folder[i]==folder){o->folder[i]=0;o->home|=1u<<(unsigned)i;changed=true;}return changed;}
+size_t plz_virtual_org_folder_count(const PlzVirtualOrganization*o,uint32_t folder){if(!o||!folder)return 0;size_t n=0;for(size_t i=0;i<PLZ_VAPP_COUNT;i++)n+=o->folder[i]==folder;return n;}
+static bool valid_org(const PlzVirtualOrganization*o){if(!o||((o->home|o->favourites)&~PLZ_VAPP_HOME_ALL))return false;for(size_t i=0;i<PLZ_VAPP_COUNT;i++)if(o->folder[i]>=PLZ_FOLDER_AUTO_EMULATORS||(o->folder[i]&&(o->home&(1u<<(unsigned)i))))return false;return true;}
 #define VP_FILE "virtual-apps.v1"
 #define VP_PATH 1400u
 static uint32_t crc32(const unsigned char*b,size_t n){uint32_t c=UINT32_MAX;for(size_t i=0;i<n;i++){c^=b[i];for(unsigned j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}return ~c;}
@@ -33,23 +45,36 @@ static bool make_path(char*out,const char*d,const char*n){if(!d||!*d)return fals
  struct stat st;if(plz_config_stat(d,&st)||!S_ISDIR(st.st_mode))return false;
  int len=snprintf(out,VP_PATH,"%s/%s",d,n);return len>0&&(unsigned)len<VP_PATH;
 }
-static PlzReplaceState read_pin(const char*path,unsigned*out){
- struct stat st;if(plz_config_stat(path,&st))return errno==ENOENT?PLZ_REPLACE_MISSING:PLZ_REPLACE_IO;if(!S_ISREG(st.st_mode)||st.st_size!=16)return PLZ_REPLACE_INVALID;
- FILE*f=fopen(path,"rb");if(!f)return PLZ_REPLACE_IO;unsigned char b[16];bool ok=fread(b,1,sizeof b,f)==sizeof b&&fgetc(f)==EOF;bool io=ferror(f);if(fclose(f))io=true;
+#define VP_RECORD_BYTES 12u
+#define VP_MAX_BYTES (16u+VP_RECORD_BYTES*PLZ_VAPP_COUNT)
+static PlzReplaceState read_org(const char*path,PlzVirtualOrganization*out){
+ struct stat st;if(plz_config_stat(path,&st))return errno==ENOENT?PLZ_REPLACE_MISSING:PLZ_REPLACE_IO;if(!S_ISREG(st.st_mode)||st.st_size<16||st.st_size>VP_MAX_BYTES)return PLZ_REPLACE_INVALID;
+ FILE*f=fopen(path,"rb");if(!f)return PLZ_REPLACE_IO;unsigned char b[VP_MAX_BYTES]={0};size_t n=(size_t)st.st_size;bool ok=fread(b,1,n,f)==n&&fgetc(f)==EOF;bool io=ferror(f);if(fclose(f))io=true;
  if(io)return PLZ_REPLACE_IO;
- unsigned bits=get32(b+8);bool old=!memcmp(b,"PLZVAPP1",8),v2=!memcmp(b,"PLZVAPP2",8),v3=!memcmp(b,"PLZVAPP3",8);
- if(!ok||(!old&&!v2&&!v3)||get32(b+12)!=crc32(b,12)||(bits&~(old?3u:v2?15u:PLZ_VAPP_HOME_ALL)))return PLZ_REPLACE_INVALID;
- if(out)*out=get32(b+8);
+ if(!ok||get32(b+n-4)!=crc32(b,n-4))return PLZ_REPLACE_INVALID;
+ PlzVirtualOrganization o={0};
+ if(n==16){unsigned bits=get32(b+8);bool old=!memcmp(b,"PLZVAPP1",8),v2=!memcmp(b,"PLZVAPP2",8),v3=!memcmp(b,"PLZVAPP3",8);if((!old&&!v2&&!v3)||(bits&~(old?3u:v2?15u:63u)))return PLZ_REPLACE_INVALID;o.home=bits;}
+ else{uint32_t count=get32(b+8);if(memcmp(b,"PLZVAPP4",8)||!count||count>PLZ_VAPP_COUNT||n!=16u+VP_RECORD_BYTES*count)return PLZ_REPLACE_INVALID;
+  unsigned seen=0;for(size_t j=0;j<count;j++){size_t at=12+j*VP_RECORD_BYTES;size_t i=app_index(get32(b+at));uint32_t flags=get32(b+at+4);if(i>=PLZ_VAPP_COUNT||(flags&~3u)||(seen&(1u<<(unsigned)i)))return PLZ_REPLACE_INVALID;unsigned bit=1u<<(unsigned)i;seen|=bit;if(flags&1)o.home|=bit;if(flags&2)o.favourites|=bit;o.folder[i]=get32(b+at+8);}
+ }
+ if(!valid_org(&o))return PLZ_REPLACE_INVALID;
+ if(out)*out=o;
  return PLZ_REPLACE_VALID;
 }
-static PlzReplaceState validate(const char*p){return read_pin(p,NULL);}
+static PlzReplaceState validate(const char*p){return read_org(p,NULL);}
 static PlzConfigResult translate(PlzReplaceState r){return r==PLZ_REPLACE_VALID?PLZ_CONFIG_OK:r==PLZ_REPLACE_MISSING?PLZ_CONFIG_MISSING:r==PLZ_REPLACE_INVALID?PLZ_CONFIG_INVALID:PLZ_CONFIG_IO;}
-PlzConfigResult plz_virtual_home_load(const char*d,unsigned*mask){char p[VP_PATH],b[VP_PATH];if(!mask||!make_path(p,d,VP_FILE)||!make_path(b,d,VP_FILE ".bak"))return PLZ_CONFIG_IO;
- PlzReplaceState a=read_pin(p,mask);if(a==PLZ_REPLACE_VALID)return PLZ_CONFIG_OK;if(a==PLZ_REPLACE_IO)return PLZ_CONFIG_IO;PlzReplaceState r=read_pin(b,mask);return r==PLZ_REPLACE_VALID?PLZ_CONFIG_BACKUP:translate(r==PLZ_REPLACE_MISSING?a:r);
+PlzConfigResult plz_virtual_org_load(const char*d,PlzVirtualOrganization*out){char p[VP_PATH],b[VP_PATH];if(!out||!make_path(p,d,VP_FILE)||!make_path(b,d,VP_FILE ".bak"))return PLZ_CONFIG_IO;
+ PlzReplaceState a=read_org(p,out);if(a==PLZ_REPLACE_VALID)return PLZ_CONFIG_OK;if(a==PLZ_REPLACE_IO)return PLZ_CONFIG_IO;PlzReplaceState r=read_org(b,out);return r==PLZ_REPLACE_VALID?PLZ_CONFIG_BACKUP:translate(r==PLZ_REPLACE_MISSING?a:r);
 }
-PlzConfigResult plz_virtual_home_save(const char*d,unsigned mask){char p[VP_PATH],b[VP_PATH],t[VP_PATH],bad[VP_PATH];
- if((mask&~PLZ_VAPP_HOME_ALL)||!make_path(p,d,VP_FILE)||!make_path(b,d,VP_FILE ".bak")||!make_path(t,d,VP_FILE ".tmp")||!make_path(bad,d,VP_FILE ".corrupt"))return PLZ_CONFIG_INVALID;
+PlzConfigResult plz_virtual_org_save(const char*d,const PlzVirtualOrganization*o){char p[VP_PATH],b[VP_PATH],t[VP_PATH],bad[VP_PATH];
+ if(!valid_org(o)||!make_path(p,d,VP_FILE)||!make_path(b,d,VP_FILE ".bak")||!make_path(t,d,VP_FILE ".tmp")||!make_path(bad,d,VP_FILE ".corrupt"))return PLZ_CONFIG_INVALID;
  PlzReplaceState prep=plz_config_prepare(d,p,b,t,bad,validate);if(prep!=PLZ_REPLACE_VALID)return translate(prep);
- unsigned char data[16]={0};memcpy(data,mask&~15u?"PLZVAPP3":mask&~3u?"PLZVAPP2":"PLZVAPP1",8);put32(data+8,mask);put32(data+12,crc32(data,12));
- FILE*f=fopen(t,"wbx");if(!f)return PLZ_CONFIG_IO;bool ok=fwrite(data,1,sizeof data,f)==sizeof data;if(ok&&fflush(f))ok=false;if(ok&&fsync(fileno(f)))ok=false;if(fclose(f))ok=false;if(!ok){remove(t);return PLZ_CONFIG_IO;}return plz_config_commit(d,p,b,t,bad,validate)?PLZ_CONFIG_OK:PLZ_CONFIG_IO;
+ unsigned char data[VP_MAX_BYTES]={0};size_t n=16;bool extended=o->favourites!=0||(o->home&~63u)!=0;for(size_t i=0;i<PLZ_VAPP_COUNT;i++)extended|=o->folder[i]!=0;
+ if(extended){n=VP_MAX_BYTES;memcpy(data,"PLZVAPP4",8);put32(data+8,PLZ_VAPP_COUNT);for(size_t i=0;i<PLZ_VAPP_COUNT;i++){size_t at=12+i*VP_RECORD_BYTES;unsigned bit=1u<<(unsigned)i;put32(data+at,apps[i].id);put32(data+at+4,(o->home&bit?1u:0u)|(o->favourites&bit?2u:0u));put32(data+at+8,o->folder[i]);}}
+ else{memcpy(data,o->home&~15u?"PLZVAPP3":o->home&~3u?"PLZVAPP2":"PLZVAPP1",8);put32(data+8,o->home);}
+ put32(data+n-4,crc32(data,n-4));
+ FILE*f=fopen(t,"wbx");if(!f)return PLZ_CONFIG_IO;bool ok=fwrite(data,1,n,f)==n;if(ok&&fflush(f))ok=false;if(ok&&fsync(fileno(f)))ok=false;if(fclose(f))ok=false;if(!ok){remove(t);return PLZ_CONFIG_IO;}return plz_config_commit(d,p,b,t,bad,validate)?PLZ_CONFIG_OK:PLZ_CONFIG_IO;
 }
+/* Compatibility API retains other organization metadata rather than dropping it. */
+PlzConfigResult plz_virtual_home_load(const char*d,unsigned*mask){if(!mask)return PLZ_CONFIG_IO;PlzVirtualOrganization o={0};PlzConfigResult r=plz_virtual_org_load(d,&o);if(r==PLZ_CONFIG_OK||r==PLZ_CONFIG_BACKUP)*mask=o.home;return r;}
+PlzConfigResult plz_virtual_home_save(const char*d,unsigned mask){if(mask&~PLZ_VAPP_HOME_ALL)return PLZ_CONFIG_INVALID;PlzVirtualOrganization o={0};PlzConfigResult r=plz_virtual_org_load(d,&o);if(r!=PLZ_CONFIG_OK&&r!=PLZ_CONFIG_BACKUP&&r!=PLZ_CONFIG_MISSING)return r;o.home=mask;return plz_virtual_org_save(d,&o);}

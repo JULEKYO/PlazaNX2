@@ -162,7 +162,7 @@ bool plz_museum_media_command(PlzMuseumMedia*v,PlzMuseumCommand c){
   if(v->tab==PLZ_MM_GALLERY)open_slot(v);
   return true;
  }
- if(v->tab==PLZ_MM_ARTICLE){if(c==PLZ_MM_PREVIOUS&&v->page)v->page--;if(c==PLZ_MM_NEXT&&v->page+1<v->page_count)v->page++;if(c==PLZ_MM_RESET)v->page=0;}
+ if(v->tab==PLZ_MM_ARTICLE){if(c==PLZ_MM_PREVIOUS&&v->page)v->page--;if((c==PLZ_MM_NEXT||c==PLZ_MM_SELECT)&&v->page+1<v->page_count)v->page++;if(c==PLZ_MM_RESET)v->page=0;}
  else if(v->tab==PLZ_MM_GALLERY){
   if(c==PLZ_MM_PREVIOUS||c==PLZ_MM_NEXT){
    unsigned n=v->slot;if(c==PLZ_MM_PREVIOUS&&n)n--;if(c==PLZ_MM_NEXT&&n<PLZ_MUSEUM_LOCAL_SLOTS)n++;
@@ -170,11 +170,12 @@ bool plz_museum_media_command(PlzMuseumMedia*v,PlzMuseumCommand c){
   }else if(v->image){
    unsigned z=v->zoom,x=v->pan_x,y=v->pan_y;
    if(c==PLZ_MM_ZOOM_IN&&z<3)v->zoom++;
+   if(c==PLZ_MM_SELECT){v->zoom=z<3?z+1:1;if(v->zoom==1)v->pan_x=v->pan_y=50;}
    if(c==PLZ_MM_ZOOM_OUT&&z>1)v->zoom--;
    if(c==PLZ_MM_RESET){v->zoom=1;v->pan_x=v->pan_y=50;}
    if(v->zoom>1){if(c==PLZ_MM_PAN_LEFT)v->pan_x=pan(x,-25);if(c==PLZ_MM_PAN_RIGHT)v->pan_x=pan(x,25);if(c==PLZ_MM_PAN_UP)v->pan_y=pan(y,-25);if(c==PLZ_MM_PAN_DOWN)v->pan_y=pan(y,25);}
    if(z!=v->zoom||x!=v->pan_x||y!=v->pan_y)crop_image(v);
-  }else if(c==PLZ_MM_RESET)open_slot(v);
+  }else if(c==PLZ_MM_RESET||c==PLZ_MM_SELECT)open_slot(v);
  }
  return true;
 }
@@ -221,8 +222,10 @@ void plz_museum_media_paint(const PlzMuseumMedia*v,const PlzPaint*p,PlzStyle sty
   wrap(p,v->entry->url,868,226,364,18,26,8,fg,33);
   wrap(p,v->full_article?"Source-linked original prose.":"No extended article is available for this exhibit.",868,457,364,17,25,4,muted,34);
   snprintf(text,sizeof text,"%zu / %zu pages",v->page+1,v->page_count);
-  button(p,previous,surface,fg,"Up Previous");button(p,next,surface,fg,"Down Next");button(p,reset,surface,fg,"A First page");
-  label(p,(PlzRect){850,628,190,26},19,muted,text);
+  button(p,previous,surface,fg,v->page?"Up Previous":"First page");button(p,next,surface,fg,v->page+1<v->page_count?"Down Next":"Last page");button(p,reset,surface,fg,"X First page");
+  label(p,(PlzRect){850,618,190,26},19,muted,text);
+  p->rect(p->ctx,(PlzRect){850,651,190,6},3,muted);
+  if(v->page_count)p->rect(p->ctx,(PlzRect){850,651,(int)(190*(v->page+1)/v->page_count),6},3,accent);
  }else if(v->tab==PLZ_MM_GALLERY){
   p->rect(p->ctx,(PlzRect){28,165,804,419},18,surface);p->rect(p->ctx,(PlzRect){847,165,405,419},18,surface);
   if(v->image&&p->image){
@@ -240,10 +243,10 @@ void plz_museum_media_paint(const PlzMuseumMedia*v,const PlzPaint*p,PlzStyle sty
   wrap(p,v->slot?"Rights and historical authenticity unverified. Only use images you own or may lawfully show.":"Conceptual museum artwork; not an archival photograph or historical evidence.",868,219,364,18,25,5,fg,32);
   if(v->slot)wrap(p,v->filename,868,344,364,17,24,2,muted,33);
   else label(p,(PlzRect){868,344,364,25},17,muted,"Plaza-NX2 original / ISC");
-  if(v->zoom>1&&v->image){button(p,pan_l,surface,fg,"ZL Left");button(p,pan_r,surface,fg,"ZR Right");button(p,pan_u,surface,fg,"X Up");button(p,pan_d,surface,fg,"Y Down");}
-  else label(p,(PlzRect){868,429,364,35},17,muted,"Zoom in to pan.");
+  if(v->zoom>1&&v->image){button(p,pan_l,surface,fg,"Left");button(p,pan_r,surface,fg,"Right");button(p,pan_u,surface,fg,"Up");button(p,pan_d,surface,fg,"Down");}
+  else label(p,(PlzRect){868,429,364,35},17,muted,v->image?"A / + Zoom in to pan.":"A Retry this image slot.");
   snprintf(text,sizeof text,"%u / 4 slots | %ux",v->slot+1,v->zoom);
-  button(p,previous,surface,fg,"Up Prev");button(p,next,surface,fg,"Down Next");button(p,zoom_out,surface,fg,"- Zoom");button(p,zoom_in,surface,fg,"+ Zoom");button(p,reset,surface,fg,"A Reset");
+  button(p,previous,surface,fg,v->slot?"ZL Prev":"First image");button(p,next,surface,fg,v->slot<PLZ_MUSEUM_LOCAL_SLOTS?"ZR Next":"Last image");if(v->image){button(p,zoom_out,surface,fg,"- Zoom");button(p,zoom_in,surface,fg,"+ Zoom");}button(p,reset,surface,fg,v->image?"X Fit":"A Retry");
   label(p,(PlzRect){850,628,190,26},19,muted,text);
  }else{
   p->rect(p->ctx,(PlzRect){28,165,1224,419},18,surface);
@@ -251,5 +254,6 @@ void plz_museum_media_paint(const PlzMuseumMedia*v,const PlzPaint*p,PlzStyle sty
   p->text(p->ctx,(PlzRect){68,350,1144,45},19,muted,PLZ_TEXT_CENTER,"No video decoder, video downloads or licensed archive videos are bundled.");
  }
  button(p,back,surface,fg,"B Exhibits");
- p->text(p->ctx,(PlzRect){28,680,1224,28},17,muted,PLZ_TEXT_CENTER,"L/R Article / Gallery / Video | Touch tabs and controls | Offline only");
+ const char*hints=v->tab==PLZ_MM_ARTICLE?"L/R Tabs | D-pad / Stick Page | A Next | X First | B Back":v->tab==PLZ_MM_GALLERY?(!v->image?"L/R Tabs | D-pad / Stick or ZL/ZR Image | A Retry | B Back":v->zoom>1?"L/R Tabs | D-pad / Stick Pan | ZL/ZR Image | A or +/- Zoom | X Fit | B Back":"L/R Tabs | D-pad / Stick or ZL/ZR Image | A or + Zoom / retry | X Fit | B Back"):"L/R Tabs | B Back | Video unavailable offline";
+ p->text(p->ctx,(PlzRect){28,680,1224,28},17,muted,PLZ_TEXT_CENTER,hints);
 }

@@ -11,3 +11,16 @@ tools/generate_polished_art.py; generated arrays are under src/ui/polished_art.
 The existing monochrome fallback is retained for disabled states and
 accessibility accents. Original user artwork and status badges are unaffected.
 No claim of historical footage or archival images is attached to these assets.
+
+## Console-family category art (R61)
+
+This second original generated atlas contains fifteen family-inspired device
+illustrations and a generic library emblem. It contains no commercial logos,
+game art, ROMs, firmware, or music. The images are visual identifiers only:
+they do not prove any emulator runtime is present or functional.
+
+Source: plaza-console-icons-original.png. The conversion script
+tools/generate_console_art.py crops the reviewed transparent cells to
+immutable 96x96 RGBA assets under src/ui/console_art; unknown categories and
+accessibility states retain the original generic fallback. The category
+resources are not decoded at launcher startup.

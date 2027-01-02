@@ -35,7 +35,7 @@ int main(int argc,char**argv){
  while(strcmp(plz_history_view_selected(&v)->id,"prelaunch-discussion")){
   size_t prev=v.selected;assert(plz_history_view_command(&v,PLZ_HVIEW_DOWN)==PLZ_HVIEW_STAY&&v.selected!=prev);
  }
- assert(plz_history_view_touch(&v,1080,570)==PLZ_HVIEW_STAY&&v.media.active);
+ assert(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY&&v.media.active);
  assert(v.media.tab==PLZ_MM_ARTICLE&&v.media.full_article&&v.media.image_state==PLZ_MM_UNOPENED&&!v.media.image);
  uint64_t article_hash=0;
  for(int st=0;st<PLZ_STYLE_COUNT;st++){shot(&v,&r,&p,st,"article",preview);if(st==PLZ_SWITCH)article_hash=hash(px,1280*720*4);}
@@ -49,12 +49,14 @@ int main(int argc,char**argv){
  for(int st=0;st<PLZ_STYLE_COUNT;st++)shot(&v,&r,&p,st,"user-image",NULL);
  assert(img==v.media.image&&!v.media.crop);
  assert(plz_history_view_touch(&v,558,640)==PLZ_HVIEW_STAY&&v.media.zoom==2&&v.media.crop_w==3&&v.media.crop_h==10);
- assert(plz_history_view_command(&v,PLZ_HVIEW_SOURCE_NEXT)==PLZ_HVIEW_STAY&&v.media.pan_x==75);
- assert(plz_history_view_command(&v,PLZ_HVIEW_PLATFORM_NEXT)==PLZ_HVIEW_STAY&&v.media.pan_y==75);
+ assert(plz_history_view_command(&v,PLZ_HVIEW_RIGHT)==PLZ_HVIEW_STAY&&v.media.pan_x==75);
+ assert(plz_history_view_command(&v,PLZ_HVIEW_DOWN)==PLZ_HVIEW_STAY&&v.media.pan_y==75);
  assert(plz_history_view_command(&v,PLZ_HVIEW_MONTH_NEXT)==PLZ_HVIEW_STAY&&v.media.zoom==3&&v.media.crop_w==2&&v.media.crop_h==7);
  assert(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY&&v.media.zoom==1&&!v.media.crop);
- assert(plz_history_view_command(&v,PLZ_HVIEW_DOWN)==PLZ_HVIEW_STAY&&v.media.slot==2&&v.media.image_state==PLZ_MM_LOCAL&&v.media.image_w==16&&v.media.image_h==8);
- assert(plz_history_view_command(&v,PLZ_HVIEW_DOWN)==PLZ_HVIEW_STAY&&v.media.slot==3&&v.media.image_state==PLZ_MM_INVALID&&!v.media.image); /* corrupt PNG masks neither image nor unsafe symlink */
+ assert(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY&&v.media.zoom==2&&v.media.crop);
+ assert(plz_history_view_command(&v,PLZ_HVIEW_ORDER_TOGGLE)==PLZ_HVIEW_STAY&&v.media.zoom==1);
+ assert(plz_history_view_command(&v,PLZ_HVIEW_SOURCE_NEXT)==PLZ_HVIEW_STAY&&v.media.slot==2&&v.media.image_state==PLZ_MM_LOCAL&&v.media.image_w==16&&v.media.image_h==8);
+ assert(plz_history_view_command(&v,PLZ_HVIEW_SOURCE_NEXT)==PLZ_HVIEW_STAY&&v.media.slot==3&&v.media.image_state==PLZ_MM_INVALID&&!v.media.image); /* corrupt PNG masks neither image nor unsafe symlink */
  assert(!unlink(badpath));assert(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY&&v.media.image_state==PLZ_MM_INVALID);
  assert(!unlink(linkpath));assert(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY&&v.media.image_state==PLZ_MM_MISSING);
  FILE*big=fopen(badpath,"wb");assert(big&&!fseek(big,512*1024,SEEK_SET)&&fputc(0,big)!=EOF&&!fclose(big));

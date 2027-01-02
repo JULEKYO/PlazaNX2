@@ -8,11 +8,13 @@ typedef enum {PLZ_DRAG_IGNORE,PLZ_DRAG_CONSUME,PLZ_DRAG_SELECT,PLZ_DRAG_TAP,PLZ_
 #define PLZ_DRAG_HOME_ZONE (SIZE_MAX-1u)
 typedef enum {PLZ_DROP_SWAP_OR_MOVE,PLZ_DROP_IN_FOLDER,PLZ_DROP_TO_HOME} PlzDirectDropKind;
 typedef struct {uint32_t folder,virtual_id;char path[PLZ_PATH_CAP];} PlzDirectIdentity;
-typedef struct {PlzDirectDragSource source;bool pressed,down,released,cancelled;size_t slot;int x,y;int edge;bool page_pressed;uint64_t time_ms;} PlzDirectDragInput;
+typedef struct {PlzDirectDragSource source;bool pressed,down,released,cancelled;size_t slot;int x,y;int edge;bool page_pressed;uint64_t time_ms;bool position_known;} PlzDirectDragInput;
 typedef struct {PlzDirectDragActionKind kind;size_t slot;int page;} PlzDirectDragAction;
+/* Pure visual state: never read by gesture acceptance/confirmation. */
+typedef struct {bool ready,lift_settled;int x,y,from_x,from_y,target_x,target_y;uint64_t moved_ms,last_ms;} PlzDragMotion;
 typedef struct {
  PlzDirectDragStage stage;PlzDirectDragSource source;PlzStyle style;uint64_t start_ms,last_ms,edge_at;int edge,x,y;
- bool moved,can_folder_drop;uint32_t scope_folder;size_t from,to;PlzDirectIdentity picked,target;
+ bool moved,can_folder_drop;bool pointer_known;int pointer_x,pointer_y;uint64_t lift_ms;PlzDragMotion motion;uint32_t scope_folder;size_t from,to;PlzDirectIdentity picked,target;
  bool undo_valid,undo_folder,undo_home,undo_after_home;PlzStyle undo_style;uint32_t undo_old_folder,undo_new_folder;size_t undo_from,undo_to;PlzDirectIdentity undo_picked,undo_target;
 } PlzDirectDrag;
 void plz_direct_drag_init(PlzDirectDrag*);
@@ -27,6 +29,8 @@ bool plz_direct_drag_home_hit(const PlzDirectDrag*,int x,int y);
 PlzDirectDragAction plz_direct_drag_step(PlzDirectDrag*,PlzStyle,const PlzLibraryView*,const PlzLibrary*,const size_t*rows,size_t count,const PlzDirectDragInput*);
 PlzResult plz_direct_drag_confirm(PlzDirectDrag*,PlzDirectDropKind,PlzHomePlacement*,PlzStyle,const PlzLibraryView*,PlzLibrary*,const size_t*rows,size_t count);
 PlzResult plz_direct_drag_undo(PlzDirectDrag*,PlzHomePlacement*,PlzStyle,const PlzLibraryView*,PlzLibrary*,const size_t*rows,size_t count);
-/* Read-only painter overlay; caller renders Home normally underneath. */
-void plz_direct_drag_paint(const PlzDirectDrag*,const PlzMenuLayout*,const PlzVisualEntry*,size_t,const PlzPaint*,PlzStyle,const PlzCustomColors*);
+/* Pure presentation geometry. Updates only motion, not the gesture or library. */
+bool plz_direct_drag_preview_rect(PlzDirectDrag*,const PlzMenuLayout*,uint64_t now_ms,unsigned duration_ms,bool reduced,PlzRect*,unsigned*lift);
+/* Painter overlay; caller renders Home normally underneath. */
+void plz_direct_drag_paint(PlzDirectDrag*,const PlzMenuLayout*,const PlzVisualEntry*,size_t,const PlzPaint*,PlzStyle,const PlzCustomColors*,uint64_t now_ms,unsigned duration_ms,bool reduced);
 #endif

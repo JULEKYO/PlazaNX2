@@ -51,5 +51,15 @@ int main(void){
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SORT_CATEGORY);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_VIEW_CHANGED&&plz_library_sort_mode(l)==PLZ_SORT_CATEGORY);
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SHOW_INFO);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY&&o.stage==PLZ_ORG_INFO);paint(&o,l);PlzArtworkReport report={.state=PLZ_ARTWORK_DECODED,.width=8,.height=8,.bytes=120};strcpy(report.filename,"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.png");Bounds bounds={0};PlzPaint pp={rect,txt,&bounds,NULL};for(unsigned st=0;st<PLZ_STYLE_COUNT;st++){bounds.n=0;plz_org_paint_artwork(&o,l,&pp,(PlzStyle)st,NULL,&report,"Cache ready",true);}assert(plz_org_artwork_reload_touch(100,600)&&!plz_org_artwork_reload_touch(500,600)&&!plz_org_artwork_reload_touch(100,640));assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CANCEL);
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_IMPORT_STARS);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_IMPORT_REQUESTED);
+ /* The same ordinary folder picker accepts typed built-ins, no fake NRO path. */
+ uint32_t typed_folder=0;assert(plz_folder_create(l,"PLAZA TOOLS",0x597c9b,&typed_folder)==PLZ_OK);
+ v.virtual_enabled=true;assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0));size_t typed=SIZE_MAX;for(size_t i=0;i<v.count;i++){const PlzVirtualApp*app=plz_library_view_virtual(&v,i);if(app&&app->id==PLZ_VAPP_MUSIC)typed=i;}assert(typed!=SIZE_MAX&&plz_library_view_choose(&v,typed));
+ plz_org_open(&o,&v,l);assert(o.virtual_id==PLZ_VAPP_MUSIC&&!o.identity[0]&&o.actions[0]==PLZ_ORG_PIN_HOME);paint(&o,l);
+ select(&o,PLZ_ORG_MOVE);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY&&o.stage==PLZ_ORG_FOLDER_PICK);paint(&o,l);plz_org_move(&o,l,0,1);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_VIRTUAL_CHANGED&&plz_library_view_virtual_folder_id(&v,PLZ_VAPP_MUSIC)==typed_folder);
+ assert(plz_library_view_open_folder(&v,l,typed_folder)&&v.count==1&&plz_library_view_virtual(&v,0)->id==PLZ_VAPP_MUSIC);
+ plz_org_open(&o,&v,l);select(&o,PLZ_ORG_FAVOURITE);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_VIRTUAL_CHANGED&&plz_library_view_virtual_favourite(&v,PLZ_VAPP_MUSIC));
+ plz_org_open(&o,&v,l);select(&o,PLZ_ORG_REMOVE);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_VIRTUAL_CHANGED&&v.count==0);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&plz_library_view_virtual_on_home(&v,l,PLZ_VAPP_MUSIC)&&plz_library_view_virtual_favourite(&v,PLZ_VAPP_MUSIC));
+ assert(plz_entry_count(l)==2);
  plz_library_free(l);puts("PASS folder create/rename/move apps and games/delete-confirm, hide/unhide/favourite/sort, exact paths, controller keyboard and nonoverlapping views");
 }

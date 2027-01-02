@@ -1,0 +1,48 @@
+# Plaza-NX2 Full Edition — implementation status
+
+This is a development checkpoint, not a finished replacement for the existing
+launcher. A visible frontend, a host test and a native executable are different
+evidence levels. A fixture does not establish hardware or account compatibility.
+
+## Evidence key
+
+- **Host:** implementation and synthetic/recorded host tests, not console execution.
+- **Native:** a package with a successfully compiled native executable.
+- **Device:** directly observed on the user's actual Switch 2. Device observations
+  for R58 confirm faster startup and folder visibility, but do not establish all
+  feature acceptance.
+
+## Application ecosystem
+
+| Application | Actual implementation | Registration / entry | Unfinished / evidence limit |
+|---|---|---|---|
+| Plaza Store | Independent 24-project metadata catalog, search/categories/details; optional local HPAK; existing opt-in data-only workflow | Built-in All/search/pin/toolbar from R60 | Live native release checks, executable download/install/update not verified. Host metadata proof returned timeout/403. |
+| Local Music | Local codecs, streaming mixer/playlist, tags and supported embedded covers, separate original menu music and authorized user music support | Built-in All/search/pin/toolbar | Physical audio output, album/artist organization completeness and cross-app playback unverified. |
+| Spotify | Separate authorized desktop-companion experiments; no fake local player | No completed native virtual app | Real account session, platform support, playback authorization, network and native interface unresolved. |
+| Discord | Separate approved-scope desktop-companion experiments | No completed native virtual app | Live authorized account session and supported native capabilities unresolved. |
+| Steam Library | Local manifest recognition and desktop URI companion | No completed native virtual app | Real authorized library/session and on-console integration unresolved. |
+| PC Gaming Center | Explicit compatibility information and limited ordinary supported runtime/streaming handoff | Partial existing view, not a completed native ecosystem | General local PC execution, real streaming, game compatibility and account/device results unverified. |
+| Time Capsule | 33 sourced exhibits, four rooms, 17 extended articles, local authorized PNG/JPEG gallery/zoom/source captions | Built-in All/search/pin/toolbar | No confirmed redistributable archival video/image bundle; video decoding unavailable. Host controller and analog navigation regression passed; physical rendering and controls pending. |
+| File Manager | Genuine read-only virtual browser with file metadata and navigation, separate existing guarded file tools | Built-in All/search/pin/toolbar | Complete file explorer and all requested operations within app not complete. |
+| File Transfer | Separate optional read-only FTP diagnostic and independent host protocol experiments | No completed bundled virtual app | USB transport and real native transfer, permission/lifecycle verification unresolved. |
+| Update Center | Release metadata/status model and explicit local staging/rollback host checks | Existing view, not a completed standalone app | Live native trusted update query and installation not established. |
+| Theme Studio | Separate actual theme/layout preview and apply, existing settings configuration retained | Built-in All/search/pin/toolbar; existing Themes shortcut opens Studio | Full theme library, import/export and all customization interactions not complete. |
+| System Monitor | Dedicated read-only snapshot and eight measurement pages, unavailable readings N/A | Built-in All/search/pin/toolbar | Actual console sensor/counter availability and time-series dashboard incomplete. |
+| Controller Manager | Read-only connected-device information and live raw input test | Built-in All/search/pin/toolbar from R61; physical acceptance pending | No verified pairing/disconnect/forget/remapping/calibration controls. |
+| Kaihena Manager | Existing partial provider/status UI and documented limitations | Not a completed standalone app | No new system-level feature or authorization mechanism included. |
+| Add-on Manager | Existing local data-only package workflows with validation | Not a completed standalone app | Full trusted catalog/update UX and device behavior not verified. |
+| Emulator Collection | Real local category/ROM catalog; category art and compatibility states; ordinary supported backend availability where established | Virtual collection entry, not 15 verified independent engines | Original category artwork is included; no ROM/BIOS included, no guarantee of game/runtime compatibility, no claim of bundled complete engine ecosystem. |
+| Settings | Central configuration sections; existing legacy links may remain for compatibility | Built-in configuration UI | Dedicated applications should not require finding the legacy links. |
+
+## Core and release gates
+
+- R58 device feedback: startup improved, folders visible; long-name display,
+  controls and visual refinement require retest.
+- R61 host tests exercise ordinary mixed virtual folder membership, favorites, restart recovery, selected-tile lifting and reduced motion. NUP failures now show the local reason without changing launch support or saved games.
+- Native CPU and experimental GPU builds are separate test artifacts. Actual
+  GPU utilization or stable 60 FPS must be verified on console at stock clocks.
+- Preserve existing original launcher, game data and user configuration. No
+  unverified inventory or file metadata implies successful game execution.
+- Integration continues while independent safe modules can be developed. If
+  real platform capability, legal redistribution or service authorization is
+  missing, document the blocker rather than creating a fake entry point.

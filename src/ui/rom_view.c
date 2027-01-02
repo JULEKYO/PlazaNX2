@@ -157,9 +157,27 @@ static AppArt app_art(int k){
     if(k>0&&k<PLZ_ROM_SYSTEM_COUNT)return a[k];
     return (AppArt){0x59748e,6,k==RV_ALL?"ALL":k==RV_FAV?"FAV":k==RV_PIN?"PIN":"?"};
 }
-static void app_icon(const PlzPaint*p,int x,int y,int k){
+static int console_art_id(int k){
+ switch(k){
+ case PLZ_ROM_NES:return 0;case PLZ_ROM_SNES:return 1;case PLZ_ROM_N64:return 2;
+ case PLZ_ROM_GAMECUBE:return 3;case PLZ_ROM_WII:return 4;case PLZ_ROM_NDS:return 5;
+ case PLZ_ROM_3DS:return 6;case PLZ_ROM_GB:return 7;case PLZ_ROM_GBC:return 8;
+ case PLZ_ROM_GBA:return 9;case PLZ_ROM_PS1:return 10;case PLZ_ROM_PS2:return 11;
+ case PLZ_ROM_PSP:return 12;case PLZ_ROM_GENESIS:return 13;case PLZ_ROM_ATARI2600:return 14;
+ case RV_ALL:return 15;
+ default:return -1; /* No fabricated artwork for SMS/GG, favorites, pin or uncertain. */
+ }
+}
+static void app_icon(const PlzPaint*p,int x,int y,int k,bool color_art){
+
     AppArt a=app_art(k);uint32_t ink=0xf5f7fb,shadow=0x202c40;
     p->rect(p->ctx,(PlzRect){x,y,88,88},15,a.color);
+    int id=console_art_id(k);
+    if(color_art&&id>=0&&p->image){
+        const uint8_t*art=plz_console_icon_art((unsigned)id);
+        if(art){p->image(p->ctx,(PlzRect){x+3,y+1,82,82},0,art,PLZ_POLISHED_ART_SIDE,PLZ_POLISHED_ART_SIDE);return;}
+    }
+
     switch(a.shape){
     case 0:p->rect(p->ctx,(PlzRect){x+12,y+17,64,43},7,shadow);p->rect(p->ctx,(PlzRect){x+21,y+23,46,9},3,ink);break;
     case 1:p->rect(p->ctx,(PlzRect){x+19,y+13,50,48},8,shadow);p->rect(p->ctx,(PlzRect){x+29,y+20,30,17},8,ink);break;
@@ -180,7 +198,7 @@ void plz_rom_view_paint(const PlzRomView*v,const PlzPaint*p,PlzStyle style,const
     for(size_t i=0;i<page&&start+i<n;i++){
         PlzRect r=v->folders?app_rect(i):row_rect(i);p->rect(p->ctx,r,11,start+i==selected?accent:surface);
         if(start+i==selected)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},9,surface);
-        if(v->folders){Category c=v->categories[start+i];app_icon(p,r.x+10,r.y+12,c.key);
+        if(v->folders){Category c=v->categories[start+i];app_icon(p,r.x+10,r.y+12,c.key,surface!=0x202020&&surface!=0x000000);
             label(p,(PlzRect){r.x+108,r.y+10,r.w-120,42},21,fg,category_name(c.key));
             snprintf(line,sizeof line,"%zu local titles",c.count);label(p,(PlzRect){r.x+108,r.y+52,r.w-120,24},18,fg,line);
             label(p,(PlzRect){r.x+108,r.y+78,r.w-120,24},17,fg,c.key>0?"Library | Runtime unverified":"Collection");continue;}

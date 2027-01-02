@@ -11,7 +11,7 @@ bool plz_org_artwork_reload_touch(int x,int y){return x>=65&&x<465&&y>=576&&y<63
 void plz_org_paint_artwork(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const PlzArtworkReport*art,const char*cache_status,bool reload){
  if(!o||!l||!p||!p->text||!p->rect)return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- rect(p,0,0,1280,720,0,bg);txt(p,65,20,1150,57,32,text,"Plaza-NX2 / Library tools");
+ rect(p,0,0,1280,720,0,bg);txt(p,65,20,1150,57,32,text,o->virtual_id&&plz_virtual_app_find(o->virtual_id)?plz_virtual_app_find(o->virtual_id)->title:"Plaza-NX2 / Library tools");
  const char*help="D-pad  Select     A  Confirm     B  Cancel";
  if(o->stage==PLZ_ORG_ACTIONS||o->stage==PLZ_ORG_FOLDER_PICK||o->stage==PLZ_ORG_COLOR||o->stage==PLZ_ORG_ICONS||o->stage==PLZ_ORG_FOLDER_STYLE_PICK){
   size_t n=o->stage==PLZ_ORG_ACTIONS?o->count:o->stage==PLZ_ORG_COLOR?plz_org_color_count():o->stage==PLZ_ORG_ICONS?PLZ_FOLDER_ICON_COUNT:o->stage==PLZ_ORG_FOLDER_STYLE_PICK?2:plz_folder_count(l)+1;
@@ -65,3 +65,15 @@ void plz_org_paint_artwork(const PlzOrganization*o,const PlzLibrary*l,const PlzP
 }
 
 void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){plz_org_paint_artwork(o,l,p,st,pal,NULL,NULL,false);}
+
+bool plz_org_inventory_dismiss_touch(int x,int y){return x>=440&&x<840&&y>=470&&y<536;}
+void plz_org_inventory_notice_paint(const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const char*reason){
+ if(!p||!p->text||!p->rect)return;
+ uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ rect(p,0,0,1280,720,0,bg);rect(p,130,145,1020,430,24,surface);rect(p,175,180,930,5,2,accent);
+ txt(p,180,205,920,60,34,text,"Game unavailable");
+ txt(p,180,285,920,60,23,text,reason&&*reason?reason:"No verified game availability.");
+ txt(p,180,360,920,48,20,text,"No launch accepted. Your selection stays here.");
+ rect(p,440,470,400,66,12,bg);
+ p->text(p->ctx,(PlzRect){440,470,400,66},24,text,PLZ_TEXT_CENTER,"B Back");
+}

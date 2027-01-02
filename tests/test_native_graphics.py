@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -255,6 +255,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial_reopen",0,"begins=14 ends=14 loads=0")
     run("time_capsule",0,"TIME_CAPSULE verified offline UI opened")
     run("time_capsule_media",0,"TIME_CAPSULE_MEDIA article gallery zoom video unavailable verified")
+    run("time_capsule_controller",0,"TIME_CAPSULE_CONTROLLER analog repeat=")
     assert tutorial.read_bytes()[8]==1
     run("fullscreen",0,"begins=14 ends=14 loads=0")
     run("fallback",0,"begins=14 ends=14 loads=0")
@@ -411,7 +412,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("mouse",0,"begins=7 ends=7 loads=1")
     run("joymouse",0,"begins=7 ends=7 loads=1")
     run("touch",0,"begins=6 ends=6 loads=1")
-    run("search",0,"begins=18 ends=18 loads=1")
+    run("search",0,"SEARCH_ROUTE exact query T;")
     kind,_,_,identity,query,_=nav_state()
     assert kind==11 and identity=="sdmc:/switch/test.nro" and query=="T"
     run("search_resume",0,"begins=7 ends=7 loads=1")
@@ -673,4 +674,31 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     reset("navigation.v1");run("vapp_search_studio",0,"VAPP Theme Studio opened")
     after={p.name:p.read_bytes() for p in (config.parent.parent/"addons").rglob("*") if p.is_file()} if (config.parent.parent/"addons").exists() else {}
     assert metadata.read_bytes()==meta and before==after and nro.read_bytes()==original and readonly.read_bytes()==b"synthetic untouched file"
+    reset("navigation.v1");reset("toolbar.v1");reset("layout.v1");reset("plz-appearance.v1")
+    run("vapp_controller_library",0,"VAPP Controller Manager opened")
+    pins=(config.parent/"virtual-apps.v1").read_bytes()
+    assert pins[:8]==b"PLZVAPP4" and zlib.crc32(pins[:-4])==struct.unpack_from("<I",pins,len(pins)-4)[0]
+    assert (0x504c0008,1,0) in [struct.unpack_from("<III",pins,12+12*j) for j in range(struct.unpack_from("<I",pins,8)[0])]
+    reset("navigation.v1");run("vapp_controller_resume",0,"VAPP Controller Manager opened")
+    reset("navigation.v1");run("vapp_controller_toolbar_assign",0,"loads=0 system=0")
+    assert toolbar.read_bytes().startswith(b"PLZTBR05") and toolbar.read_bytes()[record:record+3]==bytes([0,16,27])
+    run("vapp_controller_toolbar_open",0,"VAPP Controller Manager opened")
+    reset("navigation.v1");run("vapp_search_controller",0,"VAPP Controller Manager opened")
+    for name in ("plz-library.v1","navigation.v1","virtual-apps.v1","home-placement.v1","toolbar.v1","layout.v1","plz-appearance.v1"):reset(name)
+    run("org",0,"loads=0 system=0")
+    library=config.parent/"plz-library.v1";assert struct.unpack_from("<I",library.read_bytes(),12)[0]==1
+    run("vapp_org_move",0,"VAPP_ORG actual mixed folder move/open/back")
+    def virtual_org_record():
+        b=(config.parent/"virtual-apps.v1").read_bytes()
+        assert b[:8]==b"PLZVAPP4" and zlib.crc32(b[:-4])==struct.unpack_from("<I",b,len(b)-4)[0]
+        n=struct.unpack_from("<I",b,8)[0];assert n==7
+        return {ident:(flags,folder) for ident,flags,folder in (struct.unpack_from("<III",b,12+12*j) for j in range(n))}
+    assert virtual_org_record()[0x504c0001]==(2,1) and b"virtual:music" not in library.read_bytes()
+    # Music was opened within A: restart must restore typed folder and selected app exactly.
+    run("vapp_org_resume",0,"VAPP_ORG exact folder restart and remove")
+    assert virtual_org_record()[0x504c0001]==(3,0)
+    reset("navigation.v1");run("vapp_org_favourites",0,"VAPP_ORG real favourite entry")
+    reset("navigation.v1");run("vapp_org_delete",0,"VAPP_ORG ordinary folder delete returns built-in to Home")
+    assert struct.unpack_from("<I",library.read_bytes(),12)[0]==0 and virtual_org_record()[0x504c0001]==(3,0)
+    assert nro.read_bytes()==original and readonly.read_bytes()==b"synthetic untouched file"
     print("PASS host graphics binding: create/linear/begin failure exits, paired frames, first-launch tutorial persistence, central settings, six scoped reset actions, Cancel and accessibility/controls restart, L/R paging/no style change, DS >4 apps and actual later-page launch, folder create/move/multiselect/open/back and launch, search-to-launch and exact navigation restart (Home page, custom folder, search, auto game folder), rejected launch no navigation write, color cancel/save, known title launch, physical cartridge missing/different/unknown/history blocks with retry/cancel and exact accepted ID, DS manual placement across pages and restart launch, read-only browser and private diagnostics export, Hot Reload outcomes, guarded storage refresh, PCM worker, audio prefs, custom layout, async wallpaper and icon pixels, no style rescan, mouse/Joy-Con/touch double-tap paths and read-only recovery.")

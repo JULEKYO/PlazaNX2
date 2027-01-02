@@ -11,7 +11,6 @@ static unsigned checks,rects,labels;
 /* Recording shim verifies bounds on every displayed component. */
 static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)ctx;(void)radius;(void)color;CHECK(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);rects++;}
 static void text(void*ctx,PlzRect r,int px,uint32_t color,PlzTextAlign align,const char*s){(void)ctx;(void)align;(void)color;CHECK(s!=NULL&&px>=17&&r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);labels++;}
-uint32_t plz_theme_color(PlzStyle st,const PlzCustomColors*p,PlzColorSlot sl){(void)st;(void)p;return (uint32_t)sl;}
 static void fixture(const char*r,int i){char path[512];snprintf(path,sizeof path,"%s/roms/Game %03d.nes",r,i);FILE*f=fopen(path,"wb");CHECK(f!=NULL);unsigned char h[16]={0};memcpy(h,"NES\x1a",4);h[4]=1;CHECK(fwrite(h,1,sizeof h,f)==sizeof h&&fseeko(f,16399,SEEK_SET)==0&&fputc(0,f)!=EOF&&fclose(f)==0);}
 int main(void){
     char root[]="/tmp/plz-rom-view-XXXXXX",path[512];CHECK(mkdtemp(root)!=NULL);snprintf(path,sizeof path,"%s/roms",root);CHECK(mkdir(path,0700)==0);

@@ -37,7 +37,7 @@ bool plz_navigation_valid(const PlzNavigationState*s){
  if(!s||(unsigned)s->kind>=PLZ_VIEW_COUNT||(unsigned)s->sort>=PLZ_SORT_COUNT||(unsigned)s->restore_sort>=PLZ_SORT_COUNT||
     s->fallback>=PLZ_VIEW_MAX||(unsigned)s->filter>=PLZ_SEARCH_FILTER_COUNT||!valid_identity(s->identity)||
     !safe_text(s->query,sizeof s->query)||(s->identity[0]&&s->selected_folder))return false;
- if(s->selected_virtual&&(!plz_virtual_app_find(s->selected_virtual)||s->identity[0]||s->selected_folder||(s->kind!=PLZ_VIEW_HOME&&s->kind!=PLZ_VIEW_ALL&&s->kind!=PLZ_VIEW_SEARCH)))return false;
+ if(s->selected_virtual&&(!plz_virtual_app_find(s->selected_virtual)||s->identity[0]||s->selected_folder||(s->kind!=PLZ_VIEW_HOME&&s->kind!=PLZ_VIEW_ALL&&s->kind!=PLZ_VIEW_SEARCH&&s->kind!=PLZ_VIEW_FOLDER&&s->kind!=PLZ_VIEW_FAVOURITES)))return false;
  if(s->kind==PLZ_VIEW_FOLDER){if(!s->folder||plz_library_view_is_auto_folder(s->folder)||s->generated_folder)return false;}
  else if(s->generated_folder){if(!auto_id(s->kind)||s->folder!=auto_id(s->kind))return false;}
  else if(s->folder||s->home_origin)return false;
@@ -60,9 +60,9 @@ bool plz_navigation_capture(const PlzLibraryView*v,const PlzLibrary*l,PlzNavigat
  *out=s;return true;
 }
 static const PlzFolder*actual_folder(const PlzLibrary*l,uint32_t id){for(size_t i=0;i<plz_folder_count(l);i++){const PlzFolder*f=plz_folder_at(l,i);if(f&&f->id==id)return f;}return NULL;}
-PlzNavigationRestore plz_navigation_restore_virtual(const PlzNavigationState*s,const PlzLibrary*l,PlzLibraryView*v,bool enabled,unsigned home_mask){
+PlzNavigationRestore plz_navigation_restore_organization(const PlzNavigationState*s,const PlzLibrary*l,PlzLibraryView*v,bool enabled,const PlzVirtualOrganization*org){
  if(!l||!v)return PLZ_NAV_HOME_FALLBACK;
- plz_library_view_init(v);v->virtual_enabled=enabled;v->virtual_home=home_mask;
+ plz_library_view_init(v);v->virtual_enabled=enabled;if(org)plz_library_view_virtual_org(v,org);
  if(!plz_navigation_valid(s)){(void)plz_library_view_select(v,l,PLZ_VIEW_HOME,0);return PLZ_NAV_HOME_FALLBACK;}
  v->sort=s->restore_sort;
  bool ok=false,home_fallback=false;
@@ -83,6 +83,7 @@ PlzNavigationRestore plz_navigation_restore_virtual(const PlzNavigationState*s,c
  if(v->count)(void)plz_library_view_choose(v,s->fallback<v->count?s->fallback:v->count-1);
  return home_fallback?PLZ_NAV_HOME_FALLBACK:PLZ_NAV_ROW_FALLBACK;
 }
+PlzNavigationRestore plz_navigation_restore_virtual(const PlzNavigationState*s,const PlzLibrary*l,PlzLibraryView*v,bool enabled,unsigned home_mask){PlzVirtualOrganization o={.home=home_mask};return plz_navigation_restore_organization(s,l,v,enabled,&o);}
 PlzNavigationRestore plz_navigation_restore(const PlzNavigationState*s,const PlzLibrary*l,PlzLibraryView*v){return plz_navigation_restore_virtual(s,l,v,false,0);}
 static void put32(unsigned char*b,uint32_t x){for(unsigned i=0;i<4;i++)b[i]=(unsigned char)(x>>(i*8));}
 static uint32_t get32(const unsigned char*b){return(uint32_t)b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24);}

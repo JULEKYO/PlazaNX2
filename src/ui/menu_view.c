@@ -15,7 +15,7 @@ static const Geometry geometry[PLZ_STYLE_COUNT]={
  {6,1,{42,190,1196,205},{70,115,1140,52},{240,484,800,125}}
 };
 unsigned plz_dock_count(PlzStyle s){static const unsigned n[]={4,4,4,6,6,8};return (unsigned)s<PLZ_STYLE_COUNT?n[s]:0;}
-const char*plz_dock_name(PlzDockAction a){static const char*n[]={"Library","Folders","Theme Studio","Audio","Settings","Games","Favourites","Options","Search","Kaihena","Music Player","Emulators","Time Capsule","File Manager","System Monitor","Homebrew Store"};return (unsigned)a<sizeof n/sizeof n[0]?n[a]:"";}
+const char*plz_dock_name(PlzDockAction a){static const char*n[]={"Library","Folders","Theme Studio","Audio","Settings","Games","Favourites","Options","Search","Kaihena","Music Player","Emulators","Time Capsule","File Manager","System Monitor","Homebrew Store","Controller Manager"};return (unsigned)a<sizeof n/sizeof n[0]?n[a]:"";}
 bool plz_dock_item(PlzStyle s,unsigned i,PlzRect*r,PlzDockAction*a){
  if(!r||!a||i>=plz_dock_count(s))return false;
  if(s==PLZ_SWITCH_2){static const PlzDockAction v[]={PLZ_DOCK_LIBRARY,PLZ_DOCK_SEARCH,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_SETTINGS};*a=v[i];*r=(PlzRect){200+(int)i*110,486,110,124};}
@@ -405,9 +405,45 @@ _Static_assert(sizeof plz_art_refresh==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SI
 #include "polished_art/palette.inc"
 _Static_assert(sizeof plz_art_palette==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"art dimensions");
 static const uint8_t*const polished_art[PLZ_POLISHED_ART_COUNT]={plz_art_gear,plz_art_book,plz_art_search,plz_art_folder,plz_art_star,plz_art_music,plz_art_museum,plz_art_controller,plz_art_monitor,plz_art_storage,plz_art_refresh,plz_art_palette};
+/* Approved original console-family illustrations, not exact hardware diagrams or backend claims. */
+#include "console_art/nes.inc"
+_Static_assert(sizeof plz_console_nes==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/snes.inc"
+_Static_assert(sizeof plz_console_snes==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/n64.inc"
+_Static_assert(sizeof plz_console_n64==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/gamecube.inc"
+_Static_assert(sizeof plz_console_gamecube==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/wii.inc"
+_Static_assert(sizeof plz_console_wii==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/ds.inc"
+_Static_assert(sizeof plz_console_ds==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/3ds.inc"
+_Static_assert(sizeof plz_console_3ds==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/gb.inc"
+_Static_assert(sizeof plz_console_gb==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/gbc.inc"
+_Static_assert(sizeof plz_console_gbc==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/gba.inc"
+_Static_assert(sizeof plz_console_gba==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/ps1.inc"
+_Static_assert(sizeof plz_console_ps1==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/ps2.inc"
+_Static_assert(sizeof plz_console_ps2==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/psp.inc"
+_Static_assert(sizeof plz_console_psp==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/genesis.inc"
+_Static_assert(sizeof plz_console_genesis==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/atari.inc"
+_Static_assert(sizeof plz_console_atari==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+#include "console_art/library.inc"
+_Static_assert(sizeof plz_console_library==PLZ_POLISHED_ART_SIDE*PLZ_POLISHED_ART_SIDE*4,"console art dimensions");
+static const uint8_t*const console_art[PLZ_CONSOLE_ART_COUNT]={plz_console_nes,plz_console_snes,plz_console_n64,plz_console_gamecube,plz_console_wii,plz_console_ds,plz_console_3ds,plz_console_gb,plz_console_gbc,plz_console_gba,plz_console_ps1,plz_console_ps2,plz_console_psp,plz_console_genesis,plz_console_atari,plz_console_library};
+const uint8_t*plz_console_icon_art(unsigned id){return id<PLZ_CONSOLE_ART_COUNT?console_art[id]:NULL;}
 int plz_polished_art_index(const uint8_t*p,unsigned w,unsigned h){
  if(!p||w!=PLZ_POLISHED_ART_SIDE||h!=PLZ_POLISHED_ART_SIDE)return -1;
  for(unsigned i=0;i<PLZ_POLISHED_ART_COUNT;i++)if(p==polished_art[i])return (int)i;
+ for(unsigned i=0;i<PLZ_CONSOLE_ART_COUNT;i++)if(p==console_art[i])return (int)(PLZ_POLISHED_ART_COUNT+i);
  return -1;
 }
 static const uint8_t*system_art(PlzSystemIcon icon){
@@ -451,7 +487,7 @@ static void dock_glyph(const PlzPaint*p,PlzDockAction a,PlzRect r,uint32_t color
  case PLZ_DOCK_GAMES:R(p,x,y+h/4,w,h/2,h/4,color);R(p,x+w/5,y+h/3,w/9,h/3,2,card);R(p,x+w/8,y+h*4/9,w/3,h/8,2,card);R(p,x+w*2/3,y+h/3,w/8,h/8,w/16,card);R(p,x+w*4/5,y+h/2,w/8,h/8,w/16,card);break;
  case PLZ_DOCK_FAVOURITES:R(p,x+w/3,y,w/3,h,3,color);R(p,x,y+h/3,w,h/3,3,color);R(p,x+w/5,y+h/5,w*3/5,h*3/5,w/5,color);break;
  case PLZ_DOCK_SEARCH:R(p,x+w/5,y+h/8,w/2,h/2,w/4,color);R(p,x+w/5+3,y+h/8+3,w/2-6,h/2-6,w/5,card);R(p,x+w/2,y+h/2,w/6,h/3,2,color);break;
- case PLZ_DOCK_STORE:case PLZ_DOCK_FILES:case PLZ_DOCK_MONITOR:case PLZ_DOCK_HISTORY:case PLZ_DOCK_EMULATORS:case PLZ_DOCK_KAIHEN:R(p,x+w/5,y+h/5,w*3/5,h*3/5,w/5,color);R(p,x+w/3,y+h/3,w/3,h/3,w/8,card);break;
+ case PLZ_DOCK_CONTROLLER:case PLZ_DOCK_STORE:case PLZ_DOCK_FILES:case PLZ_DOCK_MONITOR:case PLZ_DOCK_HISTORY:case PLZ_DOCK_EMULATORS:case PLZ_DOCK_KAIHEN:R(p,x+w/5,y+h/5,w*3/5,h*3/5,w/5,color);R(p,x+w/3,y+h/3,w/3,h/3,w/8,card);break;
  case PLZ_DOCK_TOOLS:for(int i=0;i<3;i++){R(p,x,y+i*h/3+4,w,h/7,2,color);R(p,x+(i==1?w/4:w*2/3),y+i*h/3,w/6,h/3,2,color);}break;
  }
 }
@@ -535,7 +571,7 @@ static void custom_dock(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uin
 /* Original no-art category marks. No title-specific cover, platform logo,
  * image load or texture allocation. Exact tags originate from the library
  * kind/freshness, not a title substring or guessed launchability. */
-typedef enum {FALLBACK_UNKNOWN,FALLBACK_NRO,FALLBACK_TITLE,FALLBACK_NUP,FALLBACK_DATA,FALLBACK_ROM,FALLBACK_CACHED,FALLBACK_ARCH,FALLBACK_MUSIC,FALLBACK_HISTORY,FALLBACK_FILES,FALLBACK_MONITOR,FALLBACK_STORE,FALLBACK_THEMES,FALLBACK_COUNT} FallbackKind;
+typedef enum {FALLBACK_UNKNOWN,FALLBACK_NRO,FALLBACK_TITLE,FALLBACK_NUP,FALLBACK_DATA,FALLBACK_ROM,FALLBACK_CACHED,FALLBACK_ARCH,FALLBACK_MUSIC,FALLBACK_HISTORY,FALLBACK_FILES,FALLBACK_MONITOR,FALLBACK_STORE,FALLBACK_THEMES,FALLBACK_CONTROLLER,FALLBACK_COUNT} FallbackKind;
 static FallbackKind fallback_kind(const PlzVisualEntry*e){
  const char*s=e?e->symbol:NULL;if(!s)return FALLBACK_UNKNOWN;
  if(!strcmp(s,"HB"))return FALLBACK_NRO;
@@ -551,6 +587,7 @@ static FallbackKind fallback_kind(const PlzVisualEntry*e){
  if(!strcmp(s,"MONITOR"))return FALLBACK_MONITOR;
  if(!strcmp(s,"STORE"))return FALLBACK_STORE;
  if(!strcmp(s,"THEMES"))return FALLBACK_THEMES;
+ if(!strcmp(s,"CONTROLLER"))return FALLBACK_CONTROLLER;
  return FALLBACK_UNKNOWN;
 }
 static void fallback_rect(const PlzPaint*p,PlzRect g,int x,int y,int w,int h,int radius,uint32_t c){
@@ -563,7 +600,7 @@ static void fallback_glyph(const PlzPaint*p,PlzRect g,FallbackKind k,uint32_t in
  case FALLBACK_NRO: /* Generic terminal window, no code or brand. */
   F(3,8,42,32,5,ink);F(6,16,36,21,2,base);F(8,11,3,3,1,base);F(13,11,3,3,1,base);
   F(11,21,5,4,0,ink);F(16,25,5,4,0,ink);F(11,29,5,4,0,ink);F(24,30,12,3,0,ink);break;
- case FALLBACK_TITLE: /* Generic controller silhouette, not tied to hardware. */
+ case FALLBACK_CONTROLLER:case FALLBACK_TITLE: /* Generic controller silhouette, not tied to hardware. */
   F(3,13,42,24,10,ink);F(7,28,12,12,5,ink);F(29,28,12,12,5,ink);
   F(12,18,4,13,1,base);F(8,22,12,4,1,base);F(28,20,6,6,3,base);F(36,25,5,5,2,base);break;
  case FALLBACK_NUP:case FALLBACK_DATA: /* Package, data-only mark distinct. */
@@ -594,11 +631,11 @@ static void fallback_glyph(const PlzPaint*p,PlzRect g,FallbackKind k,uint32_t in
  #undef F
 }
 static void missing_art(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius){
- static const uint32_t palette[FALLBACK_COUNT]={0x455462,0x315e89,0x225d5e,0x69543b,0x665342,0x604c80,0x53545b,0x42545f,0x4666a7,0x8e6e45,0x267d77,0x61549c,0x2d687f,0x88587e};
- static const char*const labels[FALLBACK_COUNT]={"UNKNOWN","NRO","TITLE","NUP","NUP DATA","ROM","CACHED","ARCHIVE","MUSIC","TIME CAPSULE","FILES","MONITOR","STORE","THEMES"};
+ static const uint32_t palette[FALLBACK_COUNT]={0x455462,0x315e89,0x225d5e,0x69543b,0x665342,0x604c80,0x53545b,0x42545f,0x4666a7,0x8e6e45,0x267d77,0x61549c,0x2d687f,0x88587e,0x315e89};
+ static const char*const labels[FALLBACK_COUNT]={"UNKNOWN","NRO","TITLE","NUP","NUP DATA","ROM","CACHED","ARCHIVE","MUSIC","TIME CAPSULE","FILES","MONITOR","STORE","THEMES","CONTROLLER"};
  FallbackKind k=fallback_kind(e);uint32_t base=palette[k],ink=0xf5f8fc;int side=r.w<r.h?r.w:r.h;
  R(p,r.x,r.y,r.w,r.h,radius,base);if(side<24)return;
- const uint8_t*app_art=k==FALLBACK_MUSIC?plz_art_music:k==FALLBACK_HISTORY?plz_art_museum:k==FALLBACK_FILES?plz_art_folder:k==FALLBACK_MONITOR?plz_art_monitor:k==FALLBACK_THEMES?plz_art_palette:NULL;
+ const uint8_t*app_art=k==FALLBACK_MUSIC?plz_art_music:k==FALLBACK_HISTORY?plz_art_museum:k==FALLBACK_FILES?plz_art_folder:k==FALLBACK_MONITOR?plz_art_monitor:k==FALLBACK_THEMES?plz_art_palette:k==FALLBACK_CONTROLLER?plz_art_controller:NULL;
  bool built_in=app_art!=NULL||k==FALLBACK_STORE;
  if(app_art&&p->image&&side>=36){
   int pad=side/14;int title_h=side/6;if(title_h<12)title_h=12;
@@ -667,6 +704,21 @@ void plz_folder_grid_paint(const PlzPaint*p,PlzRect r,uint32_t color,const char*
  /* Center with one clean, contrast-selected glyph run. Avoid the
   * doubled bitmap shadow, which looks jagged at small sizes. */
  int fs=d/7;if(fs<10)fs=10;if(fs>24)fs=24;
+ /* Conservative width estimation prevents early clipping for everyday
+  * folder names; the actual painter still uses measured glyph advances
+  * and UTF-8-safe ellipses if a long name cannot fit at readable size. */
+ unsigned units=0;
+ if(name)for(unsigned i=0;name[i]&&i<160;i++){
+  unsigned char ch=(unsigned char)name[i];
+  if((ch&0xc0)==0x80)continue;
+  if(ch>=0xe0)units+=100;
+  else if(ch>=0xc0)units+=66;
+  else if(ch==' '||strchr("ilI.,!|:;'",ch))units+=32;
+  else if(strchr("MW@%#",ch))units+=90;
+  else units+=64;
+ }
+ if(units){int fit=(span-4)*100/(int)units;if(fit<11)fit=11;if(fit<fs)fs=fit;}
+
  int h=fs+4;if(h>side+4)h=side+4;
  int ly=y+(span-h)/2;
  unsigned luma=54u*((top>>16)&255u)+183u*((top>>8)&255u)+19u*(top&255u);
@@ -700,6 +752,31 @@ static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radi
  }
  missing_art(p,r,e,radius);
 
+}
+void plz_menu_drag_preview_paint(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,PlzStyle st,const PlzCustomColors*c,unsigned lift){
+ if(!p||!p->rect||!p->text||!e||r.w<40||r.h<60||(unsigned)st>=PLZ_STYLE_COUNT)return;
+ if(lift>1000)lift=1000;
+ uint32_t bg=plz_theme_color(st,c,PLZ_BG),card=plz_theme_color(st,c,PLZ_SURFACE),txt=plz_theme_color(st,c,PLZ_TEXT),accent=plz_theme_color(st,c,PLZ_ACCENT),muted=plz_theme_color(st,c,PLZ_MUTED);
+ int dy=3+(int)(lift*7/1000),dx=2+(int)(lift*3/1000);
+ /* Two local, opaque blended shadow layers; no framebuffer readback, alpha
+    pass, texture allocation or full-screen repaint beyond ordinary frame. */
+ R(p,r.x+dx,r.y+dy,r.w,r.h,15,blend(bg,muted,85));
+ R(p,r.x+dx/2,r.y+dy/2,r.w,r.h,14,blend(bg,muted,120));
+ R(p,r.x,r.y,r.w,r.h,14,accent);
+ R(p,r.x+3,r.y+3,r.w-6,r.h-6,11,card);
+ int d=r.w-14;if(d>r.h-35)d=r.h-35;
+ draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},e,10,muted);
+ T(p,r.x+5,r.y+r.h-25,r.w-10,20,16,txt,PLZ_TEXT_CENTER,e->name);
+ if(e->favourite)favourite_badge(p,r,5);
+}
+static PlzRect wiiu_hover_icon(const PlzPaint*p,const PlzMenuLayout*l,PlzRect r,bool active,uint32_t card,uint32_t muted){
+ if(!active||l->style!=PLZ_WII_U||r.w<48||r.h<48)return r;
+ unsigned t=l->motion_permille>1000?1000:l->motion_permille;
+ unsigned left=1000-t,smooth=1000-left*left/1000;
+ int up=1+(int)(smooth/1000);
+ /* This art-only lift lives inside the pre-existing tile frame. */
+ R(p,r.x+1,r.y+2,r.w-2,r.h-2,12,blend(card,muted,60));
+ r.y-=up;return r;
 }
 void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p,const char*clock,const char*date,const char*battery){
  if(!l||!p||!p->rect||!p->text||(unsigned)l->style>=PLZ_STYLE_COUNT)return;
@@ -803,8 +880,8 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   else if(s==PLZ_DS&&l->ds_asymmetric){int max=r.h-20;int d=scaled_icon(l,(r.h-26),max);draw_icon(p,(PlzRect){r.x+12,r.y+(r.h-d)/2,d,d},en,0,muted);T(p,r.x+d+24,r.y+10,r.w-d-36,r.h-20,20,txt,PLZ_TEXT_LEFT,en->name);}
   else if(s==PLZ_DS){int label=26,d=r.h-label-12;if(d>r.w-16)d=r.w-16;if(d>240)d=240;int max=d;d=scaled_icon(l,d*90/100,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-label-d)/2,d,d},en,0,muted);T(p,r.x+5,r.y+r.h-label,r.w-10,label,r.w<130?15:19,txt,PLZ_TEXT_CENTER,en->name);}
   else if(s==PLZ_SWITCH||s==PLZ_SWITCH_2){int d=r.w-2*b-10;if(d>r.h-2*b-10)d=r.h-2*b-10;int max=r.w-2*b-4;if(max>r.h-2*b-4)max=r.h-2*b-4;d=scaled_icon(l,d,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},en,s==PLZ_SWITCH_2?15:0,muted);}
-  else if(s==PLZ_WII_U&&en->folder_shape==1){int max=r.h-16;if(max>r.w-16)max=r.w-16;int d=scaled_icon(l,max,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},en,12,muted);}
-  else {int label=s==PLZ_SWITCH_2?35:25;int d=r.h-label-17;if(d>r.w-18)d=r.w-18;int max=r.h-label-11;if(max>r.w-12)max=r.w-12;d=scaled_icon(l,d,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},en,s==PLZ_DS?0:s==PLZ_SWITCH_2?14:12,muted);T(p,r.x+6,r.y+r.h-label-2,r.w-12,label, s==PLZ_SWITCH_2?18:16,txt,PLZ_TEXT_CENTER,en->name);}
+  else if(s==PLZ_WII_U&&en->folder_shape==1){int max=r.h-16;if(max>r.w-16)max=r.w-16;int d=scaled_icon(l,max,max);draw_icon(p,wiiu_hover_icon(p,l,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},active,card,muted),en,12,muted);}
+  else {int label=s==PLZ_SWITCH_2?35:25;int d=r.h-label-17;if(d>r.w-18)d=r.w-18;int max=r.h-label-11;if(max>r.w-12)max=r.w-12;d=scaled_icon(l,d,max);draw_icon(p,wiiu_hover_icon(p,l,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},active,card,muted),en,s==PLZ_DS?0:s==PLZ_SWITCH_2?14:12,muted);T(p,r.x+6,r.y+r.h-label-2,r.w-12,label, s==PLZ_SWITCH_2?18:16,txt,PLZ_TEXT_CENTER,en->name);}
   if(en->favourite)favourite_badge(p,r,b+5);
  }
  page_controls(l,p,card,txt,accent,muted);progress_strip(l,p,card,txt,accent);

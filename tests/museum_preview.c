@@ -18,7 +18,7 @@ int main(void){uint8_t*px=calloc(1280*720,4);assert(px);PlzRaster r;assert(plz_r
         assert(plz_history_view_open(&v));snapshot(&v,&r,&p,st,"entrance");
         assert(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY);
         snapshot(&v,&r,&p,st,"exhibit");
-        assert(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY);
+        assert(plz_history_view_command(&v,PLZ_HVIEW_SOURCE_DETAILS)==PLZ_HVIEW_STAY);
         snapshot(&v,&r,&p,st,"citation");
         assert(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY);
         assert(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY&&v.entrance);

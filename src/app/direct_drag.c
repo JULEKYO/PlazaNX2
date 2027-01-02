@@ -29,7 +29,7 @@ static const PlzFolder*custom_folder(const PlzLibrary*l,uint32_t id){
  for(size_t i=0;i<plz_folder_count(l);i++){const PlzFolder*f=plz_folder_at(l,i);if(f&&f->id==id&&!f->hidden)return f;}
  return NULL;
 }
-static void reset_gesture(PlzDirectDrag*d){d->stage=PLZ_DRAG_IDLE;d->source=PLZ_DRAG_NO_SOURCE;d->from=d->to=SIZE_MAX;d->picked=d->target=(PlzDirectIdentity){0};d->edge=0;d->edge_at=0;d->scope_folder=0;d->moved=d->can_folder_drop=false;}
+static void reset_gesture(PlzDirectDrag*d){d->stage=PLZ_DRAG_IDLE;d->source=PLZ_DRAG_NO_SOURCE;d->from=d->to=SIZE_MAX;d->picked=d->target=(PlzDirectIdentity){0};d->edge=0;d->edge_at=0;d->scope_folder=0;d->moved=d->can_folder_drop=false;d->pointer_known=false;d->lift_ms=0;d->motion=(PlzDragMotion){0};}
 void plz_direct_drag_init(PlzDirectDrag*d){if(d){memset(d,0,sizeof*d);reset_gesture(d);}}
 void plz_direct_drag_cancel(PlzDirectDrag*d){if(d)reset_gesture(d);}
 void plz_direct_drag_clear_undo(PlzDirectDrag*d){if(d)d->undo_valid=false;}
@@ -58,10 +58,11 @@ PlzDirectDragAction plz_direct_drag_step(PlzDirectDrag*d,PlzStyle st,const PlzLi
   }
   if(!in->down){reset_gesture(d);return action(PLZ_DRAG_CANCEL,SIZE_MAX,0);}
   if(in->time_ms-d->start_ms>=HOLD_MS&&!d->moved){
-   d->stage=PLZ_DRAG_HELD;return action(PLZ_DRAG_PICKUP,d->from,0);
+   d->stage=PLZ_DRAG_HELD;d->lift_ms=in->time_ms;d->pointer_known=in->position_known;d->pointer_x=in->x;d->pointer_y=in->y;return action(PLZ_DRAG_PICKUP,d->from,0);
   }
   return action(PLZ_DRAG_CONSUME,SIZE_MAX,0);
  }
+ if(d->source!=PLZ_DRAG_CONTROLLER&&in->position_known){d->pointer_known=true;d->pointer_x=in->x;d->pointer_y=in->y;}
  if(d->scope_folder){
   /* A custom folder does not gain arbitrary nested placement. The only
      direct held destination is the explicit Home drop zone. */
@@ -126,13 +127,68 @@ PlzResult plz_direct_drag_undo(PlzDirectDrag*d,PlzHomePlacement*p,PlzStyle st,co
  if(r==PLZ_OK)d->undo_valid=false;
  return r;
 }
+/* A fixed 0..1000 cubic ease-out cannot overshoot. Time jumps or a
+ * reduced-motion toggle settle immediately rather than restarting. */
+static unsigned ease(uint64_t elapsed,unsigned duration,bool reduced){
+ unsigned t=plz_motion_progress(elapsed,duration,reduced),u=1000u-t;
+ return 1000u-(unsigned)((uint64_t)u*u*u/1000000u);
+}
+static int lerp(int a,int b,unsigned n){return a+(int)(((int64_t)b-a)*n/1000);}
+static int clamp(int x,int a,int b){return x<a?a:x>b?b:x;}
+static bool slot_rect(const PlzMenuLayout*l,size_t slot,PlzRect*out){
+ if(!l||slot<l->start||slot-l->start>=l->capacity||slot-l->start>=PLZ_VIEW_TILES)return false;
+ *out=l->tiles[slot-l->start];return out->w>=40&&out->h>=40;
+}
+bool plz_direct_drag_preview_rect(PlzDirectDrag*d,const PlzMenuLayout*l,uint64_t now,unsigned duration,bool reduced,PlzRect*out,unsigned*lift){
+ if(!d||!l||!out||!lift||d->stage!=PLZ_DRAG_HELD)return false;
+ PlzRect source={0},target={0};bool has_source=slot_rect(l,d->from,&source),has_target=slot_rect(l,l->selected,&target);
+ if(!has_source&&!has_target)return false;
+ if(!has_source)source=target;
+ if(!has_target)target=source;
+ int side=source.w<source.h?source.w:source.h;
+ side=clamp(side*3/4,76,148);
+ PlzDragMotion*m=&d->motion;
+ if(reduced||!duration||now<d->lift_ms||(m->ready&&now<m->last_ms))m->lift_settled=true;
+ *lift=m->lift_settled?1000:ease(now-d->lift_ms,duration,false);
+ if(*lift==1000)m->lift_settled=true;
+ int x=target.x+target.w/2,y=target.y+target.h/2;
+ if(d->source!=PLZ_DRAG_CONTROLLER&&d->pointer_known){x=clamp(d->pointer_x,0,1279);y=clamp(d->pointer_y,0,719);}
+ else if(d->scope_folder&&d->to==PLZ_DRAG_HOME_ZONE){x=1055;y=660;}
+ if(!m->ready||reduced||now<m->last_ms){
+  bool settled=m->lift_settled;*m=(PlzDragMotion){.ready=true,.lift_settled=settled,.x=x,.y=y,.from_x=x,.from_y=y,.target_x=x,.target_y=y,.moved_ms=now,.last_ms=now};
+ }else if(d->source!=PLZ_DRAG_CONTROLLER){
+  /* Pointer tracks its real position without lag; only vertical lift eases. */
+  m->x=m->from_x=m->target_x=x;m->y=m->from_y=m->target_y=y;m->moved_ms=now;
+ }else{
+  unsigned p=ease(now>=m->moved_ms?now-m->moved_ms:0,duration,false);
+  m->x=lerp(m->from_x,m->target_x,p);m->y=lerp(m->from_y,m->target_y,p);
+  if(x!=m->target_x||y!=m->target_y){m->from_x=m->x;m->from_y=m->y;m->target_x=x;m->target_y=y;m->moved_ms=now;}
+ }
+ m->last_ms=now;
+ side+=side*(int)*lift/10000;int h=side+26;
+ int elevation=(int)(18u*(*lift)/1000u);int shadow=10;
+ out->w=side;out->h=h;
+ out->x=clamp(m->x-side/2,12,1280-side-12-shadow);
+ out->y=clamp(m->y-h/2-elevation,12,642-h-shadow);
+ return true;
+}
 static const char*name(const PlzVisualEntry*e,size_t n,size_t i){return e&&i<n&&e[i].name&&*e[i].name?e[i].name:"Empty slot";}
-void plz_direct_drag_paint(const PlzDirectDrag*d,const PlzMenuLayout*l,const PlzVisualEntry*e,size_t n,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+void plz_direct_drag_paint(PlzDirectDrag*d,const PlzMenuLayout*l,const PlzVisualEntry*e,size_t n,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,uint64_t now,unsigned duration,bool reduced){
  if(!d||!p||!p->rect||!p->text||(d->stage!=PLZ_DRAG_HELD&&d->stage!=PLZ_DRAG_CONFIRM))return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),card=plz_theme_color(st,pal,PLZ_SURFACE),txt=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  if(d->stage==PLZ_DRAG_HELD){
   if(l)for(unsigned i=0;i<l->visible;i++){size_t slot=l->start+i;if(slot!=d->from&&slot!=d->to)continue;PlzRect r=plz_menu_visual_tile_rect(l,i);if(r.w<4||r.h<4)continue;
    p->rect(p->ctx,(PlzRect){r.x,r.y,r.w,4},1,accent);p->rect(p->ctx,(PlzRect){r.x,r.y+r.h-4,r.w,4},1,accent);p->rect(p->ctx,(PlzRect){r.x,r.y,4,r.h},1,accent);p->rect(p->ctx,(PlzRect){r.x+r.w-4,r.y,4,r.h},1,accent);}
+  /* Read the current frame's art only (never retain a cache pointer). The
+     underlying source is a visible virtual placeholder; hitboxes are unchanged. */
+  PlzRect src,preview;unsigned lift;
+  if(slot_rect(l,d->from,&src)){
+   p->rect(p->ctx,src,12,card);
+   p->rect(p->ctx,(PlzRect){src.x+4,src.y+4,src.w-8,src.h-8},10,bg);
+   p->text(p->ctx,src,18,txt,PLZ_TEXT_CENTER,"Moving");
+  }
+  if(e&&d->from<n&&e[d->from].name&&plz_direct_drag_preview_rect(d,l,now,duration,reduced,&preview,&lift))
+   plz_menu_drag_preview_paint(p,preview,&e[d->from],st,pal,lift);
   if(d->scope_folder){
    p->rect(p->ctx,(PlzRect){20,642,810,73},12,card);p->text(p->ctx,(PlzRect){30,644,790,30},20,txt,PLZ_TEXT_CENTER,name(e,n,d->from));
    p->text(p->ctx,(PlzRect){30,675,790,32},18,txt,PLZ_TEXT_CENTER,"Hold Open + Options, or drag to Home | Back cancels");

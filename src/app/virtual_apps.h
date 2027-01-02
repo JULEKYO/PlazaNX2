@@ -6,8 +6,8 @@
 #include <stddef.h>
 #include <stdint.h>
 #include "library.h"
-#define PLZ_VAPP_COUNT 6u
-#define PLZ_VAPP_HOME_ALL 63u
+#define PLZ_VAPP_COUNT 7u
+#define PLZ_VAPP_HOME_ALL 127u
 typedef uint32_t PlzVirtualAppId;
 enum {
  PLZ_VAPP_MUSIC=0x504c0001u,
@@ -16,11 +16,12 @@ enum {
  PLZ_VAPP_THEMES=0x504c0004u,
  PLZ_VAPP_MONITOR=0x504c0005u,
  PLZ_VAPP_UPDATES=0x504c0006u,
- PLZ_VAPP_STORE=0x504c0007u
+ PLZ_VAPP_STORE=0x504c0007u,
+ PLZ_VAPP_CONTROLLER=0x504c0008u
 };
 typedef enum {
  PLZ_VAPP_ROUTE_PLAYER,PLZ_VAPP_ROUTE_HISTORY,PLZ_VAPP_ROUTE_FILE_BROWSER,
- PLZ_VAPP_ROUTE_THEME_ASSETS,PLZ_VAPP_ROUTE_DIAGNOSTICS,PLZ_VAPP_ROUTE_UPDATE_INFO,PLZ_VAPP_ROUTE_STORE_CATALOG
+ PLZ_VAPP_ROUTE_THEME_ASSETS,PLZ_VAPP_ROUTE_DIAGNOSTICS,PLZ_VAPP_ROUTE_UPDATE_INFO,PLZ_VAPP_ROUTE_STORE_CATALOG,PLZ_VAPP_ROUTE_CONTROLLER
 } PlzVirtualAppRoute;
 typedef struct {PlzVirtualAppId id;const char*key,*title,*summary;PlzVirtualAppRoute route;} PlzVirtualApp;
 /* Immutable registry, allocation-free. The route callback is only invoked on
@@ -31,6 +32,18 @@ size_t plz_virtual_app_count(void);
 unsigned plz_virtual_app_home_bit(PlzVirtualAppId id);
 PlzConfigResult plz_virtual_home_load(const char*directory,unsigned*mask);
 PlzConfigResult plz_virtual_home_save(const char*directory,unsigned mask);
+/* Separate typed organization metadata, never a fake library entry/path.
+ * Existing pin-only saves remain readable. Membership is exclusive of Home pin. */
+typedef struct {unsigned home,favourites;uint32_t folder[PLZ_VAPP_COUNT];} PlzVirtualOrganization;
+PlzConfigResult plz_virtual_org_load(const char*,PlzVirtualOrganization*);
+PlzConfigResult plz_virtual_org_save(const char*,const PlzVirtualOrganization*);
+bool plz_virtual_org_favourite(const PlzVirtualOrganization*,PlzVirtualAppId);
+uint32_t plz_virtual_org_folder(const PlzVirtualOrganization*,PlzVirtualAppId);
+bool plz_virtual_org_toggle_favourite(PlzVirtualOrganization*,PlzVirtualAppId);
+bool plz_virtual_org_pin(PlzVirtualOrganization*,PlzVirtualAppId,bool);
+bool plz_virtual_org_move(PlzVirtualOrganization*,PlzVirtualAppId,const PlzLibrary*,uint32_t);
+bool plz_virtual_org_folder_deleted(PlzVirtualOrganization*,uint32_t);
+size_t plz_virtual_org_folder_count(const PlzVirtualOrganization*,uint32_t);
 const PlzVirtualApp*plz_virtual_app_at(size_t index);
 const PlzVirtualApp*plz_virtual_app_find(PlzVirtualAppId id);
 bool plz_virtual_app_activate(PlzVirtualAppId id,bool recovery,PlzVirtualAppOpen open,void*context);

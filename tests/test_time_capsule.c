@@ -51,6 +51,8 @@ int main(void){
         n=plz_history_wrap(e->title,30,rows,12,true);CHECK(n<=2&&n>0);
     }
     PlzHistoryView v;CHECK(plz_history_view_open(&v));CHECK(v.results.count==total);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_LEFT)==PLZ_HVIEW_STAY&&v.entrance_focus==PLZ_HISTORY_ROOMS-1);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_RIGHT)==PLZ_HVIEW_STAY&&v.entrance_focus==0);
     CHECK(v.entrance&&v.filter.oldest_first&&plz_history_view_selected(&v)==plz_history_at(0));
     PlzPaint entrance_paint={rect,text,NULL,NULL};
     for(int style=PLZ_WII;style<PLZ_STYLE_COUNT;style++)plz_history_view_paint(&v,&entrance_paint,(PlzStyle)style,NULL);
@@ -80,9 +82,9 @@ int main(void){
     while(v.selected+1<v.results.count)CHECK(plz_history_view_command(&v,PLZ_HVIEW_PAGE_NEXT)==PLZ_HVIEW_STAY);
     CHECK(plz_history_view_command(&v,PLZ_HVIEW_PAGE_NEXT)==PLZ_HVIEW_STAY&&v.selected==v.results.count-1);
     const PlzHistoryEntry*e=plz_history_view_selected(&v);CHECK(plz_history_view_command(&v,PLZ_HVIEW_ORDER_TOGGLE)==PLZ_HVIEW_STAY&&e==plz_history_view_selected(&v)&&v.selected==0);
-    CHECK(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY&&v.source_details);
-    CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY&&!v.source_details);
-    CHECK(plz_history_view_touch(&v,940,640)==PLZ_HVIEW_STAY&&v.source_details);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY&&v.media.active);
+    CHECK(plz_history_view_command(&v,PLZ_HVIEW_BACK)==PLZ_HVIEW_STAY&&!v.media.active);
+    CHECK(plz_history_view_touch(&v,1080,570)==PLZ_HVIEW_STAY&&v.source_details);
     CHECK(plz_history_view_touch(&v,1100,640)==PLZ_HVIEW_STAY&&!v.source_details);
     CHECK(plz_history_view_touch(&v,960,110)==PLZ_HVIEW_STAY&&v.filter.source==PLZ_HISTORY_SEEDSOW&&v.results.count>=1);
     CHECK(plz_history_view_touch(&v,380,110)==PLZ_HVIEW_STAY&&v.filter.month==202701&&!v.results.count);

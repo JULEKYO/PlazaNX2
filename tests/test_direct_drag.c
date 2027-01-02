@@ -8,7 +8,7 @@ static void rebuild(PlzHomePlacement*p,PlzLibraryView*v,PlzLibrary*l,size_t*rows
 static size_t app_slot(PlzLibraryView*v,PlzLibrary*l,size_t*rows,size_t n,const char*path){for(size_t i=0;i<n;i++){const PlzEntry*e=rows[i]==SIZE_MAX?NULL:plz_library_view_entry(v,l,rows[i]);if(e&&!strcmp(e->path,path))return i;}return SIZE_MAX;}
 static size_t folder_slot(PlzLibraryView*v,PlzLibrary*l,size_t*rows,size_t n,uint32_t id){for(size_t i=0;i<n;i++){const PlzFolder*f=rows[i]==SIZE_MAX?NULL:plz_library_view_folder(v,l,rows[i]);if(f&&f->id==id)return i;}return SIZE_MAX;}
 static PlzDirectDragAction step(PlzDirectDrag*d,PlzLibraryView*v,PlzLibrary*l,size_t*rows,size_t n,PlzDirectDragSource source,size_t slot,uint64_t ms,bool press,bool down,bool release,int x,int y,int edge,bool page){
- PlzDirectDragInput in={source,press,down,release,false,slot,x,y,edge,page,ms};return plz_direct_drag_step(d,PLZ_DS,v,l,rows,n,&in);
+ PlzDirectDragInput in={source,press,down,release,false,slot,x,y,edge,page,ms,source!=PLZ_DRAG_CONTROLLER};return plz_direct_drag_step(d,PLZ_DS,v,l,rows,n,&in);
 }
 static void pickup(PlzDirectDrag*d,PlzLibraryView*v,PlzLibrary*l,size_t*rows,size_t n,size_t from,PlzDirectDragSource src,uint64_t t){
  assert(step(d,v,l,rows,n,src,from,t,true,true,false,120,100,0,false).kind==PLZ_DRAG_SELECT);

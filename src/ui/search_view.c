@@ -83,7 +83,7 @@ void plz_search_panel_paint(const PlzSearchPanel*s,const PlzLibraryView*v,const 
   p->rect(p->ctx,r,8,active?accent:surface);if(active)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},6,surface);
   text(p,(PlzRect){r.x+12,r.y+2,r.w-24,28},20,fg,PLZ_TEXT_LEFT,app?app->title:e?plz_entry_display_name(e):f?f->name:"Unknown");
   const char*kind=app?"Plaza application":f?"Folder":e&&e->kind==PLZ_HOME_BREW?"Homebrew":e&&e->kind==PLZ_INSTALLED_TITLE?"Installed game":"Game inventory";
-  char detail[100];snprintf(detail,sizeof detail,"%s%s%s",active?"> ":"",kind,e&&e->favourite?" | Favourite":"");text(p,(PlzRect){r.x+12,r.y+29,r.w-24,21},15,fg,PLZ_TEXT_LEFT,detail);
+  char detail[100];snprintf(detail,sizeof detail,"%s%s%s",active?"> ":"",kind,(e&&e->favourite)||(app&&plz_library_view_virtual_favourite(v,app->id))?" | Favourite":"");text(p,(PlzRect){r.x+12,r.y+29,r.w-24,21},15,fg,PLZ_TEXT_LEFT,detail);
  }
  snprintf(stat,sizeof stat,"Page %zu of %zu",v->count?start/PLZ_SEARCH_PAGE_ROWS+1:0,(v->count+PLZ_SEARCH_PAGE_ROWS-1)/PLZ_SEARCH_PAGE_ROWS);text(p,(PlzRect){650,588,586,28},20,fg,PLZ_TEXT_CENTER,stat);
  if(s->filter==PLZ_SEARCH_ADDED)text(p,(PlzRect){650,622,586,32},16,fg,PLZ_TEXT_LEFT,"Order first indexed, not installation date.");

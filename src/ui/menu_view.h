@@ -12,7 +12,7 @@ typedef enum { PLZ_BG,PLZ_SURFACE,PLZ_TEXT,PLZ_ACCENT,PLZ_MUTED,PLZ_COLOR_COUNT 
 typedef struct { uint32_t color[PLZ_COLOR_COUNT]; uint32_t mask; } PlzCustomColors;
 typedef struct { int x,y,w,h; } PlzRect;
 typedef struct {bool enabled;unsigned cols,rows,gap,icon_scale,title_px,corner,border,ds3_cols,ds3_rows;PlzRect grid,info,status,actions;unsigned ds_cols,ds_rows;} PlzLayoutSpec;
-typedef enum {PLZ_DOCK_LIBRARY,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_SETTINGS,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_TOOLS,PLZ_DOCK_SEARCH,PLZ_DOCK_KAIHEN,PLZ_DOCK_PLAYER,PLZ_DOCK_EMULATORS,PLZ_DOCK_HISTORY,PLZ_DOCK_FILES,PLZ_DOCK_MONITOR,PLZ_DOCK_STORE} PlzDockAction;
+typedef enum {PLZ_DOCK_LIBRARY,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_SETTINGS,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_TOOLS,PLZ_DOCK_SEARCH,PLZ_DOCK_KAIHEN,PLZ_DOCK_PLAYER,PLZ_DOCK_EMULATORS,PLZ_DOCK_HISTORY,PLZ_DOCK_FILES,PLZ_DOCK_MONITOR,PLZ_DOCK_STORE,PLZ_DOCK_CONTROLLER} PlzDockAction;
 typedef enum {PLZ_SYS_LIBRARY,PLZ_SYS_FOLDER,PLZ_SYS_THEME,PLZ_SYS_AUDIO,PLZ_SYS_SETTINGS,PLZ_SYS_GAMES,PLZ_SYS_FAVOURITE,PLZ_SYS_OPTIONS,PLZ_SYS_SEARCH,PLZ_SYS_NEW_FOLDER,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_HIDDEN,PLZ_SYS_SHOW,PLZ_SYS_REFRESH,PLZ_SYS_SORT,PLZ_SYS_FILTER,PLZ_SYS_STORAGE,PLZ_SYS_PREVIOUS,PLZ_SYS_NEXT,PLZ_SYS_HELP,PLZ_SYS_EXIT,PLZ_SYS_FOLDER_OPEN,PLZ_SYS_OPEN,PLZ_SYS_STAR,PLZ_SYS_LAYOUT,PLZ_SYS_CONTROL,PLZ_SYS_CANCEL,PLZ_SYS_ICON_COUNT,PLZ_SYS_MUSEUM,PLZ_SYS_MONITOR,PLZ_SYS_STORE} PlzSystemIcon;
 /* Museum, Monitor and Store are presentation-only; the existing serialized automatic-icon sentinel
  * PLZ_SYS_ICON_COUNT retains its value and all old custom icon IDs. */
@@ -42,6 +42,11 @@ void plz_folder_grid_paint(const PlzPaint*,PlzRect,uint32_t color,const char*nam
 void plz_card_badge_paint(const PlzPaint*,PlzRect,PlzCardBadge);
 #define PLZ_POLISHED_ART_SIDE 96u
 #define PLZ_POLISHED_ART_COUNT 12u
+#define PLZ_CONSOLE_ART_COUNT 16u
+#define PLZ_IMMUTABLE_ART_COUNT (PLZ_POLISHED_ART_COUNT+PLZ_CONSOLE_ART_COUNT)
+/* Console-family index follows atlas row-major order, category maps explicitly. */
+const uint8_t*plz_console_icon_art(unsigned id);
+
 /* Renderer identifies exact immutable builtin art by address and dimensions. */
 int plz_polished_art_index(const uint8_t*,unsigned w,unsigned h);
 void plz_system_icon_paint(const PlzPaint*p,PlzSystemIcon icon,PlzRect r,uint32_t color,uint32_t surface,PlzSystemIconState state);
@@ -82,6 +87,8 @@ PlzRect plz_menu_progress_bounds(const PlzMenuLayout*);
 typedef struct {PlzRect badge,preview[4];} PlzFolderDecorations;
 bool plz_menu_folder_decorations(const PlzMenuLayout*,unsigned local,size_t count,PlzFolderDecorations*);
 bool plz_menu_touch(const PlzMenuLayout *layout,int x,int y,int viewport_w,int viewport_h,size_t *entry);
+/* Actual frame-local icon/folder art for the floating virtual move tile. */
+void plz_menu_drag_preview_paint(const PlzPaint*,PlzRect,const PlzVisualEntry*,PlzStyle,const PlzCustomColors*,unsigned lift_permille);
 void plz_menu_paint_status(const PlzMenuLayout *layout,const PlzCustomColors *custom,const PlzVisualEntry *entries,size_t count,const PlzPaint *paint,const char*clock,const char*date,const char*battery);
 void plz_menu_paint(const PlzMenuLayout *layout,const PlzCustomColors *custom,const PlzVisualEntry *entries,size_t count,const PlzPaint *paint);
 #endif

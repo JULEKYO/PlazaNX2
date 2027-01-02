@@ -11,7 +11,7 @@ typedef enum {PLZ_MM_ARTICLE,PLZ_MM_GALLERY,PLZ_MM_VIDEO,PLZ_MM_TAB_COUNT} PlzMu
 typedef enum {PLZ_MM_UNOPENED,PLZ_MM_ORIGINAL,PLZ_MM_LOCAL,PLZ_MM_MISSING,PLZ_MM_INVALID} PlzMuseumImageState;
 typedef enum {PLZ_MM_PREVIOUS_TAB,PLZ_MM_NEXT_TAB,PLZ_MM_PREVIOUS,PLZ_MM_NEXT,
  PLZ_MM_ZOOM_IN,PLZ_MM_ZOOM_OUT,PLZ_MM_PAN_LEFT,PLZ_MM_PAN_RIGHT,
- PLZ_MM_PAN_UP,PLZ_MM_PAN_DOWN,PLZ_MM_RESET,PLZ_MM_BACK} PlzMuseumCommand;
+ PLZ_MM_PAN_UP,PLZ_MM_PAN_DOWN,PLZ_MM_RESET,PLZ_MM_SELECT,PLZ_MM_BACK} PlzMuseumCommand;
 typedef void (*PlzMuseumImageObserve)(void*,const uint8_t*,unsigned,unsigned,bool);
 typedef struct{
  PlzMuseumImageObserve observer;void*observer_ctx;

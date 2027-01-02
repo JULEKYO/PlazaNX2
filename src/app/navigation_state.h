@@ -16,6 +16,7 @@ bool plz_navigation_capture(const PlzLibraryView*view,const PlzLibrary*library,P
 bool plz_navigation_valid(const PlzNavigationState*state);
 PlzNavigationRestore plz_navigation_restore(const PlzNavigationState*state,const PlzLibrary*library,PlzLibraryView*view);
 PlzNavigationRestore plz_navigation_restore_virtual(const PlzNavigationState*,const PlzLibrary*,PlzLibraryView*,bool enabled,unsigned home_mask);
+PlzNavigationRestore plz_navigation_restore_organization(const PlzNavigationState*,const PlzLibrary*,PlzLibraryView*,bool enabled,const PlzVirtualOrganization*);
 PlzNavigationResult plz_navigation_load(const char*directory,PlzNavigationState*out);
 PlzNavigationResult plz_navigation_save(const char*directory,const PlzNavigationState*state);
 #endif

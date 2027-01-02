@@ -67,6 +67,7 @@ test: $(BUILD)/test_virtual_apps $(BUILD)/test_library $(BUILD)/test_scan $(BUIL
 	./$(BUILD)/test_icon_observer
 	./$(BUILD)/test_home_toolbar
 	./$(BUILD)/test_direct_drag
+	$(MAKE) test-drag-visual
 	./$(BUILD)/test_discovery_r41
 	./$(BUILD)/test_plugins_switch2
 	./$(BUILD)/test_rom_catalog
@@ -459,9 +460,9 @@ $(BUILD)/test_store_view: src/platform/store_worker.c src/platform/store_worker.
 $(BUILD)/test_rom_catalog: src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c src/core/config_replace.h tests/test_rom_catalog.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core tests/test_rom_catalog.c src/core/sha256.c -o $@
-$(BUILD)/test_rom_view: src/ui/rom_view.c src/ui/rom_view.h src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c tests/test_rom_view.c
+$(BUILD)/test_rom_view: src/ui/menu_view.c $(wildcard src/ui/console_art/*.inc) src/ui/rom_view.c src/ui/rom_view.h src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c tests/test_rom_view.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Isrc/discovery tests/test_rom_view.c src/ui/rom_view.c src/discovery/rom_catalog.c src/core/sha256.c -o $@
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Isrc/discovery tests/test_rom_view.c src/ui/rom_view.c src/ui/menu_view.c src/discovery/rom_catalog.c src/core/sha256.c -o $@
 
 $(BUILD)/test_developer_overlay: src/ui/developer_overlay.c src/ui/menu_view.c tests/test_developer_overlay.c
 	@mkdir -p $(BUILD)
@@ -687,3 +688,18 @@ $(BUILD)/test_museum_articles: src/app/museum_articles.c tests/test_museum_artic
 $(BUILD)/test_polished_art: src/ui/menu_view.c src/ui/raster.c tests/test_polished_art.c $(wildcard src/ui/polished_art/*.inc)
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_polished_art.c -o $@
+
+.PHONY: test-drag-visual
+test-drag-visual: $(BUILD)/test_drag_visual
+	./$(BUILD)/test_drag_visual
+$(BUILD)/test_drag_visual: src/app/direct_drag.c src/app/home_placement.c src/app/library_view.c src/app/virtual_apps.c src/core/library.c src/ui/menu_view.c src/ui/raster.c tests/test_drag_visual.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/core -Isrc/ui -Isrc/discovery $^ -o $@
+
+.PHONY: test-console-art
+test: test-console-art
+test-console-art: $(BUILD)/test_console_art
+	./$(BUILD)/test_console_art
+$(BUILD)/test_console_art: src/ui/menu_view.c src/ui/rom_view.c src/ui/raster.c src/discovery/rom_catalog.c src/core/sha256.c tests/test_console_art.c $(wildcard src/ui/console_art/*.inc)
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core -Isrc/discovery $(filter %.c,$^) -o $@
