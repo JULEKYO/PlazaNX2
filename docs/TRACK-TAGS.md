@@ -44,11 +44,9 @@ then restores the original file position; no reopening by path and no writes.
   output never cuts through a codepoint. Control and bidi override
   characters are sanitized in newly parsed metadata. Existing WAV/Opus
   rendering behavior is preserved.
-- Embedded artwork is deliberately not loaded or decoded. A later
-  selected-art worker cache can use the existing bounded JPEG/PNG image
-  decoder, but embedding large per-track pixel buffers would multiply
-  memory across catalog, active queue, playlist and UI snapshots. No
-  dummy artwork or art availability claim is made here.
+- Selected/playing MP3 or FLAC front-cover files are now decoded by a
+  separate bounded artwork worker. No per-track pixel storage; see
+  [ALBUM-ART.md](ALBUM-ART.md). Other embedded art formats are still pending.
 
 ## Actual verification
 
@@ -64,4 +62,4 @@ decode and input SHA unchanged assertions passed. Actual player modal
 paint test verifies selected/playing title/artist/album, Unknown and
 bounded screen geometry. Previous MP3/FLAC/Vorbis decoding tests passed.
 LeakSanitizer disabled in restricted tracing sandbox, no leak claim.
-No physical Switch 2 or runtime album artwork testing is claimed.
+No physical Switch 2 testing is claimed. Album-art verification is separate.

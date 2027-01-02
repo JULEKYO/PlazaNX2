@@ -20,6 +20,7 @@ NRO_PATHS = {
     "switch/Plaza-NX2-GPU-lab/PlazaNX2-GPU-lab.nro",
     "switch/Plaza-NX2-GPU-scale-lab/PlazaNX2-GPU-scale-lab.nro",
     "switch/Plaza-NX2-FTP-experimental/PlazaNX2-FTP-experimental.nro",
+    "switch/Plaza-NX2-HTTPS-diagnostic/PlazaNX2-HTTPS-metadata-diagnostic.nro",
 }
 class Invalid(ValueError):
     pass

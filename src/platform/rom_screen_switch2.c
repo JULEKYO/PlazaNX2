@@ -111,7 +111,7 @@ static bool pick(PlzRomScreen*s,const PlzRomEntry*e){
     if(!e)return false;
     s->selected=*e;s->option_count=s->option=0;s->location=0;
     for(size_t i=0;i<plz_rom_backend_count()&&s->option_count<PLAN_COUNT;i++){const PlzRomBackend*b=plz_rom_backend_at(i);if(plz_rom_backend_compatible(b,e))s->options[s->option_count++]=b;}
-    if(!s->option_count){notice(s,"No direct backend for this format");return false;}
+    if(!s->option_count){notice(s,plz_rom_unavailable_reason(e));return false;}
     backend_path(s);s->stage=SCREEN_PICKER;notice(s,"A verifies and links the selected local backend");return true;
 }
 static bool full_application(void){AppletType t=appletGetAppletType();return t==AppletType_Application||t==AppletType_SystemApplication;}

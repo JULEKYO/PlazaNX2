@@ -11,6 +11,11 @@
 #define STBI_MAX_DIMENSIONS 2048
 #define STB_IMAGE_IMPLEMENTATION
 #include "../../third_party/stb/stb_image.h"
+bool plz_icon_dimensions(const unsigned char*data,size_t size,unsigned*outw,unsigned*outh){
+ if(!data||!outw||!outh||size<8||size>256u*1024u||size>INT_MAX)return false;
+ int w,h,n;if(!stbi_info_from_memory(data,(int)size,&w,&h,&n)||w<=0||h<=0||w>1024||h>1024)return false;
+ *outw=(unsigned)w;*outh=(unsigned)h;return true;
+}
 bool plz_icon_encoded_valid(const unsigned char*data,size_t size,bool full){
  if(!data||size<8||size>256u*1024u||size>INT_MAX)return false;
  int w,h,n;if(!stbi_info_from_memory(data,(int)size,&w,&h,&n)||w<=0||h<=0||w>1024||h>1024)return false;

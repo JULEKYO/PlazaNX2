@@ -59,3 +59,10 @@ not device screenshots.
 [Progress strip contact sheet](r50-progress-strip.png) captures actual host C
 raster output across six styles, normal and maximum accessibility. Counts are
 synthetic fixture values, not the user's console or SD contents.
+
+## R52 representative first page
+[All six styles, normal and large-text](r52-six-styles-first-page.jpg) are
+actual host C raster outputs using explicitly fictional demo titles.
+Missing artwork uses original category marks, not fabricated game covers;
+provided real art remains unchanged. This is a host screenshot, not a
+photograph of physical Switch 2.

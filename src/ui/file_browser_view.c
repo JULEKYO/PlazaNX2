@@ -5,6 +5,7 @@
 #include <string.h>
 static PlzRect row_rect(size_t i){return (PlzRect){44,154+(int)i*54,1192,49};}
 static bool inside(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
+static const PlzRect discovery={70,476,370,54};
 static const PlzRect parent={44,90,160,50},refresh={1076,90,160,50},prev={44,602,180,48},next={1056,602,180,48};
 static void text(const PlzPaint*p,PlzRect r,int size,uint32_t color,PlzTextAlign align,const char*s){p->text(p->ctx,r,size,color,align,s);}
 static void button(const PlzPaint*p,PlzRect r,uint32_t bg,uint32_t fg,const char*s){p->rect(p->ctx,r,8,bg);text(p,(PlzRect){r.x+6,r.y+2,r.w-12,r.h-4},21,fg,PLZ_TEXT_CENTER,s);}
@@ -21,8 +22,11 @@ void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,
   text(p,(PlzRect){70,110,1140,48},27,fg,PLZ_TEXT_LEFT,r->display);text(p,(PlzRect){70,169,1140,40},20,fg,PLZ_TEXT_LEFT,path);
   snprintf(line,sizeof line,"Type: %s",kind(r->kind));text(p,(PlzRect){70,220,1140,42},22,fg,PLZ_TEXT_LEFT,line);
   snprintf(line,sizeof line,"Size: %" PRIu64 " bytes",r->bytes);text(p,(PlzRect){70,270,1140,42},22,fg,PLZ_TEXT_LEFT,line);
-  text(p,(PlzRect){70,346,1140,42},21,fg,PLZ_TEXT_LEFT,"Metadata as listed. File contents were not opened.");
+  text(p,(PlzRect){70,346,1140,42},21,fg,PLZ_TEXT_LEFT,"File details from directory listing. NRO refresh explicitly checks its header.");
   text(p,(PlzRect){70,390,1140,42},21,fg,PLZ_TEXT_LEFT,"Read-only default. Optional actions only for approved user files.");
+  const char*reason=plz_file_browser_discovery_status(b);
+  if(*reason)text(p,(PlzRect){70,432,1140,42},21,fg,PLZ_TEXT_LEFT,reason);
+  if(plz_file_browser_discovery_action(b))button(p,discovery,accent,fg,"X Refresh this NRO");
   button(p,prev,surface,fg,"Back");text(p,(PlzRect){44,666,700,36},20,fg,PLZ_TEXT_LEFT,"A / B Back to directory");button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");return;
  }
  button(p,parent,surface,fg,"Parent / Back");button(p,refresh,surface,fg,"Refresh");text(p,(PlzRect){216,90,848,50},24,fg,PLZ_TEXT_CENTER,path);
@@ -44,7 +48,7 @@ void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,
 }
 PlzBrowserTouch plz_file_browser_touch(PlzFileBrowser*b,int x,int y){
  if(!b)return PLZ_BROWSER_TOUCH_NONE;
- if(plz_file_browser_info(b))return inside(prev,x,y)?PLZ_BROWSER_TOUCH_BACK:PLZ_BROWSER_TOUCH_NONE;
+ if(plz_file_browser_info(b)){if(plz_file_browser_discovery_action(b)&&inside(discovery,x,y))return PLZ_BROWSER_TOUCH_REFRESH;return inside(prev,x,y)?PLZ_BROWSER_TOUCH_BACK:PLZ_BROWSER_TOUCH_NONE;}
  if(inside(parent,x,y))return PLZ_BROWSER_TOUCH_BACK;
  if(inside(refresh,x,y))return PLZ_BROWSER_TOUCH_REFRESH;
  if(inside(prev,x,y))return PLZ_BROWSER_TOUCH_PREV;

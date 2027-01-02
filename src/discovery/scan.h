@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include "library.h"
 #include "nro_metadata.h"
-typedef enum { PLZ_SCAN_SCOPE_FULL,PLZ_SCAN_SCOPE_QUICK,PLZ_SCAN_SCOPE_RECOVERY,PLZ_SCAN_SCOPE_BACKGROUND } PlzScanScope;
+typedef enum { PLZ_SCAN_SCOPE_FULL,PLZ_SCAN_SCOPE_QUICK,PLZ_SCAN_SCOPE_RECOVERY,PLZ_SCAN_SCOPE_BACKGROUND,PLZ_SCAN_SCOPE_SELECTED } PlzScanScope;
 typedef enum { PLZ_SCAN_ACTIVE, PLZ_SCAN_DONE, PLZ_SCAN_PARTIAL, PLZ_SCAN_CAPPED, PLZ_SCAN_CANCELLED } PlzScanState;
 typedef enum { PLZ_HEADER_RECOGNIZED, PLZ_HEADER_MALFORMED, PLZ_HEADER_UNSUPPORTED, PLZ_HEADER_UNREADABLE } PlzHeaderStatus;
 typedef enum { PLZ_SCAN_REASON_ACCEPTED,PLZ_SCAN_REASON_NO_METADATA,PLZ_SCAN_REASON_HIDDEN,PLZ_SCAN_REASON_MALFORMED,PLZ_SCAN_REASON_UNSUPPORTED,PLZ_SCAN_REASON_UNREADABLE,PLZ_SCAN_REASON_PROTECTED,PLZ_SCAN_REASON_INVALID_PATH,PLZ_SCAN_REASON_LIBRARY_FULL,PLZ_SCAN_REASON_LONG_LOADER_PATH,PLZ_SCAN_REASON_RESOURCE_DEFERRED,PLZ_SCAN_REASON_NOT_SCANNED,PLZ_SCAN_REASON_NO_ARTWORK,PLZ_SCAN_REASON_COUNT } PlzScanReason;
@@ -29,6 +29,9 @@ void plz_scan_set_metadata_lookup(PlzScan*scan,PlzScanMetadataLookup lookup,void
    Callback values are transient. No game data is loaded or executed. */
 /* Quick: known roots and shallow root candidates, no permanent per-root discard. Background: remaining safe roots/ordinary resource-deferred paths, full: all safe roots. */
 PlzScan *plz_scan_new_scope(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,PlzScanScope scope);
+/* Explicit one-file ordinary NRO refresh; no directories enumerated. */
+PlzScanReason plz_scan_nro_selected_policy(const char*canonical);
+PlzScan *plz_scan_new_selected(const char*root,const char*canonical,PlzScanFound found,void*context);
 PlzScan *plz_scan_new_mode(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,bool recovery);
 PlzScan *plz_scan_new(const char *root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void *context);
 PlzScanState plz_scan_step(PlzScan *scan,unsigned budget);

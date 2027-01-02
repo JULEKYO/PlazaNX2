@@ -16,7 +16,7 @@
 #define STEP_CAP 128u
 
 typedef struct { DIR *dir; char relative[PLZ_PATH_CAP-6];PlzScanDirectoryStamp opened;bool stamp_valid; } Level;
-struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found,audit; void *context,*audit_context;PlzScanDirectoryFound directory_audit;void *directory_context;PlzScanMetadataLookup metadata_lookup;void *metadata_context;bool recovery,switch_first,quick,background,quick_shallow;size_t quick_root; };
+struct PlzScan { char root[ROOT_CAP]; Level levels[DEPTH_CAP+1]; unsigned count,depth; uint64_t limit; PlzScanState state; PlzScanStats stats; PlzScanFound found,audit; void *context,*audit_context;PlzScanDirectoryFound directory_audit;void *directory_context;PlzScanMetadataLookup metadata_lookup;void *metadata_context;bool recovery,switch_first,quick,background,quick_shallow;size_t quick_root;char selected[PLZ_PATH_CAP]; };
 static unsigned char lower(unsigned char x){return x>='A'&&x<='Z'?(unsigned char)(x+32):x;}
 static bool prefix(const char *s,const char *p){while(*p){if(!*s||lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;}return *s==0||*s=='/';}
 static bool equals(const char *s,const char *p){while(*s&&*p)if(lower((unsigned char)*s++)!=lower((unsigned char)*p++))return false;return !*s&&!*p;}
@@ -116,6 +116,7 @@ static bool marker_for_nro(const char*rel,const char*local){
  closedir(d);return count==1&&found;
 }
 static void audit_path(PlzScan*,const char*,PlzScanReason);
+static PlzScanReason resolve_nro(const char*,const char*,char path[ROOT_CAP+PLZ_PATH_CAP]);
 static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kind){
  char canonical[PLZ_PATH_CAP];int n=snprintf(canonical,sizeof canonical,"sdmc:/%s",rel);
  if(n<0||(size_t)n>=sizeof canonical){s->stats.depth_skipped++;return;}
@@ -127,7 +128,7 @@ static void emit_file(PlzScan*s,const char*rel,const char*local,PlzEntryKind kin
  PlzScanItem item={.path=canonical,.display_name=display[0]?display:"Unnamed item",.kind=kind};
  item.status=header(local,kind,&item.bytes);
  item.reason=item.status==PLZ_HEADER_RECOGNIZED?PLZ_SCAN_REASON_NO_METADATA:item.status==PLZ_HEADER_MALFORMED?PLZ_SCAN_REASON_MALFORMED:item.status==PLZ_HEADER_UNSUPPORTED?PLZ_SCAN_REASON_UNSUPPORTED:PLZ_SCAN_REASON_UNREADABLE;
- if(!s->recovery&&item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW)item.hbmenu_favourite=marker_for_nro(rel,local);
+ if(!s->recovery&&item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW)item.hbmenu_favourite=s->selected[0]?marker_local(local):marker_for_nro(rel,local);
  PlzNroMetadata meta={0};
  if(item.status==PLZ_HEADER_RECOGNIZED&&kind==PLZ_HOME_BREW){
   bool cached=s->metadata_lookup&&s->metadata_lookup(s->metadata_context,canonical,&meta);if(cached)s->stats.metadata_cache_hits++;
@@ -205,6 +206,19 @@ PlzScan *plz_scan_new_scope(const char*root,unsigned max_depth,uint64_t max_entr
  else if(!s->background){const char*spellings[]={"switch","Switch","SWITCH"};for(size_t i=0;i<3;i++)if(quick_safe_root(s,spellings[i])){s->switch_first=push(s,spellings[i]);break;}}
  return s;
 }
+
+PlzScanReason plz_scan_nro_selected_policy(const char*canonical){
+ PlzScanReason policy=plz_scan_nro_path_policy(canonical);if(policy!=PLZ_SCAN_REASON_ACCEPTED)return policy;
+ const char*rel=canonical+6;
+ /* No backend/system helpers, Plaza executable, updater or private staging. */
+ if(plz_homebrew_backend_technical(rel)||equals(rel,"switch/Plaza-NX2/Plaza-NX2.nro")||prefix(rel,"switch/Plaza-NX2/update-inbox")||prefix(rel,"switch/Plaza-NX2/.plaza-update"))return PLZ_SCAN_REASON_PROTECTED;
+ return PLZ_SCAN_REASON_ACCEPTED;
+}
+PlzScan *plz_scan_new_selected(const char*root,const char*canonical,PlzScanFound found,void*context){
+ if(!root||!*root||strlen(root)>=ROOT_CAP||plz_scan_nro_selected_policy(canonical)!=PLZ_SCAN_REASON_ACCEPTED||!found)return NULL;
+ PlzScan*s=calloc(1,sizeof*s);if(!s)return NULL;
+ strcpy(s->root,root);strcpy(s->selected,canonical);s->found=found;s->context=context;s->state=PLZ_SCAN_ACTIVE;return s;
+}
 PlzScan *plz_scan_new_mode(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context,bool recovery){return plz_scan_new_scope(root,max_depth,max_entries,found,context,recovery?PLZ_SCAN_SCOPE_RECOVERY:PLZ_SCAN_SCOPE_FULL);}
 PlzScan *plz_scan_new(const char*root,unsigned max_depth,uint64_t max_entries,PlzScanFound found,void*context){return plz_scan_new_mode(root,max_depth,max_entries,found,context,false);}
 void plz_scan_set_metadata_lookup(PlzScan*s,PlzScanMetadataLookup lookup,void*context){if(s&&!s->recovery){s->metadata_lookup=lookup;s->metadata_context=context;}}
@@ -214,6 +228,12 @@ static void audit_path(PlzScan*s,const char*rel,PlzScanReason reason){if(!s->aud
 PlzScanState plz_scan_step(PlzScan*s,unsigned budget){
  if(!s)return PLZ_SCAN_PARTIAL;
  if(budget>STEP_CAP)budget=STEP_CAP;
+ if(budget&&s->state==PLZ_SCAN_ACTIVE&&s->selected[0]){
+  char local[ROOT_CAP+PLZ_PATH_CAP];PlzScanReason reason=resolve_nro(s->root,s->selected,local);s->stats.visited=1;
+  if(reason==PLZ_SCAN_REASON_ACCEPTED)emit_file(s,s->selected+6,local,PLZ_HOME_BREW);
+  else {PlzScanItem item={.path=s->selected,.display_name="",.kind=PLZ_HOME_BREW,.status=PLZ_HEADER_UNREADABLE,.reason=reason,.diagnostic_only=true};s->found(&item,s->context);}
+  stop(s,PLZ_SCAN_DONE);return s->state;
+ }
  while(budget--&&s->state==PLZ_SCAN_ACTIVE){
   if(!s->count){if(s->quick&&quick_next_root(s))continue;stop(s,(s->stats.errors||s->stats.depth_skipped)?PLZ_SCAN_PARTIAL:PLZ_SCAN_DONE);break;}
   if(s->stats.visited>=s->limit){stop(s,PLZ_SCAN_CAPPED);break;}
@@ -265,27 +285,33 @@ PlzScanStats plz_scan_stats(const PlzScan*s){return s?s->stats:(PlzScanStats){0}
 void plz_scan_cancel(PlzScan*s){if(s&&s->state==PLZ_SCAN_ACTIVE)stop(s,PLZ_SCAN_CANCELLED);}
 void plz_scan_free(PlzScan*s){if(s){plz_scan_cancel(s);free(s);}}
 
-bool plz_scan_revalidate_nro(const char*root,const char*canonical){
- if(!root||!*root||strlen(root)>=ROOT_CAP)return false;
- PlzScanReason policy=plz_scan_nro_path_policy(canonical);if(policy!=PLZ_SCAN_REASON_ACCEPTED&&policy!=PLZ_SCAN_REASON_LONG_LOADER_PATH)return false;
+static PlzScanReason resolve_nro(const char*root,const char*canonical,char path[ROOT_CAP+PLZ_PATH_CAP]){
+ if(!root||!*root||strlen(root)>=ROOT_CAP)return PLZ_SCAN_REASON_INVALID_PATH;
+ PlzScanReason policy=plz_scan_nro_path_policy(canonical);if(policy!=PLZ_SCAN_REASON_ACCEPTED&&policy!=PLZ_SCAN_REASON_LONG_LOADER_PATH)return policy;
  const char*rel=canonical+6;bool backend=backend_nro(rel);
- char path[ROOT_CAP+PLZ_PATH_CAP],prefix_path[PLZ_PATH_CAP];struct stat st;
- if(lstat(root,&st)||!S_ISDIR(st.st_mode))return false;
- int n=snprintf(path,sizeof path,"%s%s",root,root[strlen(root)-1]=='/'?"":"/");
- if(n<=0||(size_t)n>=sizeof path)return false;
+ char prefix_path[PLZ_PATH_CAP];struct stat st;
+ if(lstat(root,&st))return PLZ_SCAN_REASON_UNREADABLE;
+ if(!S_ISDIR(st.st_mode)||S_ISLNK(st.st_mode))return PLZ_SCAN_REASON_PROTECTED;
+ int n=snprintf(path,(ROOT_CAP+PLZ_PATH_CAP),"%s%s",root,root[strlen(root)-1]=='/'?"":"/");
+ if(n<=0||(size_t)n>=(ROOT_CAP+PLZ_PATH_CAP))return PLZ_SCAN_REASON_INVALID_PATH;
  size_t full=(size_t)n;
  const char*p=rel;
  while(*p){
   const char*slash=strchr(p,'/');size_t part=slash?(size_t)(slash-p):strlen(p);
-  if(!part||(part==1&&p[0]=='.')||(part==2&&p[0]=='.'&&p[1]=='.')||full+part+2>sizeof path)return false;
-  size_t plen=(size_t)(p-rel)+part;if(plen>=sizeof prefix_path)return false;memcpy(prefix_path,rel,plen);prefix_path[plen]=0;if(reserved(prefix_path)&&!ordinary_homebrew_dir(prefix_path)&&!(backend&&backend_root(prefix_path)))return false;
+  if(!part||(part==1&&p[0]=='.')||(part==2&&p[0]=='.'&&p[1]=='.')||full+part+2>(ROOT_CAP+PLZ_PATH_CAP))return PLZ_SCAN_REASON_INVALID_PATH;
+  size_t plen=(size_t)(p-rel)+part;if(plen>=sizeof prefix_path)return PLZ_SCAN_REASON_INVALID_PATH;memcpy(prefix_path,rel,plen);prefix_path[plen]=0;if(reserved(prefix_path)&&!ordinary_homebrew_dir(prefix_path)&&!(backend&&backend_root(prefix_path)))return PLZ_SCAN_REASON_PROTECTED;
   memcpy(path+full,p,part);full+=part;path[full]=0;
-  if(lstat(path,&st)||S_ISLNK(st.st_mode))return false;
-  if(!slash){if(!S_ISREG(st.st_mode))return false;break;}
-  if(!S_ISDIR(st.st_mode)||!slash[1])return false;
+  if(lstat(path,&st))return PLZ_SCAN_REASON_UNREADABLE;
+ if(S_ISLNK(st.st_mode))return PLZ_SCAN_REASON_PROTECTED;
+  if(!slash){if(!S_ISREG(st.st_mode))return PLZ_SCAN_REASON_INVALID_PATH;break;}
+  if(!S_ISDIR(st.st_mode)||!slash[1])return PLZ_SCAN_REASON_INVALID_PATH;
   path[full++]='/';path[full]=0;p=slash+1;
  }
- uint64_t bytes=0;return header(path,PLZ_HOME_BREW,&bytes)==PLZ_HEADER_RECOGNIZED;
+ return PLZ_SCAN_REASON_ACCEPTED;
+}
+
+bool plz_scan_revalidate_nro(const char*root,const char*canonical){
+ char path[ROOT_CAP+PLZ_PATH_CAP];uint64_t bytes=0;return resolve_nro(root,canonical,path)==PLZ_SCAN_REASON_ACCEPTED&&header(path,PLZ_HOME_BREW,&bytes)==PLZ_HEADER_RECOGNIZED;
 }
 
 bool plz_scan_hbmenu_favourite(const char*root,const char*canonical){

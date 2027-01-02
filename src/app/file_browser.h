@@ -24,6 +24,11 @@ size_t plz_file_browser_count(const PlzFileBrowser*b);
 size_t plz_file_browser_selected(const PlzFileBrowser*b);
 const PlzBrowserRow*plz_file_browser_row(const PlzFileBrowser*b,size_t row);
 const PlzBrowserRow*plz_file_browser_info(const PlzFileBrowser*b);
+/* Selected file info path, no filesystem access; never broadens browser scope. */
+bool plz_file_browser_info_path(const PlzFileBrowser*,char*out,size_t cap);
+void plz_file_browser_discovery(PlzFileBrowser*,const char*status,bool action);
+const char*plz_file_browser_discovery_status(const PlzFileBrowser*);
+bool plz_file_browser_discovery_action(const PlzFileBrowser*);
 bool plz_file_browser_choose(PlzFileBrowser*b,size_t row);
 void plz_file_browser_move(PlzFileBrowser*b,int direction);
 void plz_file_browser_page(PlzFileBrowser*b,int direction);

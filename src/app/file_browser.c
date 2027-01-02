@@ -92,7 +92,7 @@ static void worker_status(Worker*w,PlzBrowserState*state,PlzBrowserStats*stats){
 static void worker_close(Worker*w){if(!w)return;mutexLock(&w->lock);w->stop=true;w->head=w->count=0;mutexUnlock(&w->lock);(void)threadWaitForExit(&w->thread);(void)threadClose(&w->thread);free(w);}
 #endif
 struct PlzFileBrowser{
- char root[ROOT_CAP],relative[PLZ_PATH_CAP],shown_path[PLZ_PATH_CAP+6],notice[128];PlzBrowserRow*rows,info;bool showing_info,sorted;size_t count,selected;PlzBrowserState state;PlzBrowserStats stats;
+ char root[ROOT_CAP],relative[PLZ_PATH_CAP],shown_path[PLZ_PATH_CAP+6],notice[128],discovery[160];bool discovery_action;PlzBrowserRow*rows,info;bool showing_info,sorted;size_t count,selected;PlzBrowserState state;PlzBrowserStats stats;
 #ifdef PLZ_BROWSER_ASYNC
  Worker*worker;
 #else
@@ -145,12 +145,20 @@ size_t plz_file_browser_count(const PlzFileBrowser*b){return b?b->count:0;}
 size_t plz_file_browser_selected(const PlzFileBrowser*b){return b?b->selected:0;}
 const PlzBrowserRow*plz_file_browser_row(const PlzFileBrowser*b,size_t row){return b&&row<b->count?&b->rows[row]:NULL;}
 const PlzBrowserRow*plz_file_browser_info(const PlzFileBrowser*b){return b&&b->showing_info?&b->info:NULL;}
+bool plz_file_browser_info_path(const PlzFileBrowser*b,char*out,size_t cap){
+ if(!b||!b->showing_info||!out||!cap||!safe_name(b->info.name))return false;
+ char relative[PLZ_PATH_CAP];if(!combine(relative,sizeof relative,b->relative,b->info.name)||protected_path(relative))return false;
+ int n=snprintf(out,cap,"sdmc:/%s",relative);return n>0&&(size_t)n<cap;
+}
+void plz_file_browser_discovery(PlzFileBrowser*b,const char*status,bool action){if(b&&b->showing_info){snprintf(b->discovery,sizeof b->discovery,"%s",status?status:"");b->discovery_action=action;}}
+const char*plz_file_browser_discovery_status(const PlzFileBrowser*b){return b&&b->showing_info?b->discovery:"";}
+bool plz_file_browser_discovery_action(const PlzFileBrowser*b){return b&&b->showing_info&&b->discovery_action;}
 bool plz_file_browser_choose(PlzFileBrowser*b,size_t row){if(!b||b->showing_info||row>=b->count)return false;b->selected=row;return true;}
 void plz_file_browser_move(PlzFileBrowser*b,int d){if(!b||b->showing_info||!b->count)return;if(d<0&&b->selected)b->selected--;else if(d>0&&b->selected+1<b->count)b->selected++;}
 void plz_file_browser_page(PlzFileBrowser*b,int d){if(!b||b->showing_info||!b->count)return;if(d<0)b->selected=b->selected>=PLZ_FILE_BROWSER_PAGE_ROWS?b->selected-PLZ_FILE_BROWSER_PAGE_ROWS:0;else if(d>0)b->selected=b->selected+PLZ_FILE_BROWSER_PAGE_ROWS<b->count?b->selected+PLZ_FILE_BROWSER_PAGE_ROWS:b->count-1;}
 PlzBrowserAction plz_file_browser_accept(PlzFileBrowser*b){if(!b)return PLZ_BROWSER_STAY;if(b->showing_info){b->showing_info=false;return PLZ_BROWSER_STAY;}const PlzBrowserRow*r=plz_file_browser_row(b,b->selected);if(!r)return PLZ_BROWSER_STAY;
  if(r->kind==PLZ_BROWSER_PROTECTED){snprintf(b->notice,sizeof b->notice,"Protected folder: contents not inspected");return PLZ_BROWSER_BLOCKED;}
- if(r->kind==PLZ_BROWSER_FILE){b->info=*r;b->showing_info=true;b->notice[0]=0;return PLZ_BROWSER_INFO;}
+ if(r->kind==PLZ_BROWSER_FILE){b->info=*r;b->showing_info=true;b->notice[0]=0;b->discovery[0]=0;b->discovery_action=false;return PLZ_BROWSER_INFO;}
  char next[PLZ_PATH_CAP];if(!combine(next,sizeof next,b->relative,r->name)||!navigate(b,next)){snprintf(b->notice,sizeof b->notice,"Folder unavailable or protected");return PLZ_BROWSER_BLOCKED;}return PLZ_BROWSER_ENTERED;
 }
 bool plz_file_browser_back(PlzFileBrowser*b){if(!b)return false;if(b->showing_info){b->showing_info=false;return true;}if(!b->relative[0])return false;char parent[PLZ_PATH_CAP];strcpy(parent,b->relative);char*slash=strrchr(parent,'/');if(slash)*slash=0;else parent[0]=0;return navigate(b,parent);}

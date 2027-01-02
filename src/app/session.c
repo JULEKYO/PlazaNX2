@@ -60,7 +60,7 @@ typedef struct {
 } ScanRecord;
 typedef struct {
  Thread thread;Mutex lock;bool stop,cache_allowed,checkpoint_allowed,checkpoint_requested;
- char root[SESSION_PATH_CAP],cache_root[SESSION_PATH_CAP],config[SESSION_PATH_CAP];uint64_t generation,producing;
+ char root[SESSION_PATH_CAP],cache_root[SESSION_PATH_CAP],config[SESSION_PATH_CAP],selected[PLZ_PATH_CAP];uint64_t generation,producing;
  PlzScanState state;PlzScanStats stats;PlzScanScope scope;
  size_t head,count;ScanRecord queue[SCAN_QUEUE_CAP];
 } ScanWorker;
@@ -86,12 +86,12 @@ static bool worker_metadata_lookup(void*context,const char*path,PlzNroMetadata*o
 }
 static void worker_main(void*arg){
  ScanWorker*w=arg;PlzScan*scan=NULL;PlzArtworkCache*disk=NULL;DirectoryIndex*index=NULL;PlzScanStats probe={0};uint64_t current=0;unsigned steps=0;
- for(;;){mutexLock(&w->lock);bool stop=w->stop;uint64_t generation=w->generation;PlzScanScope scope=w->scope;size_t queued=w->count;bool checkpoint_allowed=w->checkpoint_allowed,checkpoint_requested=w->checkpoint_requested;w->checkpoint_requested=false;mutexUnlock(&w->lock);
+ for(;;){char selected[PLZ_PATH_CAP]={0};mutexLock(&w->lock);bool stop=w->stop;uint64_t generation=w->generation;PlzScanScope scope=w->scope;if(scope==PLZ_SCAN_SCOPE_SELECTED&&generation!=current)strcpy(selected,w->selected);size_t queued=w->count;bool checkpoint_allowed=w->checkpoint_allowed,checkpoint_requested=w->checkpoint_requested;w->checkpoint_requested=false;mutexUnlock(&w->lock);
   if(stop)break;
   if(checkpoint_requested&&generation==current&&scope==PLZ_SCAN_SCOPE_BACKGROUND){(void)checkpoint_write(w->root,w->config,index);}
   if(generation!=current){if(scan)plz_scan_free(scan);plz_artwork_cache_close(disk);disk=NULL;free(index);index=NULL;probe=(PlzScanStats){0};current=generation;w->producing=current;
    if(scope==PLZ_SCAN_SCOPE_BACKGROUND&&!checkpoint_due(w->root,w->config,checkpoint_allowed,&probe)){mutexLock(&w->lock);if(w->generation==current){w->state=PLZ_SCAN_DONE;w->stats=probe;w->stats.background_scope=true;w->stats.checkpoint_skipped=true;}mutexUnlock(&w->lock);scan=NULL;continue;}
-   scan=plz_scan_new_scope(w->root,0,0,worker_found,w,scope);if(scan){plz_scan_set_audit(scan,worker_found,w);if(scope==PLZ_SCAN_SCOPE_BACKGROUND&&(index=calloc(1,sizeof*index)))plz_scan_set_directory_audit(scan,directory_record,index);}steps=0;
+   scan=scope==PLZ_SCAN_SCOPE_SELECTED?plz_scan_new_selected(w->root,selected,worker_found,w):plz_scan_new_scope(w->root,0,0,worker_found,w,scope);if(scan){plz_scan_set_audit(scan,worker_found,w);if(scope==PLZ_SCAN_SCOPE_BACKGROUND&&(index=calloc(1,sizeof*index)))plz_scan_set_directory_audit(scan,directory_record,index);}steps=0;
    /* Explicit refresh always reads source metadata again; cache cannot
       defeat a user-requested rescan even if timestamps didn't change. */
    if(scan&&w->cache_allowed&&current==1&&w->cache_root[0]){disk=plz_artwork_cache_open_readonly(w->cache_root,w->root);if(disk)plz_scan_set_metadata_lookup(scan,worker_metadata_lookup,disk);}
@@ -112,7 +112,7 @@ static ScanWorker*worker_open(const char*root,const char*config,bool cache_allow
  if(R_FAILED(threadCreate(&w->thread,worker_main,w,NULL,0x10000,0x2f,-2))){free(w);return NULL;}
  if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);free(w);return NULL;}return w;
 }
-static void worker_restart(ScanWorker*w,PlzScanScope scope,bool checkpoint_allowed){mutexLock(&w->lock);w->scope=scope;w->checkpoint_allowed=checkpoint_allowed;w->checkpoint_requested=false;if(++w->generation==0)w->generation=1;w->head=w->count=0;w->state=PLZ_SCAN_ACTIVE;w->stats=(PlzScanStats){0};mutexUnlock(&w->lock);}
+static void worker_restart(ScanWorker*w,PlzScanScope scope,bool checkpoint_allowed,const char*selected){mutexLock(&w->lock);w->scope=scope;if(selected)strcpy(w->selected,selected);else w->selected[0]=0;w->checkpoint_allowed=checkpoint_allowed;w->checkpoint_requested=false;if(++w->generation==0)w->generation=1;w->head=w->count=0;w->state=PLZ_SCAN_ACTIVE;w->stats=(PlzScanStats){0};mutexUnlock(&w->lock);}
 static void worker_checkpoint(ScanWorker*w){mutexLock(&w->lock);if(w->scope==PLZ_SCAN_SCOPE_BACKGROUND&&w->state==PLZ_SCAN_DONE&&!w->stats.checkpoint_skipped)w->checkpoint_requested=true;mutexUnlock(&w->lock);}
 static bool worker_pop(ScanWorker*w,ScanRecord*out){mutexLock(&w->lock);bool present=w->count!=0;if(present){*out=w->queue[w->head];w->head=(w->head+1)%SCAN_QUEUE_CAP;w->count--;}mutexUnlock(&w->lock);return present;}
 static void worker_status(ScanWorker*w,PlzScanState*state,PlzScanStats*stats){mutexLock(&w->lock);*state=w->count?PLZ_SCAN_ACTIVE:w->state;*stats=w->stats;mutexUnlock(&w->lock);}
@@ -123,7 +123,7 @@ struct PlzSession {
 #ifdef PLZ_ASYNC_SCAN
  ScanWorker *worker;uint64_t consumed;bool scan_started;
 #endif
- size_t capacity; char root[SESSION_PATH_CAP],config[SESSION_PATH_CAP];
+ size_t capacity; char root[SESSION_PATH_CAP],config[SESSION_PATH_CAP],selected_nro[PLZ_PATH_CAP];
  PlzScanState scan_state; PlzScanScope scan_scope; PlzScanStats scan_stats; PlzConfigResult load_status;bool recovery,discovery_dirty,background_attempted,checkpoint_requested,library_full;
  PlzScanDiagnosticSummary diagnostic_summary;size_t diagnostic_next;struct{PlzScanDiagnostic d;char path[PLZ_PATH_CAP];}diagnostics[PLZ_SCAN_DIAGNOSTIC_RECENT];
 };
@@ -154,7 +154,7 @@ static void on_discover(const PlzScanItem*item,void*context){
  if(prior&&prior->kind!=item->kind){diagnostic(s,item,PLZ_SCAN_REASON_UNSUPPORTED);return;}
  bool changed_name=prior&&has_metadata&&strcmp(prior->name,item->display_name)!=0;
  if(is_new||has_metadata){PlzResult result=plz_entry_discover(s->library,item->path,item->display_name,item->kind);if(result!=PLZ_OK){if(result==PLZ_LIMIT||result==PLZ_NO_MEMORY){s->library_full=true;diagnostic(s,item,PLZ_SCAN_REASON_LIBRARY_FULL);}else diagnostic(s,item,PLZ_SCAN_REASON_INVALID_PATH);return;}}
- if(!s->recovery&&(is_new||changed_name))s->discovery_dirty=true;
+ if(!s->recovery&&(is_new||changed_name||(s->scan_scope==PLZ_SCAN_SCOPE_SELECTED&&prior&&has_metadata&&(strcmp(prior->publisher,item->publisher)||strcmp(prior->version,item->version)||prior->icon_available!=item->icon_available))))s->discovery_dirty=true;
  if(is_new&&item->hbmenu_favourite)(void)plz_entry_favourite(s->library,item->path,true);
  if(has_metadata)(void)plz_entry_metadata(s->library,item->path,item->publisher,item->version,item->icon_available);
  if(item->kind==PLZ_NUP_INVENTORY&&(is_new||has_metadata)){(void)plz_entry_content_only(s->library,item->path,item->content_only);(void)plz_entry_game_platform(s->library,item->path,item->platform); }
@@ -193,7 +193,7 @@ void plz_session_tick(PlzSession*s,unsigned budget){
  }
 #endif
  if(!s->scan)return;
- s->scan_state=plz_scan_step(s->scan,budget);s->scan_stats=plz_scan_stats(s->scan);s->scan_stats.directory_stamp_checks=s->checkpoint_probe.directory_stamp_checks;s->scan_stats.checkpoint_index_complete=s->scan_state==PLZ_SCAN_DONE&&s->directory_index&&!s->directory_index->partial&&s->directory_index->root_valid;
+ s->scan_state=plz_scan_step(s->scan,budget);s->scan_stats=plz_scan_stats(s->scan);s->scan_stats.directory_stamp_checks=s->checkpoint_probe.directory_stamp_checks;s->scan_stats.checkpoint_index_complete=s->scan_scope==PLZ_SCAN_SCOPE_BACKGROUND&&s->scan_state==PLZ_SCAN_DONE&&s->directory_index&&!s->directory_index->partial&&s->directory_index->root_valid;
  if(s->scan_state!=PLZ_SCAN_ACTIVE){plz_scan_free(s->scan);s->scan=NULL;if(s->scan_state==PLZ_SCAN_DONE&&s->library_full)s->scan_state=PLZ_SCAN_CAPPED;checkpoint_after_persist(s);}
 }
 PlzLibrary *plz_session_library(PlzSession*s){return s?s->library:NULL;}
@@ -250,13 +250,30 @@ static bool refresh_scope(PlzSession*s,PlzScanScope scope){
     a user's application or move it to a different category by guessing. */
  s->scan_scope=scope;s->scan_stats=(PlzScanStats){0};s->scan_stats.quick_scope=scope==PLZ_SCAN_SCOPE_QUICK;s->scan_stats.background_scope=scope==PLZ_SCAN_SCOPE_BACKGROUND;
 #ifdef PLZ_ASYNC_SCAN
- if(!s->recovery){s->consumed=0;if(s->worker)worker_restart(s->worker,scope,s->load_status==PLZ_CONFIG_OK);else s->worker=worker_open(s->root,s->config,!s->scan_started,scope,s->load_status==PLZ_CONFIG_OK);s->scan_started=true;s->scan_state=s->worker?PLZ_SCAN_ACTIVE:PLZ_SCAN_PARTIAL;return s->worker!=NULL;}
+ if(!s->recovery){s->consumed=0;if(s->worker)worker_restart(s->worker,scope,s->load_status==PLZ_CONFIG_OK,NULL);else s->worker=worker_open(s->root,s->config,!s->scan_started,scope,s->load_status==PLZ_CONFIG_OK);s->scan_started=true;s->scan_state=s->worker?PLZ_SCAN_ACTIVE:PLZ_SCAN_PARTIAL;return s->worker!=NULL;}
 #endif
  if(scope==PLZ_SCAN_SCOPE_BACKGROUND&&!checkpoint_due(s->root,s->config,s->load_status==PLZ_CONFIG_OK,&s->checkpoint_probe)){s->scan_state=PLZ_SCAN_DONE;s->scan_stats=s->checkpoint_probe;s->scan_stats.background_scope=true;s->scan_stats.checkpoint_skipped=true;return true;}
  s->scan=plz_scan_new_scope(s->root,0,0,on_discover,s,scope);if(s->scan){plz_scan_set_audit(s->scan,on_discover,s);if(scope==PLZ_SCAN_SCOPE_BACKGROUND&&(s->directory_index=calloc(1,sizeof*s->directory_index)))plz_scan_set_directory_audit(s->scan,directory_record,s->directory_index);}
  s->scan_state=s->scan?PLZ_SCAN_ACTIVE:PLZ_SCAN_PARTIAL;return s->scan!=NULL;
 }
 bool plz_session_rescan(PlzSession*s){return refresh_scope(s,PLZ_SCAN_SCOPE_FULL);}
+bool plz_session_refresh_selected_nro(PlzSession*s,const char*canonical){
+ if(!s||s->recovery||s->scan_state==PLZ_SCAN_ACTIVE||plz_scan_nro_selected_policy(canonical)!=PLZ_SCAN_REASON_ACCEPTED)return false;
+#ifdef PLZ_ASYNC_SCAN
+ if(!s->worker)return false; /* ordinary active session only */
+#else
+ PlzScan*scan=plz_scan_new_selected(s->root,canonical,on_discover,s);if(!scan)return false;s->scan=scan;
+#endif
+ /* Preserve all previous freshness, diagnostics and organization. Only one
+    selected source is reread. Never checkpoint this as a full/background scan. */
+ strcpy(s->selected_nro,canonical);s->scan_scope=PLZ_SCAN_SCOPE_SELECTED;s->scan_state=PLZ_SCAN_ACTIVE;s->scan_stats=(PlzScanStats){0};s->checkpoint_probe=(PlzScanStats){0};s->library_full=false;
+#ifdef PLZ_ASYNC_SCAN
+ s->consumed=0;worker_restart(s->worker,PLZ_SCAN_SCOPE_SELECTED,false,canonical);
+#endif
+ return true;
+}
+
+const char*plz_session_selected_nro_path(const PlzSession*s){return s&&s->scan_scope==PLZ_SCAN_SCOPE_SELECTED?s->selected_nro:NULL;}
 bool plz_session_quick_refresh(PlzSession*s){return refresh_scope(s,PLZ_SCAN_SCOPE_QUICK);}
 bool plz_session_background_refresh(PlzSession*s){if(!s||s->recovery||s->background_attempted||s->scan_scope!=PLZ_SCAN_SCOPE_QUICK||s->scan_state!=PLZ_SCAN_DONE)return false;s->background_attempted=true;return refresh_scope(s,PLZ_SCAN_SCOPE_BACKGROUND);}
 void plz_session_stop_scan(PlzSession*s){
@@ -265,7 +282,7 @@ void plz_session_stop_scan(PlzSession*s){
  if(s->worker){bool active=s->scan_state==PLZ_SCAN_ACTIVE;worker_close(s->worker);s->worker=NULL;if(active)s->scan_state=PLZ_SCAN_CANCELLED;return;}
 #endif
  if(!s->scan)return;
- plz_scan_cancel(s->scan);s->scan_state=plz_scan_step(s->scan,0);s->scan_stats=plz_scan_stats(s->scan);s->scan_stats.directory_stamp_checks=s->checkpoint_probe.directory_stamp_checks;s->scan_stats.checkpoint_index_complete=s->scan_state==PLZ_SCAN_DONE&&s->directory_index&&!s->directory_index->partial&&s->directory_index->root_valid;
+ plz_scan_cancel(s->scan);s->scan_state=plz_scan_step(s->scan,0);s->scan_stats=plz_scan_stats(s->scan);s->scan_stats.directory_stamp_checks=s->checkpoint_probe.directory_stamp_checks;s->scan_stats.checkpoint_index_complete=s->scan_scope==PLZ_SCAN_SCOPE_BACKGROUND&&s->scan_state==PLZ_SCAN_DONE&&s->directory_index&&!s->directory_index->partial&&s->directory_index->root_valid;
  plz_scan_free(s->scan);s->scan=NULL;
 }
 void plz_session_free(PlzSession*s){if(s){plz_session_stop_scan(s);plz_library_free(s->library);free(s->fresh);free(s->hbmenu_fresh);free(s->directory_index);free(s);}}

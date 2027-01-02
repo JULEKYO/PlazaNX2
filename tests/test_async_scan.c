@@ -56,6 +56,27 @@ static void background_index(void){
  s=plz_session_new(sd,cfg,16);assert(s);complete(s,8);unsigned before=atomic_load(&worker_dirs);assert(plz_session_background_refresh(s));complete(s,8);PlzScanStats x=plz_session_scan_stats(s);assert(x.checkpoint_skipped&&x.directory_stamp_checks==2&&x.visited==0&&atomic_load(&worker_dirs)==before);plz_session_free(s);
  path(library,cfg,"plz-library.v1");assert(!unlink(marker)&&!unlink(library)&&!unlink(nro)&&!rmdir(inner)&&!rmdir(outer)&&!rmdir(sd)&&!rmdir(cfg)&&!rmdir(tmp));puts("PASS background marker persisted by worker, unchanged nested directories stat-only and zero directory enumeration");
 }
+
+static void selected_refresh(void){
+ char tmp[]="/tmp/plz-selected-refresh-XXXXXX";assert(mkdtemp(tmp));char sd[2048],cfg[2048],outer[2048],nro[2048],bad[2048],link[2048],marker[2048],library[2048];
+ path(sd,tmp,"sd");path(cfg,tmp,"cfg");assert(!mkdir(sd,0700)&&!mkdir(cfg,0700));path(outer,sd,"Manual Apps");assert(!mkdir(outer,0700));path(nro,outer,"Manual.nro");path(bad,outer,"Broken.nro");path(link,outer,"Link.nro");
+ const char*id="sdmc:/Manual Apps/Manual.nro";
+ PlzSession*s=plz_session_new(sd,cfg,4);assert(s);complete(s,8);assert(!plz_entry_count(plz_session_library(s)));
+ unsigned char raw[128+56+0x4000]={0};memcpy(raw+16,"NRO0",4);le(raw+24,128,4);unsigned char*a=raw+128;memcpy(a,"ASET",4);le(a+24,56,8);le(a+32,0x4000,8);memcpy(a+56,"Manual App",10);memcpy(a+56+0x200,"Original publisher",18);memcpy(a+56+0x3060,"1.0",3);put(nro,raw,sizeof raw);
+ path(marker,outer,".Manual.nro.star");put(marker,"",0);put(bad,"not an nro",10);assert(!symlink(nro,link));
+ unsigned before=atomic_load(&worker_dirs);assert(!plz_session_refresh_selected_nro(s,"sdmc:/Nintendo/secret.nro"));assert(!plz_session_refresh_selected_nro(s,"sdmc:/switch/Plaza-NX2/update-inbox/evil.nro"));assert(!plz_session_refresh_selected_nro(s,"sdmc:/Manual Apps/no.txt"));
+ assert(plz_session_refresh_selected_nro(s,id));assert(!plz_session_refresh_selected_nro(s,id));complete(s,8);
+ PlzScanStats x=plz_session_scan_stats(s);assert(x.visited==1&&x.candidates==1&&x.directories_opened==0&&atomic_load(&worker_dirs)==before);
+ PlzLibrary*l=plz_session_library(s);const PlzEntry*e=plz_entry_find(l,id);assert(e&&!strcmp(e->name,"Manual App")&&e->favourite&&plz_entry_count(l)==1);
+ uint32_t folder=0;assert(plz_folder_create(l,"My Tools",0,&folder)==PLZ_OK&&plz_entry_folder(l,id,folder)==PLZ_OK);assert(plz_session_save(s)==PLZ_CONFIG_OK);
+ memcpy(a+56,"Renamed App",11);put(nro,raw,sizeof raw);assert(plz_session_refresh_selected_nro(s,id));complete(s,8);e=plz_entry_find(l,id);assert(e&&!strcmp(e->name,"Renamed App")&&e->favourite&&e->folder==folder&&plz_entry_count(l)==1);
+ assert(plz_session_refresh_selected_nro(s,"sdmc:/Manual Apps/Broken.nro"));complete(s,8);assert(plz_session_scan_reason(s,"sdmc:/Manual Apps/Broken.nro")==PLZ_SCAN_REASON_MALFORMED&&!plz_entry_find(l,"sdmc:/Manual Apps/Broken.nro"));
+ assert(plz_session_refresh_selected_nro(s,"sdmc:/Manual Apps/Link.nro"));complete(s,8);assert(plz_session_scan_reason(s,"sdmc:/Manual Apps/Link.nro")==PLZ_SCAN_REASON_PROTECTED&&!plz_entry_find(l,"sdmc:/Manual Apps/Link.nro"));
+ assert(atomic_load(&worker_dirs)==before);assert(plz_session_save(s)==PLZ_CONFIG_OK);plz_session_free(s);
+ s=plz_session_new(sd,cfg,4);assert(s);complete(s,8);e=plz_entry_find(plz_session_library(s),id);assert(e&&e->favourite&&e->folder==folder&&!strcmp(e->name,"Renamed App"));plz_session_free(s);
+ path(library,cfg,"plz-library.v1");assert(!unlink(library));path(library,cfg,"plz-library.v1.bak");(void)unlink(library);
+ assert(!unlink(marker)&&!unlink(nro)&&!unlink(bad)&&!unlink(link)&&!rmdir(outer)&&!rmdir(sd)&&!rmdir(cfg)&&!rmdir(tmp));puts("PASS selected NRO worker: one file, no directory walk, metadata, favorite/folder/persistence, malformed/protected/symlink exclusion");
+}
 int main(void){
  main_thread=pthread_self();char tmp[]="/tmp/plz-async-scan-XXXXXX";assert(mkdtemp(tmp));char sd[2048],cfg[2048],sw[2048],p[2048],marker[2048],nup_path[2048];path(sd,tmp,"sd");path(cfg,tmp,"cfg");assert(!mkdir(sd,0700)&&!mkdir(cfg,0700));path(sw,sd,"switch");assert(!mkdir(sw,0700));make_apps(sw,160,false);
  PlzSession*s=plz_session_new(sd,cfg,512);assert(s&&plz_session_scan_state(s)==PLZ_SCAN_ACTIVE);wait_full(s);assert(!plz_entry_count(plz_session_library(s))&&atomic_load(&worker_dirs)>0&&!atomic_load(&main_dirs));
@@ -74,6 +95,6 @@ int main(void){
  /* Explicit read-only recovery still runs the existing synchronous path. */
  atomic_store(&allow_main_directory,true);s=plz_session_new_mode(sd,cfg,512,true);assert(s);complete(s,16);assert(plz_entry_count(plz_session_library(s))==161&&atomic_load(&main_dirs)>0&&atomic_load(&joins)==2&&!plz_session_import_hbmenu_favourites(s));plz_session_free(s);
  make_apps(sw,160,true);assert(!unlink(p)&&!unlink(marker)&&!unlink(nup_path)&&!rmdir(sw)&&!rmdir(sd)&&!rmdir(cfg)&&!rmdir(tmp));
- reused_metadata();background_index();
+ reused_metadata();background_index();selected_refresh();
  puts("PASS actual worker filesystem traversal off main, bounded queue/backpressure, generation replacement, capped consumption, cancellation/join, read-only recovery");
 }

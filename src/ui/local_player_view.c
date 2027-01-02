@@ -73,7 +73,7 @@ PlzPlayerAction plz_local_view_touch(PlzLocalView*v,const PlzLocalDeviceSnapshot
 static void rect(const PlzPaint*p,PlzRect r,int round,uint32_t c){p->rect(p->ctx,r,round,c);}
 static void txt(const PlzPaint*p,PlzRect r,int sz,uint32_t c,const char*s){p->text(p->ctx,r,sz,c,PLZ_TEXT_LEFT,s);}
 static void time_text(char*b,size_t cap,uint64_t f){uint64_t seconds=f/PLAZA_AUDIO_RATE;snprintf(b,cap,"%llu:%02llu",(unsigned long long)(seconds/60),(unsigned long long)(seconds%60));}
-void plz_local_view_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,unsigned volume,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+void plz_local_view_paint_art(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,unsigned volume,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const PlzAlbumThumb*art,PlzAlbumState art_state){
  if(!v||!s||!p||!p->rect||!p->text)return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  rect(p,(PlzRect){0,0,1280,720},0,bg);txt(p,(PlzRect){48,24,1180,42},34,text,"Plaza-NX2 / Local Music");
@@ -100,13 +100,20 @@ void plz_local_view_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,un
  const char*artist=s->active?s->artist:selected?selected->artist:"";
  const char*album=s->active?s->album:selected?selected->album:"";
  rect(p,(PlzRect){640,115,600,186},18,surface);
- txt(p,(PlzRect){660,120,550,32},25,text,s->active?(s->paused?"Paused":"Now playing"):selected?"Selected track":"Background music");
- txt(p,(PlzRect){660,155,550,31},22,text,title[0]?title:"Untitled");
- snprintf(b,sizeof b,"Artist: %s",artist[0]?artist:"Unknown");txt(p,(PlzRect){660,187,550,25},17,text,b);
- snprintf(b,sizeof b,"Album: %s",album[0]?album:"Unknown");txt(p,(PlzRect){660,213,550,25},17,text,b);
+ PlzRect cover={660,135,126,126};rect(p,cover,12,bg);
+ if(art&&art->state==PLZ_ART_READY&&art->w&&art->h&&p->image)p->image(p->ctx,cover,12,art->rgba,art->w,art->h);
+ else{
+  plz_system_icon_paint(p,PLZ_SYS_AUDIO,(PlzRect){696,153,54,54},text,bg,PLZ_SYS_NORMAL);
+  const char*cover_text=art_state==PLZ_ART_LOADING?"Reading cover":art_state==PLZ_ART_UNSUPPORTED?"Unsupported": "No cover";
+  p->text(p->ctx,(PlzRect){662,221,122,32},14,text,PLZ_TEXT_CENTER,cover_text);
+ }
+ txt(p,(PlzRect){800,120,410,32},25,text,s->active?(s->paused?"Paused":"Now playing"):selected?"Selected track":"Background music");
+ txt(p,(PlzRect){800,155,410,31},22,text,title[0]?title:"Untitled");
+ snprintf(b,sizeof b,"Artist: %s",artist[0]?artist:"Unknown");txt(p,(PlzRect){800,187,410,25},17,text,b);
+ snprintf(b,sizeof b,"Album: %s",album[0]?album:"Unknown");txt(p,(PlzRect){800,213,410,25},17,text,b);
  char a[32],z[32];time_text(a,sizeof a,s->position);time_text(z,sizeof z,s->active?s->duration:selected?selected->duration:0);
  if(s->active)snprintf(b,sizeof b,"%s / %s    Volume %u%%",a,z,volume);else if(selected)snprintf(b,sizeof b,"Duration: %s    Volume %u%%",z,volume);else snprintf(b,sizeof b,"Theme audio resumes after Stop");
- txt(p,(PlzRect){660,242,550,28},18,text,b);
+ txt(p,(PlzRect){800,242,410,28},18,text,b);
  rect(p,(PlzRect){660,279,550,10},5,bg);if(s->active&&s->duration){uint64_t f=s->position>s->duration?s->duration:s->position;int w=(int)((double)f*550.0/(double)s->duration);if(w>0)rect(p,(PlzRect){660,279,w,10},5,accent);}
  for(unsigned i=0;i<BUTTONS;i++){
   PlzRect r=box(i);bool focus=v->controls&&v->control==i;
@@ -117,3 +124,5 @@ void plz_local_view_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,un
  const char*status=s->playlist_busy?"Saving playlist...":s->playlist_ready&&!s->playlist_writable?"Playlist read-only: configuration unavailable":s->playlist_result==PLZ_PLAYLIST_DUPLICATE?"Track already in My Playlist":s->playlist_result==PLZ_PLAYLIST_IO?"Playlist save failed; previous list kept":s->playlist_result==PLZ_PLAYLIST_FULL?"Playlist is full":s->playlist_result==PLZ_PLAYLIST_INVALID?"Playlist change not available":!s->available?"Audio device not ready":s->catalog.state==PLZ_CATALOG_FULL?"Library limit reached (256 tracks)":s->catalog.state==PLZ_CATALOG_PARTIAL?"Some folders could not be read":s->catalog.state==PLZ_CATALOG_ERROR?"Cannot read local music roots":s->result==PLZ_LOCAL_IO?"File read / stream error":s->result==PLZ_LOCAL_UNSUPPORTED?"Track format unsupported or changed":s->active?"Stop track before editing playlist. B Back (music continues)":"A Play / tap twice  |  Right Controls, Up Source  |  L/R Pages  |  B Back";
  txt(p,(PlzRect){48,662,1180,40},18,text,status);
 }
+
+void plz_local_view_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,unsigned volume,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){plz_local_view_paint_art(v,s,volume,p,st,pal,NULL,PLZ_ART_NONE);}

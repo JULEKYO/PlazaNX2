@@ -14,6 +14,6 @@ typedef struct {
  bool playlist_selected,playlist_ready,playlist_writable,playlist_busy;size_t catalog_total,playlist_count,playlist_missing;PlzPlaylistResult playlist_result;
  bool row_missing[PLZ_LOCAL_PAGE],row_member[PLZ_LOCAL_PAGE];PlzLocalRepeat repeat;PlzLocalResult result;
  size_t current;uint64_t position,duration;
- char title[128],artist[128],album[128];size_t first,count;PlzLocalTrack row[PLZ_LOCAL_PAGE];
+ char title[128],artist[128],album[128],current_relative[PLZ_LOCAL_PATH_LIMIT];size_t first,count;PlzLocalTrack row[PLZ_LOCAL_PAGE];
 } PlzLocalDeviceSnapshot;
 #endif

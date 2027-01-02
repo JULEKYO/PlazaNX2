@@ -29,17 +29,20 @@ static bool protected_part(const char*p,size_t n,bool first){
 static bool path_allowed(const char *p,bool root_allowed,bool backend){
     if(!p||strnlen(p,PLZ_ROM_PATH_CAP)>=PLZ_ROM_PATH_CAP||strncmp(p,"sdmc:/",6))return false;
     p+=6;if(!*p)return root_allowed;
-    /* Dolphin manages its own emulated NAND, memory cards, state and cache.
-       Never recurse through those trees; permit explicitly named ROM libraries. */
-    if(strlen(p)>15&&eq_n(p,15,"switch/dolphin/")){
-        const char*child=p+15;const char*slash=strchr(child,'/');size_t len=slash?(size_t)(slash-child):strlen(child);
+    /* Known standalone emulator data trees contain emulated NAND, memory cards,
+       states and settings. Traverse only explicitly named ROM libraries; allow a
+       provider's NRO at its own root for exact backend verification, not ROM scan. */
+    static const char*emulator_dirs[]={"switch/dolphin/","switch/ppsspp-nx/","switch/toronja/","switch/dekopon/","switch/sw2ps2/"};
+    size_t plen=strlen(p);
+    for(size_t i=0;i<sizeof emulator_dirs/sizeof *emulator_dirs;i++){
+        size_t prefix=strlen(emulator_dirs[i]);if(plen<=prefix||!eq_n(p,prefix,emulator_dirs[i]))continue;
+        const char*child=p+prefix;const char*slash=strchr(child,'/');size_t len=slash?(size_t)(slash-child):strlen(child);
         if(!eq_n(child,len,"roms")&&!eq_n(child,len,"games")&&!(backend&&!slash))return false;
+        break;
     }
-    /* PPSSPP's private PSP memory stick, assets and state are never indexed. */
-    if(strlen(p)>17&&eq_n(p,17,"switch/ppsspp-nx/")){
-        const char*child=p+17;const char*slash=strchr(child,'/');size_t len=slash?(size_t)(slash-child):strlen(child);
-        if(!eq_n(child,len,"roms")&&!eq_n(child,len,"games")&&!(backend&&!slash))return false;
-    }
+    /* Toronja's documented Checkpoint-compatible backup tree is not a library. */
+    const char*cp="3ds/Checkpoint";size_t cp_len=strlen(cp);
+    if(plen>=cp_len&&eq_n(p,cp_len,cp)&&(!p[cp_len]||p[cp_len]=='/'))return false;
     bool first=true;while(*p){const char*s=strchr(p,'/');size_t n=s?(size_t)(s-p):strlen(p);
         if(!n||p[0]=='.'||p[n-1]==' '||p[n-1]=='.')return false;
         for(size_t i=0;i<n;i++){unsigned char c=(unsigned char)p[i];if(c<32||c==127||c=='\\'||c==':'||c=='"'||c=='<'||c=='>'||c=='|'||c=='?'||c=='*')return false;}
@@ -498,6 +501,13 @@ bool plz_rom_backend_compatible(const PlzRomBackend*b,const PlzRomEntry*e){
        !memchr(e->path,0,sizeof e->path)||e->container!=PLZ_ROM_CONTAINER_NONE||!(b->system_mask&BIT(e->system)))return false;
     const char*ext=extension(e->path);
     return ext_compatible(e->system,ext);
+}
+const char*plz_rom_unavailable_reason(const PlzRomEntry*e){
+    if(e&&e->status==PLZ_ROM_RECOGNIZED){
+        if(e->system==PLZ_ROM_3DS)return "Direct 3DS launch blocked: emulator may migrate saves";
+        if(e->system==PLZ_ROM_PS2)return "Direct PS2 launch unavailable: no verified game argument";
+    }
+    return "No direct backend for this format";
 }
 const char*plz_rom_plan_result_text(PlzRomPlanResult r){
     static const char*names[]={"Experimental handoff ready","Invalid selection","ROM changed or missing","Direct handoff unsupported","Backend not installed","Backend hash mismatch","Loader arguments too long","Verification cancelled"};

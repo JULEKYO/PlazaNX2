@@ -16,7 +16,7 @@ incs.extend(Path(x) for x in os.environ.get('PLZ_GL_HEADERS','').split(':') if x
 with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  d=Path(tmp);exe=d/'graphics'
  stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
- subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-lm','-o',str(exe)],check=True)
+ subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_refresh_selected_nro','-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-lm','-o',str(exe)],check=True)
  (d/'sdmc:/switch').mkdir(parents=True)
  nro=d/'sdmc:/switch/test.nro';data=bytearray(128);data[16:20]=b'NRO0';struct.pack_into('<I',data,24,len(data));nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
  cfg=d/'sdmc:/switch/Plaza-NX2/config'
@@ -115,6 +115,11 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run("rom_psp_content_changed",0);assert gc.read_bytes()==b"BAD";gc.write_bytes(gc_data)
  dolphin.unlink();run("rom_psp_missing",0);gc.unlink()
  reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
+ nc=d/"sdmc:/roms/A Synthetic 3DS.3ds";nc_data=bytearray(2048);nc_data[0x100:0x104]=b"NCSD";struct.pack_into("<I",nc_data,0x104,8);struct.pack_into("<II",nc_data,0x120,1,2);nc.write_bytes(nc_data)
+ run("rom_3ds_disabled",0);assert not prefs.exists() and nc.read_bytes()==nc_data;nc.unlink()
+ disc=d/"sdmc:/roms/A Synthetic PS2.iso";gc_data=bytearray(32*2048);pvd=16*2048;gc_data[pvd:pvd+7]=b"\x01CD001\x01";iso_pair(pvd+80,32);gc_data[pvd+129:pvd+131]=b"\x08\x08";iso_record(pvd+156,b".",20,2048,True);cnf=b"BOOT2 = cdrom0:\\SYN_000.00;1\r\n";iso_record(20*2048,b"SYSTEM.CNF;1",21,len(cnf),False);gc_data[21*2048:21*2048+len(cnf)]=cnf;disc.write_bytes(gc_data)
+ run("rom_ps2_disabled",0);assert not prefs.exists() and disc.read_bytes()==gc_data;disc.unlink()
+ reset("navigation.v1");reset("plz-library.v1")
 
  run('tutorial_reopen',0);run('themegrid',0);assert 'columns=6' in (cfg/'layout.v1').read_text()
  reset('plz-appearance.v1');reset('layout.v1');run('lr_pages',0);assert not (cfg/'plz-appearance.v1').exists()
@@ -137,7 +142,13 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run('folder_back',1);run('folder_resume',1);reset('plz-library.v1');reset('navigation.v1')
  run('launch_rejected',0);assert not (cfg/'navigation.v1').exists();run('launch',1)
  run('search',1)
- for mode in ('browser','diagnostics','access','layout','audio'):run(mode,0)
+ run('browser',0)
+ prior_library={p.name:p.read_bytes() for p in cfg.glob('plz-library.v1*') if p.is_file()}
+ external=d/'sdmc:/AExternal';external.mkdir();manual=external/'Manual.nro';manual.write_bytes(nro.read_bytes())
+ run('browser_selected',0);assert manual.read_bytes()==nro.read_bytes()
+ manual.unlink();external.rmdir();reset('plz-library.v1')
+ for name,payload in prior_library.items():(cfg/name).write_bytes(payload)
+ for mode in ('diagnostics','access','layout','audio'):run(mode,0)
  # Actual native local player UI and playlist save via GLES, synthetic PCM only.
  track=d/"sdmc:/Music/Local test.wav";track.parent.mkdir()
  with wave.open(str(track),"wb") as w:

@@ -55,24 +55,32 @@ Result sslConnectionRead(SslConnection*s,void*buf,u32 cap,u32*out){
  if(!s->response[0]){
   assert(strstr(s->request,"Host: api.github.com\r\n")&&strstr(s->request,"Accept-Encoding: identity\r\n")&&strstr(s->request,"Connection: close\r\n"));assert(!strstr(s->request,"Authorization:"));
   int i=strstr(s->request,"/JULEKYO/")?0:strstr(s->request,"/byizmysh/")?1:2;
-  char json[300];snprintf(json,sizeof json,"{\"tag_name\":\"v2.3\",\"html_url\":\"%s/tag/v2.3\",\"draft\":false,\"prerelease\":false}",plz_update_url((PlzUpdateComponent)i));
-  snprintf(s->response,sizeof s->response,"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\n\r\n%s",strlen(json),json);
+  char json[300];snprintf(json,sizeof json,"{\"tag_name\":\"v2.3\",\"html_url\":\"%s/tag/v2.3\",\"draft\":false,\"prerelease\":false}",(scenario==6||(scenario==7&&i==1))?"https://example.invalid/releases":plz_update_url((PlzUpdateComponent)i));
+  snprintf(s->response,sizeof s->response,"HTTP/1.1 200 OK\r\nContent-Type: %s\r\nContent-Length: %zu\r\n\r\n%s",scenario==5?"text/html":"application/json",strlen(json),json);
  }
  size_t n=strlen(s->response)-s->offset;if(n>7)n=7;if(n>cap)n=cap;memcpy(buf,s->response+s->offset,n);s->offset+=n;*out=(u32)n;return 0;
 }
 int main(void){
  assert(!plz_native_release_start(false,true)&&!plz_native_release_start(true,false));
- for(scenario=0;scenario<5;scenario++){
+ for(scenario=0;scenario<8;scenario++){
   net_open=net_close=ssl_open=ssl_close=contexts=context_close=conns=conn_close=sock_open=sock_close=writes=0;
   atomic_store(&dns_wait,false);atomic_store(&dns_cancelled,false);atomic_store(&cancels,0);
   PlzNativeRelease*t=plz_native_release_start(true,true);assert(t);PlzUpdateCenter c;plz_update_init(&c);bool done=false;u64 begin=armGetSystemTick();
   while(!done&&armGetSystemTick()-begin<5000000000ull){if(scenario==2&&atomic_load(&dns_wait))plz_native_release_cancel(t);u64 ts=armGetSystemTick();done=plz_native_release_tick(t,&c);assert(armGetSystemTick()-ts<50000000);svcSleepThread(10000000);}
-  assert(done);plz_native_release_free(t);
-  for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)if(!scenario)assert(c.row[i].status==PLZ_UPDATE_UNKNOWN_INSTALLED&&!strcmp(c.row[i].latest,"v2.3"));else assert(c.row[i].status==PLZ_UPDATE_ERROR);
+  assert(done);PlzNativeReleaseReport report;plz_native_release_report(t,&report);assert(report.done&&report.stage==PLZ_NR_DONE);
+  if(scenario==0){assert(report.completed==3&&report.start_failure==PLZ_NR_IDLE);for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)assert(report.result[i].outcome==PLZ_NR_OK);}
+  if(scenario==1||scenario==4){assert(report.completed==3);for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)assert(report.result[i].outcome==PLZ_NR_FAILED&&report.result[i].stage==(scenario==1?PLZ_NR_TLS_HANDSHAKE:PLZ_NR_TLS_CONFIG));}
+  if(scenario==2)assert(report.cancel_requested&&report.start_failure==PLZ_NR_DNS&&!report.completed);
+  if(scenario==3)assert(report.start_failure==PLZ_NR_SOCKET_INIT&&!report.completed);
+  if(scenario==5||scenario==6){assert(report.completed==3);for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)assert(report.result[i].outcome==PLZ_NR_FAILED&&report.result[i].stage==(scenario==5?PLZ_NR_HTTP:PLZ_NR_METADATA));}
+  if(scenario==7){assert(report.completed==3&&report.result[0].outcome==PLZ_NR_OK&&report.result[1].outcome==PLZ_NR_FAILED&&report.result[1].stage==PLZ_NR_METADATA&&report.result[2].outcome==PLZ_NR_OK);}
+  plz_native_release_free(t);
+  for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)if(!scenario||(scenario==7&&i!=1))assert(c.row[i].status==PLZ_UPDATE_UNKNOWN_INSTALLED&&!strcmp(c.row[i].latest,"v2.3"));else assert(c.row[i].status==PLZ_UPDATE_ERROR);
   assert(net_open==net_close&&ssl_open==ssl_close&&contexts==context_close&&conns==conn_close&&sock_open==sock_close);
-  if(!scenario)assert(writes==3&&sock_open==3);else assert(!writes);
+  if(!scenario||scenario>=5)assert(writes==3&&sock_open==3);else assert(!writes);
   if(scenario==2)assert(atomic_load(&cancels)>0&&sock_open==0);
   if(scenario==3)assert(!net_close&&!ssl_open);
  }
  puts("PASS native SDK recording: public fixed requests after verified TLS only; certificate/verify failure prevents sends; cancellation of DNS; denied socket ownership not torn down; paired service/connection cleanup");
+ return 0;
 }

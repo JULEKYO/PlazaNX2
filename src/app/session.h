@@ -36,6 +36,9 @@ bool plz_session_discovery_dirty(const PlzSession*session);
 bool plz_session_homebrew_path(PlzSession *session,const char *selected,char *out,size_t cap);
 /* Native rescan invalidates queued generation without waiting on SD I/O. */
 bool plz_session_rescan(PlzSession *session);
+/* Explicit one-file refresh while idle. Retains library and organization. */
+bool plz_session_refresh_selected_nro(PlzSession*,const char*canonical);
+const char*plz_session_selected_nro_path(const PlzSession*);
 /* Bounded known-root refresh, used for startup/resume rather than full SD. */
 bool plz_session_quick_refresh(PlzSession*session);
 /* Begin nonstandard discovery only after a completed quick scan. Native worker

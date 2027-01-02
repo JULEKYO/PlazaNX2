@@ -619,3 +619,21 @@ test-track-tags:
 	python3 tests/test_track_tags.py
 test-track-tags-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_track_tags.py
+
+.PHONY: test-fallback-art
+test-fallback-art:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core src/ui/menu_view.c src/ui/raster.c src/ui/home_toolbar.c src/core/library.c tests/test_fallback_art.c -o $(BUILD)/test_fallback_art
+	./$(BUILD)/test_fallback_art
+test: test-fallback-art
+
+.PHONY: test-native-https-diagnostic
+test-native-https-diagnostic:
+	python3 extras/native-https-lab/direct/test_diagnostic.py
+test: test-native-https-diagnostic
+
+.PHONY: test-album-art test-album-art-sanitize
+test-album-art:
+	python3 tests/test_album_art.py
+test-album-art-sanitize:
+	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_album_art.py

@@ -120,4 +120,4 @@ also supported through the bounded [Vorbis adapter](VORBIS-AUDIO.md).
 
 Bounded original metadata extraction now displays title/artist/album
 from MP3 ID3v2 and native FLAC/Ogg Vorbis comments on the catalog worker.
-See [TRACK-TAGS.md](TRACK-TAGS.md). Embedded art is not yet implemented.
+See [TRACK-TAGS.md](TRACK-TAGS.md). Bounded MP3/FLAC front-cover artwork is provided; see [ALBUM-ART.md](ALBUM-ART.md).

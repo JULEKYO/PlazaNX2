@@ -325,3 +325,33 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
   Embedded album artwork remains unavailable in this milestone; it needs
   a distinct bounded worker and thumbnail lifetime rather than bloating
   every catalog row.
+
+### R52 verification candidates
+
+- Generic missing-art visuals now reflect exact library categories (ordinary
+  NRO, live installed title, NUP inventory/content-only, ROM, archive,
+  cached, unknown) using original vector shapes and explicit NO ART where
+  room permits. Actual user-provided artwork is unchanged; 24 exact
+  supplied-art RGBA comparisons against prior renderer on CPU and Mesa.
+- Genuine Toronja 3DS and SW2PS2 releases were inspected, but direct
+  handoff is intentionally disabled: Toronja's tagged startup may rename
+  its legacy user/save folder and SW2PS2 lacks a content argv contract.
+  Private emulator data traversal excluded, safe explicit ROM subfolders
+  still eligible. No unsupported direct route or save migration.
+- Separate opt-in HTTPS metadata-only diagnostic NRO candidate uses the
+  actual documented TLS worker and fixed three public metadata requests,
+  no network until explicit confirmation, cancel and joined shutdown,
+  truthful stage/failure labels, no download/install/token/config writes.
+  Thirteen synthetic host recording scenarios PASS. Native binary/actual
+  service and remote response still pending.
+- Selected local MP3/FLAC front-cover APIC/PICTURE art: bounded original
+  parser, genuine local PNG/JPEG decode and aspect-preserving thumbnail,
+  background condition-signalled worker with exact generation/stale
+  rejection. Only selected/playing cover, no per-track pixel inflation,
+  no file mutation or network. Real synthetic framebuffer fixture
+  selection/next-playing/exit tested; generic icon when missing.
+- Explicit selected ordinary NRO refresh in safe file browser: actual
+  existing asynchronous scanner receives only confirmed canonical NRO
+  path, no directory walk, validates header/metadata and updates existing
+  library transactionally with identity/favourites/folders preserved.
+  Protected/non-NRO/symlink/invalid entries refused. No new launch route.

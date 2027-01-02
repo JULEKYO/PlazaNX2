@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: ISC
+# Explicit opt-in native diagnostic NRO only; no automatic network on start.
+.DEFAULT_GOAL := all
+ifeq ($(strip $(DEVKITPRO)),)
+$(error Set DEVKITPRO to an official ounce-devkit installation)
+endif
+ifeq ($(wildcard $(DEVKITPRO)/libounce/switch2_rules),)
+$(error Missing official Switch 2 libounce SDK)
+endif
+include $(DEVKITPRO)/libounce/switch2_rules
+CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
+BUILD := build/direct-native-release-diagnostic
+TARGET := $(BUILD)/PlazaNX2-HTTPS-metadata-diagnostic
+ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
+SRC := extras/native-https-lab/direct/native_release.c extras/native-https-lab/direct/http_release.c extras/native-https-lab/direct/release_diagnostic.c src/app/release_check.c src/app/update_center.c
+OBJECTS := $(addprefix $(BUILD)/,$(SRC:.c=.o))
+CPPFLAGS += -I$(DEVKITPRO)/libounce/include -Isrc/app -Iextras/native-https-lab/direct
+CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -Werror -O2 -ffunction-sections -fdata-sections -MMD -MP
+LDFLAGS += $(ARCH) -specs=$(DEVKITPRO)/libounce/switch.specs -Wl,--gc-sections,-Map,$(BUILD)/link.map
+LIBS := -L$(DEVKITPRO)/libounce/lib -lounce
+.PHONY: all clean
+all: $(TARGET).nro
+$(BUILD)/%.o: %.c
+	mkdir -p $(@D)
+	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(TARGET).elf: $(OBJECTS)
+	$(CROSS)gcc $(LDFLAGS) $^ $(LIBS) -o $@
+$(TARGET).nacp:
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/nacptool --create "Plaza HTTPS Diagnostic" "Plaza-NX2" "0.1.0" $@
+$(TARGET).nro: $(TARGET).elf $(TARGET).nacp
+	$(DEVKITPRO)/tools/bin/elf2nro $(TARGET).elf $@ --nacp=$(TARGET).nacp
+clean:
+	rm -rf $(BUILD)
+-include $(OBJECTS:.o=.d)

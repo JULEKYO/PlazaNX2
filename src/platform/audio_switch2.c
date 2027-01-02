@@ -33,7 +33,7 @@ struct PlzAudioDevice {
  PlzLocalCommand local_commands[LOCAL_QUEUE];unsigned local_count;
  bool local_active,local_paused,local_shuffle;PlzLocalRepeat local_repeat;
  PlzLocalResult local_result;size_t local_current;uint64_t local_position,local_duration;
- char local_title[128],local_artist[128],local_album[128];
+ char local_title[128],local_artist[128],local_album[128],local_relative[PLZ_LOCAL_PATH_LIMIT];
 };
 static const char*style_dir(PlzStyle s){static const char*n[]={"Wii","DS","3DS","WiiU","Switch","Switch2"};return (unsigned)s<PLZ_STYLE_COUNT?n[s]:NULL;}
 static const char*event_name(PlzAudioEvent e){static const char*n[]={"select","confirm","back","folder_open","folder_close","page","launch","error","startup"};return (unsigned)e<PLZ_AUDIO_EVENT_COUNT?n[e]:NULL;}
@@ -121,8 +121,8 @@ static void local_status(PlzAudioDevice*d,PlazaAudioMixer*m,PlzLocalPlayer*p,Plz
  mutexLock(&d->lock);
  d->local_active=index!=SIZE_MAX;d->local_current=index<d->queue_count?d->queue_row[index]:SIZE_MAX;d->local_paused=track&&t.paused;d->local_position=track?t.position:0;d->local_duration=track?t.duration:0;
  d->local_result=result;d->local_inflight=false;d->local_shuffle=shuffle;d->local_repeat=repeat;
- if(track){strcpy(d->local_title,track->title);strcpy(d->local_artist,track->artist);strcpy(d->local_album,track->album);}
- else{d->local_title[0]=0;d->local_artist[0]=0;d->local_album[0]=0;}
+ if(track){strcpy(d->local_title,track->title);strcpy(d->local_artist,track->artist);strcpy(d->local_album,track->album);strcpy(d->local_relative,track->relative);}
+ else{d->local_title[0]=0;d->local_artist[0]=0;d->local_album[0]=0;d->local_relative[0]=0;}
  mutexUnlock(&d->lock);
 }
 static bool commands(PlzAudioDevice*d,PlazaAudioMixer*m,PlzMusicResult*selection,PlzLocalPlayer**player,uint64_t*adopted,bool*theme_dirty,PlzLocalResult*local_result,bool*shuffle,PlzLocalRepeat*repeat){
@@ -298,7 +298,7 @@ void plz_audio_device_local_snapshot(PlzAudioDevice*d,size_t first,PlzLocalDevic
  if(!d->catalog_busy){out->catalog.count=visible_count(d);if(d->playlist.selected)out->playlist_missing=d->playlist.count-d->queue_count;}
  out->active=d->local_active;out->paused=d->local_paused;out->current=d->local_current;out->position=d->local_position;out->duration=d->local_duration;
  out->result=d->local_result;out->shuffle=d->local_shuffle;out->repeat=d->local_repeat;
- strcpy(out->title,d->local_title);strcpy(out->artist,d->local_artist);strcpy(out->album,d->local_album);
+ strcpy(out->title,d->local_title);strcpy(out->artist,d->local_artist);strcpy(out->album,d->local_album);strcpy(out->current_relative,d->local_relative);
  if(!d->catalog_busy&&first<visible_count(d)){
   out->first=first;out->count=visible_count(d)-first;if(out->count>PLZ_LOCAL_PAGE)out->count=PLZ_LOCAL_PAGE;
   for(size_t i=0;i<out->count;i++){size_t row=first+i,ci=d->row_catalog[row];

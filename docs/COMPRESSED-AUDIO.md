@@ -43,7 +43,7 @@ not an audio asset. No codec services or accounts required.
   after initial preview stops at the actual decoder failure.
 - Metadata: real bounded ID3v2 (MP3) and Vorbis comments (FLAC) now
   supply title, artist and album; filename fallback if absent/invalid.
-  Embedded artwork remains pending. WAV/Opus existing tags remain supported.
+  Selected MP3/FLAC front-cover artwork is supported; see [ALBUM-ART.md](ALBUM-ART.md). WAV/Opus existing tags remain supported.
   See [TRACK-TAGS.md](TRACK-TAGS.md). Indexed duration is derived
   from real codec and validated geometry. A damaged FLAC that has a valid
   initial frame but a corrupt later frame may still appear in the catalog.

@@ -69,6 +69,8 @@ const PlzRomBackend *plz_rom_backend_at(size_t);
 const PlzRomBackend *plz_rom_backend_find(const char *id);
 bool plz_rom_backend_default_path(const PlzRomBackend*,bool alternate,char*,size_t);
 bool plz_rom_backend_compatible(const PlzRomBackend*,const PlzRomEntry*);
+/* Reason shown when a recognized entry has no compatible direct backend. */
+const char *plz_rom_unavailable_reason(const PlzRomEntry*);
 typedef enum {
    PLZ_ROM_PLAN_OK_EXPERIMENTAL, PLZ_ROM_PLAN_INVALID, PLZ_ROM_PLAN_CONTENT_CHANGED,
    PLZ_ROM_PLAN_UNSUPPORTED, PLZ_ROM_PLAN_BACKEND_MISSING, PLZ_ROM_PLAN_BACKEND_CHANGED,

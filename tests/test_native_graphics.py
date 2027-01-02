@@ -3,14 +3,14 @@
 from pathlib import Path
 import tempfile,subprocess,os,struct,hashlib,re,wave,zlib
 root=Path(__file__).resolve().parents[1]
-src=["src/platform/controller_status_switch2.c","src/ui/controller_status_view.c","src/platform/local_update_view.c","src/updates/local_update.c","src/app/time_capsule.c","src/ui/time_capsule_view.c","src/platform/rom_screen_switch2.c","src/discovery/rom_catalog.c","src/ui/rom_view.c","src/platform/store_worker.c","src/ui/store_view.c","src/addons/addon_package.c","src/addons/hpak_catalog.c","src/platform/switch2_graphics.c","src/app/pc_runtime.c","src/platform/pc_runtime_worker.c","src/ui/pc_runtime_view.c","src/app/session.c","src/app/launch.c","src/app/stream_handoff.c","src/platform/stream_worker.c","src/ui/stream_view.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/compressed_source.c","src/audio/vorbis_source.c","src/audio/track_tags.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/local_playlist.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
+src=["src/platform/controller_status_switch2.c","src/ui/controller_status_view.c","src/platform/local_update_view.c","src/updates/local_update.c","src/app/time_capsule.c","src/ui/time_capsule_view.c","src/platform/rom_screen_switch2.c","src/discovery/rom_catalog.c","src/ui/rom_view.c","src/platform/store_worker.c","src/ui/store_view.c","src/addons/addon_package.c","src/addons/hpak_catalog.c","src/platform/switch2_graphics.c","src/app/pc_runtime.c","src/platform/pc_runtime_worker.c","src/ui/pc_runtime_view.c","src/app/session.c","src/app/launch.c","src/app/stream_handoff.c","src/platform/stream_worker.c","src/ui/stream_view.c","src/app/library_view.c","src/app/navigation_state.c","src/app/home_placement.c","src/app/direct_drag.c","src/app/cartridge.c","src/platform/cartridge_ns.c","src/app/file_browser.c","src/ui/file_browser_view.c","src/app/file_ops.c","src/ui/file_ops_panel.c","src/app/diagnostics.c","src/ui/diagnostics_view.c","src/ui/home_placement_view.c","src/app/organization.c","src/app/brerun_association.c","src/ui/brerun_link_view.c","src/app/installed_titles.c","src/app/system_status.c","src/platform/system_switch2.c","src/app/cpu_metrics.c","src/platform/cpu_metrics_switch2.c","src/platform/pointer_switch2.c","src/platform/hot_reload_switch2.c","src/platform/plugins_switch2.c","src/ui/pointer_input.c","src/platform/audio_switch2.c","src/audio/mixer.c","src/audio/compressed_source.c","src/audio/vorbis_source.c","src/audio/track_tags.c","src/audio/album_art.c","src/platform/album_art_worker.c","src/audio/music_source.c","src/audio/local_player.c","src/audio/local_catalog.c","src/audio/local_playlist.c","src/ui/local_player_view.c","src/audio/preferences.c","src/ui/audio_view.c","src/ui/layout_config.c","src/ui/system_view.c","src/platform/installed_ns.c","src/ui/organization_view.c","src/app/update_center.c","src/app/release_check.c","src/app/release_transport.c","src/ui/update_view.c",
      "src/core/library.c","src/discovery/scan.c","src/discovery/nro_metadata.c","src/discovery/nup_metadata.c","src/core/sha256.c","src/ui/menu_view.c","src/ui/home_toolbar.c",
      "src/ui/appearance.c","src/ui/raster.c","src/ui/raster_worker.c","src/ui/background.c","src/ui/icon_decode.c","src/ui/icon_cache.c","src/ui/icon_override.c","src/ui/accessibility.c","src/ui/developer_overlay.c","src/ui/search_view.c","src/ui/controls.c","src/ui/tutorial.c","src/ui/artwork_cache.c","src/platform/background_worker.c","tests/native_graphics_stub/stub.c"]
 with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -194,6 +194,11 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     dolphin.unlink();run("rom_psp_missing",0,"loads=0 system=0")
     assert gc.read_bytes()==gc_data
     gc.unlink();reset("rom-preferences.bin");reset("navigation.v1");reset("plz-library.v1")
+    nc=d/"sdmc:/roms/A Synthetic 3DS.3ds";nc_data=bytearray(2048);nc_data[0x100:0x104]=b"NCSD";struct.pack_into("<I",nc_data,0x104,8);struct.pack_into("<II",nc_data,0x120,1,2);nc.write_bytes(nc_data)
+    run("rom_3ds_disabled",0,"loads=0 system=0");assert not prefs.exists() and nc.read_bytes()==nc_data;nc.unlink()
+    disc=d/"sdmc:/roms/A Synthetic PS2.iso";gc_data=bytearray(32*2048);pvd=16*2048;gc_data[pvd:pvd+7]=b"\x01CD001\x01";iso_pair(pvd+80,32);gc_data[pvd+129:pvd+131]=b"\x08\x08";iso_record(pvd+156,b".",20,2048,True);cnf=b"BOOT2 = cdrom0:\\SYN_000.00;1\r\n";iso_record(20*2048,b"SYSTEM.CNF;1",21,len(cnf),False);gc_data[21*2048:21*2048+len(cnf)]=cnf;disc.write_bytes(gc_data)
+    run("rom_ps2_disabled",0,"loads=0 system=0");assert not prefs.exists() and disc.read_bytes()==gc_data;disc.unlink()
+    reset("navigation.v1");reset("plz-library.v1")
 
     # Customization through actual Settings, and exact persisted action after restart.
     toolbar=config.parent/"toolbar.v1"
@@ -456,6 +461,13 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("browser",0)
     assert protected.read_bytes()==b"synthetic read-only file" and nro.exists()
     protected.unlink()
+    prior_library={p.name:p.read_bytes() for p in config.parent.glob("plz-library.v1*") if p.is_file()}
+    external=d/"sdmc:/AExternal";external.mkdir();manual=external/"Manual.nro";manual.write_bytes(data)
+    run("browser_selected",0,"SELECTED_NRO explicit browser refresh accepted")
+    assert manual.read_bytes()==data
+    manual.unlink();external.rmdir()
+    reset("plz-library.v1")
+    for name,payload in prior_library.items():(config.parent/name).write_bytes(payload)
     run("diagnostics",0)
     logs=sorted(config.parent.glob("diagnostic-*.txt"))
     assert len(logs)==2 and logs[0].read_bytes().startswith(b"Plaza-NX2"), logs
@@ -480,6 +492,17 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     saved_playlist=(config.parent/"local-playlist.v1").read_bytes()
     assert saved_playlist[:8]==b"PLZLST01" and struct.unpack_from("<III",saved_playlist,8)==(1,1,1)
     assert b"Music/Local test.wav" in saved_playlist and zlib.crc32(saved_playlist[:-4])==struct.unpack_from("<I",saved_playlist,len(saved_playlist)-4)[0]
+    reset("local-playlist.v1")
+    if os.environ.get("PLZ_ALBUM_TEST")=="1":
+        from album_art_fixtures import png,audio
+        art1=d/"album-magenta.png";art2=d/"album-green.png"
+        png(art1,144,96,(255,0,255));png(art2,96,144,(0,255,0))
+        cover1=track.parent/"Album A.flac";cover2=track.parent/"Album B.flac"
+        audio(cover1,"flac",art1,seconds=15);audio(cover2,"flac",art2,seconds=15)
+        before={p:hashlib.sha256(p.read_bytes()).digest() for p in (cover1,cover2)}
+        run("album_player",0,"ALBUM_ART actual selected and playing cover pixels; exit clear")
+        assert before=={p:hashlib.sha256(p.read_bytes()).digest() for p in before}
+        cover1.unlink();cover2.unlink()
     reset("local-playlist.v1")
     run("layout",0,"begins=14 ends=14 loads=0")
     layout_saved=(config.parent/"layout.v1").read_text()

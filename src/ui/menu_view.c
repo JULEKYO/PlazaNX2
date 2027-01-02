@@ -444,10 +444,68 @@ static void custom_dock(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uin
   }else{int border=3+(int)(remaining*2/1000);R(p,q.x,q.y,q.w,q.h,8,focus?accent:card);R(p,q.x+border,q.y+border,q.w-2*border,q.h-2*border,6,card);int side=q.h-8;plz_system_icon_paint(p,v->icon,focus_glyph(l,(PlzRect){q.x+5,q.y+4,side,side},remaining),focus?accent:fg,card,v->available?PLZ_SYS_NORMAL:PLZ_SYS_DISABLED);T(p,q.x+side+8,q.y,q.w-side-13,q.h,17,fg,PLZ_TEXT_CENTER,v->label);}
  }
 }
+/* Original no-art category marks. No title-specific cover, platform logo,
+ * image load or texture allocation. Exact tags originate from the library
+ * kind/freshness, not a title substring or guessed launchability. */
+typedef enum {FALLBACK_UNKNOWN,FALLBACK_NRO,FALLBACK_TITLE,FALLBACK_NUP,FALLBACK_DATA,FALLBACK_ROM,FALLBACK_CACHED,FALLBACK_ARCH,FALLBACK_COUNT} FallbackKind;
+static FallbackKind fallback_kind(const PlzVisualEntry*e){
+ const char*s=e?e->symbol:NULL;if(!s)return FALLBACK_UNKNOWN;
+ if(!strcmp(s,"HB"))return FALLBACK_NRO;
+ if(!strcmp(s,"TITLE"))return FALLBACK_TITLE;
+ if(!strcmp(s,"NUP"))return FALLBACK_NUP;
+ if(!strcmp(s,"NUPDATA"))return FALLBACK_DATA;
+ if(!strcmp(s,"ROM"))return FALLBACK_ROM;
+ if(!strcmp(s,"CACHED"))return FALLBACK_CACHED;
+ if(!strcmp(s,"ARCH"))return FALLBACK_ARCH;
+ return FALLBACK_UNKNOWN;
+}
+static void fallback_rect(const PlzPaint*p,PlzRect g,int x,int y,int w,int h,int radius,uint32_t c){
+ int x0=g.x+x*g.w/48,y0=g.y+y*g.h/48,x1=g.x+(x+w)*g.w/48,y1=g.y+(y+h)*g.h/48;
+ R(p,x0,y0,x1-x0,y1-y0,radius*g.w/48,c);
+}
+static void fallback_glyph(const PlzPaint*p,PlzRect g,FallbackKind k,uint32_t ink,uint32_t base){
+ #define F(x,y,w,h,r,c) fallback_rect(p,g,x,y,w,h,r,c)
+ switch(k){
+ case FALLBACK_NRO: /* Generic terminal window, no code or brand. */
+  F(3,8,42,32,5,ink);F(6,16,36,21,2,base);F(8,11,3,3,1,base);F(13,11,3,3,1,base);
+  F(11,21,5,4,0,ink);F(16,25,5,4,0,ink);F(11,29,5,4,0,ink);F(24,30,12,3,0,ink);break;
+ case FALLBACK_TITLE: /* Generic controller silhouette, not tied to hardware. */
+  F(3,13,42,24,10,ink);F(7,28,12,12,5,ink);F(29,28,12,12,5,ink);
+  F(12,18,4,13,1,base);F(8,22,12,4,1,base);F(28,20,6,6,3,base);F(36,25,5,5,2,base);break;
+ case FALLBACK_NUP:case FALLBACK_DATA: /* Package, data-only mark distinct. */
+  F(6,7,36,34,4,ink);F(9,10,30,28,2,base);F(9,17,30,3,0,ink);F(21,10,6,11,1,ink);
+  if(k==FALLBACK_DATA){F(14,24,20,3,0,ink);F(14,30,20,3,0,ink);}else{F(15,26,18,5,1,ink);}
+  break;
+ case FALLBACK_ROM: /* Generic memory IC with contacts, no console shape. */
+  for(int x=8;x<=36;x+=7){F(x,3,4,8,1,ink);F(x,37,4,8,1,ink);}
+  F(5,9,38,30,4,ink);F(8,12,32,24,2,base);F(13,17,22,14,2,ink);F(16,20,16,8,1,base);break;
+ case FALLBACK_CACHED: /* Stored record / clock indicates not live-verified. */
+  F(5,7,29,35,3,ink);F(8,10,23,29,1,base);F(12,15,15,3,0,ink);F(12,21,10,3,0,ink);
+  F(24,23,21,21,10,ink);F(27,26,15,15,7,base);F(33,28,3,8,1,ink);F(33,33,7,3,1,ink);break;
+ case FALLBACK_ARCH: /* Closed archive box, not a playable game claim. */
+  F(5,9,38,10,3,ink);F(8,20,32,22,3,ink);F(11,23,26,16,1,base);F(19,26,10,4,1,ink);break;
+ default: /* Unclassified record with honest question mark. */
+  F(9,5,30,39,4,ink);F(12,8,24,33,2,base);F(17,14,13,4,1,ink);F(27,18,4,7,0,ink);F(21,24,10,4,1,ink);F(21,28,4,4,0,ink);F(21,35,4,4,1,ink);break;
+ }
+ #undef F
+}
+static void missing_art(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius){
+ static const uint32_t palette[FALLBACK_COUNT]={0x455462,0x315e89,0x225d5e,0x69543b,0x665342,0x604c80,0x53545b,0x42545f};
+ static const char*const labels[FALLBACK_COUNT]={"UNKNOWN","NRO","TITLE","NUP","NUP DATA","ROM","CACHED","ARCHIVE"};
+ FallbackKind k=fallback_kind(e);uint32_t base=palette[k],ink=0xf5f8fc;int side=r.w<r.h?r.w:r.h;
+ R(p,r.x,r.y,r.w,r.h,radius,base);if(side<24)return;
+ bool named=side>=56,large=side>=132;int title_h=named?side/5:0;if(named&&title_h<12)title_h=12;
+ int noart_h=large?side/8:0,caption=named?title_h+noart_h+(large?4:3):0;
+ int area_h=r.h-caption,d=side*(named?55:68)/100;if(d>area_h-4)d=area_h-4;
+ if(d>=8)fallback_glyph(p,(PlzRect){r.x+(r.w-d)/2,r.y+(area_h-d)/2,d,d},k,ink,base);
+ if(named){const char*name=k==FALLBACK_DATA&&side<90?"DATA":labels[k];T(p,r.x+3,r.y+area_h,r.w-6,title_h,side<84?12:16,ink,PLZ_TEXT_CENTER,name);}
+ if(large)T(p,r.x+4,r.y+r.h-noart_h-2,r.w-8,noart_h,12,ink,PLZ_TEXT_CENTER,"NO ART");
+}
 static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius,uint32_t muted){
- uint32_t base=e?e->icon_color:muted;R(p,r.x,r.y,r.w,r.h,radius,base);
- if(e&&e->icon_rgba&&e->icon_w&&e->icon_h&&p->image){p->image(p->ctx,r,radius,e->icon_rgba,e->icon_w,e->icon_h);return;}
+ uint32_t base=e?e->icon_color:muted;
+ if(e&&e->icon_rgba&&e->icon_w&&e->icon_h&&p->image){R(p,r.x,r.y,r.w,r.h,radius,base);p->image(p->ctx,r,radius,e->icon_rgba,e->icon_w,e->icon_h);return;}
  if(e&&e->folder_shape){
+  R(p,r.x,r.y,r.w,r.h,radius,base);
   uint32_t bright=blend(base,0xffffff,120),mid=blend(base,0xffffff,74),dark=blend(base,0x101622,70);
   int x=r.x+r.w/10,y=r.y+r.h/7,w=r.w*8/10,h=r.h*7/10,corner=(r.w<r.h?r.w:r.h)/12;
   if(w<12||h<12)return;
@@ -464,10 +522,7 @@ static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radi
   if(glyph!=PLZ_SYS_FOLDER){int d=(w<h?w:h)/3;plz_system_icon_paint(p,glyph,(PlzRect){x+(w-d)/2,y+h/2,d,d},dark,bright,PLZ_SYS_NORMAL);}
   return;
  }
- /* Honest icon fallback: neutral app/game symbol rather than a pretend cover. */
- R(p,r.x,r.y,r.w,r.h,radius,base);
- bool game=e&&e->kind&&(strstr(e->kind,"title")||strstr(e->kind,"inventory")||strstr(e->kind,"Game"));
- if(r.w>=28&&r.h>=28){int d=(r.w<r.h?r.w:r.h)*55/100;dock_glyph(p,game?PLZ_DOCK_GAMES:PLZ_DOCK_LIBRARY,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},0xffffff,base);}
+ missing_art(p,r,e,radius);
 
 }
 void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p,const char*clock,const char*date,const char*battery){

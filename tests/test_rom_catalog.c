@@ -64,7 +64,7 @@ int main(void){
     write_fixture("roms/test.nds",b,512,640);probe("sdmc:/roms/test.nds",PLZ_ROM_NDS,PLZ_ROM_RECOGNIZED);
     b[0x2c]=0xff;write_fixture("roms/bad.nds",b,512,640);probe("sdmc:/roms/bad.nds",PLZ_ROM_UNKNOWN,PLZ_ROM_MALFORMED);
     memset(b,0,sizeof b);memcpy(b+0x100,"NCSD",4);putle(b+0x104,8);putle(b+0x120,1);putle(b+0x124,2);
-    write_fixture("roms/test.3ds",b,512,2048);probe("sdmc:/roms/test.3ds",PLZ_ROM_3DS,PLZ_ROM_RECOGNIZED);
+    write_fixture("roms/test.3ds",b,512,2048);PlzRomEntry three_ds=probe("sdmc:/roms/test.3ds",PLZ_ROM_3DS,PLZ_ROM_RECOGNIZED);
     memset(b,0,sizeof b);memcpy(b+0x100,"SEGA",4);putbe(b+0x1a4,1023);
     write_fixture("roms/test.bin",b,512,1024);probe("sdmc:/roms/test.bin",PLZ_ROM_GENESIS,PLZ_ROM_RECOGNIZED);
     memset(b,0,sizeof b);write_fixture("roms/random.bin",b,512,1024);probe("sdmc:/roms/random.bin",PLZ_ROM_UNKNOWN,PLZ_ROM_AMBIGUOUS);
@@ -78,7 +78,7 @@ int main(void){
     write_fixture("roms/test.gcm",b,512,0x440);PlzRomEntry gc=probe("sdmc:/roms/test.gcm",PLZ_ROM_GAMECUBE,PLZ_ROM_RECOGNIZED);
     putbe(b+0x18,0x5d1c9ea3u);write_fixture("roms/test-wii.iso",b,512,0x50000);PlzRomEntry wii=probe("sdmc:/roms/test-wii.iso",PLZ_ROM_WII,PLZ_ROM_RECOGNIZED);
     iso("roms/test-ps1.iso",1,false);probe("sdmc:/roms/test-ps1.iso",PLZ_ROM_PS1,PLZ_ROM_RECOGNIZED);
-    iso("roms/test-ps2.iso",2,false);probe("sdmc:/roms/test-ps2.iso",PLZ_ROM_PS2,PLZ_ROM_RECOGNIZED);
+    iso("roms/test-ps2.iso",2,false);PlzRomEntry ps2=probe("sdmc:/roms/test-ps2.iso",PLZ_ROM_PS2,PLZ_ROM_RECOGNIZED);
     iso("roms/test-psp.iso",3,false);PlzRomEntry psp=probe("sdmc:/roms/test-psp.iso",PLZ_ROM_PSP,PLZ_ROM_RECOGNIZED);
     iso("roms/ordinary.iso",0,false);probe("sdmc:/roms/ordinary.iso",PLZ_ROM_UNKNOWN,PLZ_ROM_AMBIGUOUS);
     iso("roms/bad.iso",3,true);probe("sdmc:/roms/bad.iso",PLZ_ROM_UNKNOWN,PLZ_ROM_AMBIGUOUS);
@@ -114,6 +114,10 @@ int main(void){
 #else
     CHECK(plz_rom_backend_count()==12);
 #endif
+    CHECK(!plz_rom_backend_find("toronja-v0.9.37")&&!plz_rom_backend_find("sw2ps2-v1.8.2"));
+    for(size_t i=0;i<plz_rom_backend_count();i++)CHECK(!plz_rom_backend_compatible(plz_rom_backend_at(i),&three_ds)&&!plz_rom_backend_compatible(plz_rom_backend_at(i),&ps2));
+    CHECK(strstr(plz_rom_unavailable_reason(&three_ds),"migrate saves")&&strstr(plz_rom_unavailable_reason(&ps2),"no verified game argument"));
+    CHECK(!strcmp(plz_rom_unavailable_reason(NULL),"No direct backend for this format"));
     const PlzRomBackend*backend=plz_rom_backend_find("ra-fceumm");CHECK(backend&&strlen(backend->sha256)==64);
     PlzRomLaunchPlan plan;CHECK(plz_rom_launch_plan_cancelable(root,&nes,"ra-fceumm","sdmc:/retroarch/cores/fceumm_libretro_libnx.nro",&plan,always_cancel,NULL)==PLZ_ROM_PLAN_CANCELLED);CHECK(!plan.nro[0]&&!plan.argv[0]);CHECK(plz_rom_launch_plan(root,&nes,"ra-mgba","sdmc:/retroarch/cores/mgba_libretro_libnx.nro",&plan)==PLZ_ROM_PLAN_UNSUPPORTED);
     CHECK(plz_rom_launch_plan(root,&nes,"ra-fceumm","sdmc:/retroarch/cores/fceumm_libretro_libnx.nro",&plan)==PLZ_ROM_PLAN_BACKEND_MISSING);
@@ -131,8 +135,20 @@ int main(void){
     CHECK(plz_rom_backend_default_path(dolphin,true,p,sizeof p)&&!strcmp(p,"sdmc:/switch/dolphin-nx2.nro"));
     CHECK(!path_allowed("sdmc:/switch/Dolphin/Wii/title/test.iso",false,false)&&!path_allowed("sdmc:/switch/dolphin/GC/test.gcm",false,false)&&path_allowed("sdmc:/switch/dolphin/Games/test.iso",false,false));
     CHECK(path_allowed("sdmc:/switch/dolphin/dolphin-nx2.nro",false,true)&&!path_allowed("sdmc:/switch/dolphin/Wii/dolphin-nx2.nro",false,true));
+    CHECK(!path_allowed("sdmc:/switch/Toronja/nand/game.3ds",false,false)&&!path_allowed("sdmc:/switch/dekopon/sdmc/title/test.3ds",false,false));
+    CHECK(!path_allowed("sdmc:/switch/sw2ps2/memcards/test.iso",false,false)&&!path_allowed("sdmc:/3DS/Checkpoint/saves/test.3ds",false,false));
+    CHECK(!path_allowed("sdmc:/3ds/Checkpoint",true,false)&&path_allowed("sdmc:/3ds/CheckpointArchive/game.3ds",false,false));
+    CHECK(path_allowed("sdmc:/switch/Toronja/Games/test.3ds",false,false)&&path_allowed("sdmc:/switch/dekopon/roms/test.3ds",false,false)&&path_allowed("sdmc:/switch/sw2ps2/games/test.iso",false,false));
     CHECK(plz_rom_launch_plan(root,&gc,dolphin->id,p,&plan)==PLZ_ROM_PLAN_BACKEND_MISSING&&!plan.nro[0]&&!plan.argv[0]);
     dir("switch");dir("switch/dolphin");memset(b,0,sizeof b);memcpy(b+16,"NRO0",4);write_fixture("switch/dolphin/dolphin-nx2.nro",b,512,512);
+    dir("switch/sw2ps2");dir("switch/sw2ps2/memcards");dir("switch/sw2ps2/games");
+    iso("switch/sw2ps2/memcards/private.iso",2,false);iso("switch/sw2ps2/games/visible.iso",2,false);
+    PlzRomEntry hidden,visible=probe("sdmc:/switch/sw2ps2/games/visible.iso",PLZ_ROM_PS2,PLZ_ROM_RECOGNIZED);
+    CHECK(!plz_rom_probe(root,"sdmc:/switch/sw2ps2/memcards/private.iso",&hidden));
+    const char*provider_root[]={"sdmc:/switch/sw2ps2"};c=plz_rom_catalog_new(root,provider_root,1,16);CHECK(c);
+    while(plz_rom_catalog_step(c,2)==PLZ_ROMSCAN_ACTIVE){}
+    CHECK(plz_rom_catalog_count(c)==1&&plz_rom_catalog_find(c,visible.id)&&plz_rom_catalog_stats(c).excluded>=1);
+    plz_rom_catalog_free(c);
     CHECK(plz_rom_launch_plan(root,&gc,dolphin->id,"sdmc:/switch/dolphin/dolphin-nx2.nro",&plan)==PLZ_ROM_PLAN_BACKEND_CHANGED&&!plan.nro[0]&&!plan.argv[0]);
     CHECK(plz_rom_launch_plan(root,&gc,dolphin->id,"sdmc:/switch/dolphin/dolphin.nro",&plan)==PLZ_ROM_PLAN_INVALID);
     CHECK(make_args(dolphin,"sdmc:/switch/dolphin/dolphin-nx2.nro","sdmc:/roms/Some Game.gcm",&plan)==PLZ_ROM_PLAN_OK_EXPERIMENTAL&&plan.requires_full_application);

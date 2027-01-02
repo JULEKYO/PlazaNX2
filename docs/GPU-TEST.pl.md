@@ -30,3 +30,26 @@ software Mesa nie jest deklaracją FPS konsoli. Jeżeli paczka zawiera
 osobny GPU scale lab lub FTP diagnostic, są to osobne opcjonalne programy.
 Nie uruchamiaj eksperymentalnego FTP poza zaufaną prywatną siecią;
 nie tworzy ani nie udostępnia innych katalogów.
+
+R52: Jeśli zwykła aplikacja NRO nie pojawia się w bibliotece, otwórz
+Settings → Storage → SD File Browser, przejdź do własnego pliku `.nro`,
+naciśnij A (informacje), następnie X / Refresh this NRO po zakończeniu
+bieżącego skanowania. Plaza odczytuje dokładnie ten plik przez istniejący
+worker skanowania, nie skanuje ponownie całej karty. Pokaże konkretny wynik:
+np. brak metadanych, uszkodzony nagłówek, ukryta aplikacja albo zablokowana
+lokalizacja. Poprawny zwykły wpis trafi do biblioteki ze stałą ścieżką;
+dotychczasowe ulubione, foldery i pozycje nie są resetowane. Rejestracja
+nie uruchamia aplikacji i nie zmienia jej plików. Tryb recovery, pliki innych
+formatów, linki symboliczne, prywatne/systemowe ścieżki oraz zbyt długie
+ścieżki loadera nie mają tej opcji. Znak ulubionego pliku .star jest
+obsługiwany, natomiast import znacznika całego folderu wymaga zwykłego
+skanowania. Całkowicie sprawdzony start nadal wymaga testu hardware.
+
+Opcjonalny osobny `PlazaNX2-HTTPS-metadata-diagnostic.nro` (jeżeli
+archiwum go zawiera) sprawdza **wyłącznie metadane** trzech jawnie określonych
+publicznych źródeł. Nie łączy się z siecią przy starcie; dopiero A, a potem
+drugie A potwierdza jedno sprawdzenie. B anuluje, PLUS kończy po zatrzymaniu
+workera. Niczego nie pobiera jako aktualizację, nie instaluje i nie zmienia
+konfiguracji. Nie uruchamiaj testu sieciowego na konsoli pozostającej offline;
+nie jest on wymagany do zaliczenia podstawowego launchera. Test natywnego
+połączenia oraz faktycznej dostępności systemowej usługi nadal oczekuje.
