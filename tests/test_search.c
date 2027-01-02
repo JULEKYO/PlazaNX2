@@ -52,5 +52,32 @@ int main(void){
  assert(plz_search_panel_open(p,v,l));strcpy(p->text,"no match xxxx");assert(plz_library_view_search(v,l,p->text,p->filter)&&v->count==0);paint(p,v,l);
  assert(plz_search_panel_command(p,v,l,PLZ_SEARCH_CLEAR)==PLZ_SEARCH_STAY&&v->count>0);assert(plz_search_panel_touch(p,v,l,660,180)&&p->focus==PLZ_SEARCH_FOCUS_RESULTS);assert(plz_search_panel_pointer_action(p,v,1100,600)==PLZ_SEARCH_POINTER_OPEN&&p->active);assert(plz_search_panel_pointer_action(p,v,690,600)==PLZ_SEARCH_POINTER_BACK);
  assert(plz_search_panel_command(p,v,l,PLZ_SEARCH_ACCEPT)==PLZ_SEARCH_OPEN_SELECTED&&!p->active&&v->kind==PLZ_VIEW_SEARCH);
- free(p);free(v);plz_library_free(l);puts("PASS universal Latin/Polish alias/name/folder search, filters/counts, OS/local recency, append order, keyboard/touch/jump and all six theme paints");
+ /* Protected/private paths and internal emulator resources must stay
+    excluded from every filter, even with aliases, favorites and recency. */
+ plz_library_free(l);l=plz_library_new(32);assert(l);plz_library_view_init(v);
+ const char*blocked[]={"sdmc:/switch/retroarch/cores/fixture_libretro.nro","sdmc:/switch/Tools/save/fixture.nro","sdmc:/kaihen/bin/reload.nsp"};
+ for(size_t i=0;i<sizeof blocked/sizeof*blocked;i++){
+  add(l,blocked[i],"Protected fixture",i==2?PLZ_ARCHIVE_INVENTORY:PLZ_HOME_BREW);
+  assert(plz_entry_alias(l,blocked[i],"Private alias")==PLZ_OK);
+  assert(plz_entry_favourite(l,blocked[i],true)==PLZ_OK);
+  if(i<2)assert(plz_entry_record_launch(l,blocked[i])==PLZ_OK);
+  for(unsigned hide=0;hide<2;hide++){
+   assert(plz_entry_hidden(l,blocked[i],hide!=0)==PLZ_OK);
+   for(unsigned f=0;f<PLZ_SEARCH_FILTER_COUNT;f++){
+    assert(plz_library_view_search(v,l,"Protected fixture",(PlzSearchFilter)f)&&v->count==0);
+    assert(plz_library_view_search(v,l,"Private alias",(PlzSearchFilter)f)&&v->count==0);
+    assert(plz_library_view_search(v,l,"",(PlzSearchFilter)f)&&v->count==0&&v->search_total==0);
+   }
+  }
+ }
+ assert(plz_entry_discover(l,"sdmc:/switch/../invalid.nro","Invalid fixture",PLZ_HOME_BREW)==PLZ_INVALID);
+ assert(plz_entry_discover(l,"sdmc:/switch/invalid.exe","Invalid fixture",PLZ_HOME_BREW)==PLZ_INVALID);
+ const char*allowed="sdmc:/switch/Tools/cores/standalone.nro";add(l,allowed,"Orig 日本語",PLZ_HOME_BREW);
+ assert(plz_entry_alias(l,allowed,"Żółć renamed")==PLZ_OK);
+ assert(plz_library_view_search(v,l,"日本",PLZ_SEARCH_ALL)&&v->count==1);result(v,l,allowed);
+ assert(plz_library_view_search(v,l,"zolc",PLZ_SEARCH_HOMEBREW)&&v->count==1);result(v,l,allowed);
+ assert(plz_entry_hidden(l,allowed,true)==PLZ_OK);
+ assert(plz_library_view_search(v,l,"renamed",PLZ_SEARCH_ALL)&&v->count==0);
+ assert(plz_library_view_search(v,l,"renamed",PLZ_SEARCH_HIDDEN)&&v->count==1);result(v,l,allowed);
+ free(p);free(v);plz_library_free(l);puts("PASS universal Latin/Polish alias/name/folder search, filters/counts, OS/local recency, append order, keyboard/touch/jump, protected-path admission and all six theme paints");
 }

@@ -18,6 +18,9 @@
 #define VISIT_LIMIT 4096u
 #define STEP_CAP 32u
 #define QUEUE_CAP 32u
+#define PLAZA_ROOT "switch/Plaza-NX2"
+#define WORKSPACE_ROOT PLAZA_ROOT "/workspace"
+typedef enum {MK_NONE,MK_OK,MK_EXISTS,MK_DENIED,MK_IO} MkResult;
 typedef struct {DIR*dir;char local[LOCAL_CAP],relative[PLZ_PATH_CAP];PlzBrowserState state;PlzBrowserStats stats;} Iterator;
 static unsigned char fold(unsigned char x){return x>='A'&&x<='Z'?(unsigned char)(x+32):x;}
 static bool prefix(const char*s,const char*p){while(*p){if(!*s||fold((unsigned char)*s++)!=fold((unsigned char)*p++))return false;}return *s==0||*s=='/';}
@@ -42,6 +45,64 @@ static bool resolve_dir(const char*root,const char*rel,char out[LOCAL_CAP]){
   out[used++]='/';out[used]=0;p=slash+1;
  }
  return true;
+}
+/* Only explicit creation of ordinary empty directories inside Plaza's workspace.
+ * No general SD mutation or overwrite; no file payload is opened. */
+static bool workspace_leaf(const char*name){
+ if(!safe_name(name)||strlen(name)>=PLZ_BROWSER_QUERY_CAP||name[0]==' '||plz_inventory_private_relative(name)||plz_inventory_reserved_relative(name))return false;
+ static const char*const blocked[]={"switch","roms","games","keys","nx2-brerun","nx2-relink","iz2s",NULL};
+ for(size_t i=0;blocked[i];i++)if(prefix(name,blocked[i]))return false;
+ for(const unsigned char*p=(const unsigned char*)name;*p;p++)if(!((*p>='a'&&*p<='z')||(*p>='A'&&*p<='Z')||(*p>='0'&&*p<='9')||*p==' '||*p=='_'||*p=='-'))return false;
+ return true;
+}
+static bool workspace_parent(const char*rel){
+ if(prefix(rel,PLAZA_ROOT)&&strlen(rel)==strlen(PLAZA_ROOT))return true;
+ if(!prefix(rel,WORKSPACE_ROOT)||protected_path(rel))return false;
+ const char*part=rel+strlen(WORKSPACE_ROOT);
+ while(*part){
+  if(*part++!='/')return false;
+  const char*slash=strchr(part,'/');size_t n=slash?(size_t)(slash-part):strlen(part);
+  char name[PLZ_BROWSER_QUERY_CAP];if(!n||n>=sizeof name)return false;
+  memcpy(name,part,n);name[n]=0;if(!workspace_leaf(name))return false;
+  if(!slash)break;
+  part=slash;
+ }
+ return true;
+}
+static bool workspace_name(const char*rel,const char*name){
+ if(!workspace_parent(rel))return false;
+ if(strlen(rel)==strlen(PLAZA_ROOT))return !strcmp(name,"workspace");
+ char child[PLZ_PATH_CAP];
+ return workspace_leaf(name)&&combine(child,sizeof child,rel,name)&&!protected_path(child);
+}
+static MkResult workspace_mkdir(const char*root,const char*rel,const char*name){
+ if(!workspace_name(rel,name))return MK_DENIED;
+#if defined(__linux__) && defined(O_DIRECTORY) && defined(O_NOFOLLOW) && !defined(__SWITCH__)
+ /* Walk and anchor each ancestor, never following symlinks. The SD target is
+    FAT, and uses the equivalent fsdev lstat checks below. */
+ int fd=open(root,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+ if(fd<0)return MK_DENIED;
+ const char*part=rel;
+ while(*part){
+  const char*slash=strchr(part,'/');size_t n=slash?(size_t)(slash-part):strlen(part);
+  char component[PLZ_FILE_BROWSER_NAME_CAP];if(!n||n>=sizeof component){close(fd);return MK_DENIED;}
+  memcpy(component,part,n);component[n]=0;
+  if(!safe_name(component)){close(fd);return MK_DENIED;}
+  int next=openat(fd,component,O_RDONLY|O_DIRECTORY|O_NOFOLLOW);
+  close(fd);if(next<0)return MK_DENIED;fd=next;
+  if(!slash)break;
+  part=slash+1;
+ }
+ int result=mkdirat(fd,name,0700),err=errno;close(fd);
+#else
+ char parent[LOCAL_CAP],child[LOCAL_CAP];
+ if(!resolve_dir(root,rel,parent)||!combine(child,sizeof child,parent,name))return MK_DENIED;
+ int result=mkdir(child,0700),err=errno;
+#endif
+ return result==0?MK_OK:err==EEXIST?MK_EXISTS:MK_IO;
+}
+static const char*workspace_result(MkResult r){
+ return r==MK_OK?"Workspace folder created":r==MK_EXISTS?"Name already exists; nothing overwritten":r==MK_DENIED?"Workspace path unavailable or protected":r==MK_IO?"Could not create workspace folder":"Creating workspace folder...";
 }
 static void iter_close(Iterator*i){if(i->dir){closedir(i->dir);i->dir=NULL;}}
 static void iter_open(Iterator*i,const char*root,const char*rel){
@@ -69,12 +130,12 @@ static bool iter_step(Iterator*i,PlzBrowserRow*out){
  i->stats.listed++;return true;
 }
 #ifdef PLZ_BROWSER_ASYNC
-typedef struct {Thread thread;Mutex lock;bool stop;uint64_t generation;char root[ROOT_CAP],desired[PLZ_PATH_CAP];PlzBrowserRow queue[QUEUE_CAP];size_t head,count;PlzBrowserState state;PlzBrowserStats stats;} Worker;
+typedef struct {Thread thread;Mutex lock;bool stop;uint64_t generation;char root[ROOT_CAP],desired[PLZ_PATH_CAP],mkdir_name[PLZ_BROWSER_QUERY_CAP];MkResult mkdir_result;PlzBrowserRow queue[QUEUE_CAP];size_t head,count;PlzBrowserState state;PlzBrowserStats stats;} Worker;
 static void worker_main(void*arg){
  Worker*w=arg;Iterator it={0};uint64_t current=0;unsigned steps=0;
- for(;;){char rel[PLZ_PATH_CAP];mutexLock(&w->lock);bool stop=w->stop;uint64_t generation=w->generation;size_t queued=w->count;if(generation!=current)strcpy(rel,w->desired);mutexUnlock(&w->lock);
+ for(;;){char rel[PLZ_PATH_CAP],name[PLZ_BROWSER_QUERY_CAP];mutexLock(&w->lock);bool stop=w->stop;uint64_t generation=w->generation;size_t queued=w->count;if(generation!=current){strcpy(rel,w->desired);strcpy(name,w->mkdir_name);}mutexUnlock(&w->lock);
   if(stop)break;
-  if(generation!=current){iter_close(&it);current=generation;iter_open(&it,w->root,rel);steps=0;mutexLock(&w->lock);if(w->generation==current&&!w->stop){w->state=it.state;w->stats=it.stats;}mutexUnlock(&w->lock);continue;}
+  if(generation!=current){iter_close(&it);current=generation;MkResult made=*name?workspace_mkdir(w->root,rel,name):MK_NONE;iter_open(&it,w->root,rel);steps=0;mutexLock(&w->lock);if(w->generation==current&&!w->stop){w->state=it.state;w->stats=it.stats;w->mkdir_result=made;}mutexUnlock(&w->lock);continue;}
   if(it.state!=PLZ_BROWSER_LOADING||queued>=QUEUE_CAP){svcSleepThread(2000000);continue;}
   PlzBrowserRow row;bool found=iter_step(&it,&row);mutexLock(&w->lock);
   if(w->generation==current&&!w->stop){if(found&&w->count<QUEUE_CAP){w->queue[(w->head+w->count)%QUEUE_CAP]=row;w->count++;}w->state=it.state;w->stats=it.stats;}
@@ -86,13 +147,15 @@ static Worker*worker_open(const char*root){Worker*w=calloc(1,sizeof*w);if(!w)ret
  if(R_FAILED(threadCreate(&w->thread,worker_main,w,NULL,0x10000,0x2f,-2))){free(w);return NULL;}
  if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);free(w);return NULL;}return w;
 }
-static void worker_request(Worker*w,const char*rel){mutexLock(&w->lock);if(++w->generation==0)w->generation=1;strcpy(w->desired,rel);w->head=w->count=0;w->state=PLZ_BROWSER_LOADING;w->stats=(PlzBrowserStats){0};mutexUnlock(&w->lock);}
+static void worker_request_operation(Worker*w,const char*rel,const char*name){mutexLock(&w->lock);if(++w->generation==0)w->generation=1;strcpy(w->desired,rel);strcpy(w->mkdir_name,name?name:"");w->mkdir_result=MK_NONE;w->head=w->count=0;w->state=PLZ_BROWSER_LOADING;w->stats=(PlzBrowserStats){0};mutexUnlock(&w->lock);}
+static void worker_request(Worker*w,const char*rel){worker_request_operation(w,rel,NULL);}
+static MkResult worker_mkdir_result(Worker*w){mutexLock(&w->lock);MkResult result=w->mkdir_result;mutexUnlock(&w->lock);return result;}
 static bool worker_pop(Worker*w,PlzBrowserRow*out){mutexLock(&w->lock);bool found=w->count!=0;if(found){*out=w->queue[w->head];w->head=(w->head+1)%QUEUE_CAP;w->count--;}mutexUnlock(&w->lock);return found;}
 static void worker_status(Worker*w,PlzBrowserState*state,PlzBrowserStats*stats){mutexLock(&w->lock);*state=w->count?PLZ_BROWSER_LOADING:w->state;*stats=w->stats;mutexUnlock(&w->lock);}
 static void worker_close(Worker*w){if(!w)return;mutexLock(&w->lock);w->stop=true;w->head=w->count=0;mutexUnlock(&w->lock);(void)threadWaitForExit(&w->thread);(void)threadClose(&w->thread);free(w);}
 #endif
 struct PlzFileBrowser{
- char root[ROOT_CAP],relative[PLZ_PATH_CAP],shown_path[PLZ_PATH_CAP+6],notice[128],discovery[160];bool discovery_action;PlzBrowserRow*rows,info;bool showing_info,sorted,editing;size_t count,selected,view_count,key;uint16_t visible[PLZ_FILE_BROWSER_LIMIT];
+ char root[ROOT_CAP],relative[PLZ_PATH_CAP],shown_path[PLZ_PATH_CAP+6],notice[128],discovery[160];bool discovery_action;PlzBrowserRow*rows,info;bool showing_info,sorted,editing,creating,confirming,mkdir_pending;size_t count,selected,view_count,key;uint16_t visible[PLZ_FILE_BROWSER_LIMIT];
  char query[PLZ_BROWSER_QUERY_CAP],draft[PLZ_BROWSER_QUERY_CAP];PlzBrowserFilter filter;PlzBrowserSort sort;PlzBrowserState state;PlzBrowserStats stats;
 #ifdef PLZ_BROWSER_ASYNC
  Worker*worker;
@@ -114,8 +177,8 @@ static void sort_rows(PlzFileBrowser*b){char selected[PLZ_FILE_BROWSER_NAME_CAP]
 static void finalize(PlzFileBrowser*b){if(b->sorted||b->state==PLZ_BROWSER_LOADING)return;b->sorted=true;sort_rows(b);}
 static void append_row(PlzFileBrowser*b,const PlzBrowserRow*r){if(b->count>=PLZ_FILE_BROWSER_LIMIT)return;size_t i=b->count++;b->rows[i]=*r;if(matches(b,r))b->visible[b->view_count++]=(uint16_t)i;}
 static bool navigate(PlzFileBrowser*b,const char*rel){
- if(!b||!rel||strlen(rel)>=PLZ_PATH_CAP||protected_path(rel))return false;
- strcpy(b->relative,rel);snprintf(b->shown_path,sizeof b->shown_path,"sdmc:/%s",rel);b->notice[0]=0;b->showing_info=b->sorted=false;b->count=b->view_count=b->selected=0;b->query[0]=b->draft[0]=0;b->editing=false;b->filter=PLZ_BROWSER_FILTER_ALL;b->stats=(PlzBrowserStats){0};b->state=PLZ_BROWSER_LOADING;
+ if(!b||b->mkdir_pending||!rel||strlen(rel)>=PLZ_PATH_CAP||protected_path(rel))return false;
+ strcpy(b->relative,rel);snprintf(b->shown_path,sizeof b->shown_path,"sdmc:/%s",rel);b->notice[0]=0;b->showing_info=b->sorted=false;b->count=b->view_count=b->selected=0;b->query[0]=b->draft[0]=0;b->editing=b->creating=b->confirming=false;b->filter=PLZ_BROWSER_FILTER_ALL;b->stats=(PlzBrowserStats){0};b->state=PLZ_BROWSER_LOADING;
 #ifdef PLZ_BROWSER_ASYNC
  if(!b->worker){b->worker=worker_open(b->root);if(!b->worker){b->state=PLZ_BROWSER_UNAVAILABLE;return false;}if(*rel)worker_request(b->worker,rel);}
  else worker_request(b->worker,rel);
@@ -143,6 +206,7 @@ void plz_file_browser_tick(PlzFileBrowser*b,unsigned budget){if(!b||b->state!=PL
  if(!b->worker)return;
  PlzBrowserRow row;while(budget--&&worker_pop(b->worker,&row))append_row(b,&row);
  worker_status(b->worker,&b->state,&b->stats);
+ if(b->mkdir_pending){MkResult made=worker_mkdir_result(b->worker);if(made!=MK_NONE){b->mkdir_pending=false;snprintf(b->notice,sizeof b->notice,"%s",workspace_result(made));}}
 #else
  while(budget--&&b->iter.state==PLZ_BROWSER_LOADING){PlzBrowserRow row;if(iter_step(&b->iter,&row))append_row(b,&row);}
  b->state=b->iter.state;b->stats=b->iter.stats;
@@ -186,12 +250,59 @@ void plz_file_browser_sort_step(PlzFileBrowser*b,int d){if(!b||!d||b->showing_in
 const char*plz_file_browser_filter_name(PlzBrowserFilter f){static const char*const n[]={"All items","Folders","Files"};return (unsigned)f<PLZ_BROWSER_FILTER_COUNT?n[f]:n[0];}
 const char*plz_file_browser_sort_name(PlzBrowserSort f){static const char*const n[]={"Name A-Z","Name Z-A","Largest first","Newest first"};return (unsigned)f<PLZ_BROWSER_SORT_COUNT?n[f]:n[0];}
 static const char*const keys[PLZ_BROWSER_KEY_COUNT]={"A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9",".","_","-","Space","(",")","[","]","'","Clear","Erase","Done"};
-bool plz_file_browser_search_open(PlzFileBrowser*b){if(!b||b->showing_info)return false;b->editing=true;b->key=0;strcpy(b->draft,b->query);return true;}
+bool plz_file_browser_search_open(PlzFileBrowser*b){if(!b||b->showing_info||b->editing||b->mkdir_pending)return false;b->editing=true;b->key=0;strcpy(b->draft,b->query);return true;}
 bool plz_file_browser_search_active(const PlzFileBrowser*b){return b&&b->editing;}
 size_t plz_file_browser_search_key(const PlzFileBrowser*b){return b?b->key:0;}
 const char*plz_file_browser_search_draft(const PlzFileBrowser*b){return b?b->draft:"";}
 const char*plz_file_browser_key_name(size_t key){return key<PLZ_BROWSER_KEY_COUNT?keys[key]:"";}
-void plz_file_browser_search_move(PlzFileBrowser*b,int dx,int dy){if(!b||!b->editing)return;size_t k=b->key;if(dx<0&&k%PLZ_BROWSER_KEY_COLS)k--;else if(dx>0&&k%PLZ_BROWSER_KEY_COLS+1<PLZ_BROWSER_KEY_COLS)k++;if(dy<0&&k>=PLZ_BROWSER_KEY_COLS)k-=PLZ_BROWSER_KEY_COLS;else if(dy>0&&k+PLZ_BROWSER_KEY_COLS<PLZ_BROWSER_KEY_COUNT)k+=PLZ_BROWSER_KEY_COLS;b->key=k;}
-void plz_file_browser_search_backspace(PlzFileBrowser*b){if(b&&b->editing){size_t n=strlen(b->draft);if(n){do n--;while(n&&((unsigned char)b->draft[n]&0xc0)==0x80);b->draft[n]=0;}}}
-void plz_file_browser_search_done(PlzFileBrowser*b,bool apply){if(b&&b->editing){if(apply)(void)plz_file_browser_set_query(b,b->draft);b->editing=false;}}
-void plz_file_browser_search_press(PlzFileBrowser*b,size_t key){if(!b||!b->editing||key>=PLZ_BROWSER_KEY_COUNT)return;b->key=key;if(key==45)b->draft[0]=0;else if(key==46)plz_file_browser_search_backspace(b);else if(key==47)plz_file_browser_search_done(b,true);else{size_t n=strlen(b->draft);if(n+1<sizeof b->draft){b->draft[n]=key==39?' ':keys[key][0];b->draft[n+1]=0;}}}
+void plz_file_browser_search_move(PlzFileBrowser*b,int dx,int dy){if(!b||!b->editing||b->confirming)return;size_t k=b->key;if(dx<0&&k%PLZ_BROWSER_KEY_COLS)k--;else if(dx>0&&k%PLZ_BROWSER_KEY_COLS+1<PLZ_BROWSER_KEY_COLS)k++;if(dy<0&&k>=PLZ_BROWSER_KEY_COLS)k-=PLZ_BROWSER_KEY_COLS;else if(dy>0&&k+PLZ_BROWSER_KEY_COLS<PLZ_BROWSER_KEY_COUNT)k+=PLZ_BROWSER_KEY_COLS;b->key=k;}
+void plz_file_browser_search_backspace(PlzFileBrowser*b){if(b&&b->editing&&!b->confirming){size_t n=strlen(b->draft);if(n){do n--;while(n&&((unsigned char)b->draft[n]&0xc0)==0x80);b->draft[n]=0;}}}
+bool plz_file_browser_workspace_here(const PlzFileBrowser*b){return b&&workspace_parent(b->relative);}
+bool plz_file_browser_workspace_exists(const PlzFileBrowser*b){
+ if(!b||strlen(b->relative)!=strlen(PLAZA_ROOT)||!workspace_parent(b->relative))return false;
+ for(size_t i=0;i<b->count;i++)if(b->rows[i].kind==PLZ_BROWSER_FOLDER&&prefix(b->rows[i].name,"workspace"))return true;
+ return false;
+}
+bool plz_file_browser_workspace_pending(const PlzFileBrowser*b){return b&&b->mkdir_pending;}
+bool plz_file_browser_creating(const PlzFileBrowser*b){return b&&b->editing&&b->creating;}
+bool plz_file_browser_create_confirming(const PlzFileBrowser*b){return plz_file_browser_creating(b)&&b->confirming;}
+bool plz_file_browser_create_name_valid(const PlzFileBrowser*b){return plz_file_browser_creating(b)&&workspace_name(b->relative,b->draft);}
+bool plz_file_browser_workspace_open(PlzFileBrowser*b){
+ if(!b||b->showing_info||b->editing||b->mkdir_pending)return false;
+ if(!workspace_parent(b->relative))return navigate(b,PLAZA_ROOT);
+ if(b->state!=PLZ_BROWSER_READY&&b->state!=PLZ_BROWSER_TRUNCATED)return false;
+ if(plz_file_browser_workspace_exists(b)){
+  for(size_t i=0;i<b->count;i++)if(b->rows[i].kind==PLZ_BROWSER_FOLDER&&prefix(b->rows[i].name,"workspace")){
+   char next[PLZ_PATH_CAP];return combine(next,sizeof next,b->relative,b->rows[i].name)&&navigate(b,next);
+  }
+ }
+ b->editing=b->creating=true;b->confirming=false;b->key=0;b->draft[0]=0;
+ if(strlen(b->relative)==strlen(PLAZA_ROOT)){strcpy(b->draft,"workspace");b->confirming=true;}
+ return true;
+}
+static void workspace_commit(PlzFileBrowser*b){
+ char name[PLZ_BROWSER_QUERY_CAP];strcpy(name,b->draft);
+ b->editing=b->creating=b->confirming=false;
+#ifdef PLZ_BROWSER_ASYNC
+ if(!b->worker){snprintf(b->notice,sizeof b->notice,"Workspace worker unavailable");return;}
+ b->mkdir_pending=true;b->state=PLZ_BROWSER_LOADING;b->count=b->selected=b->view_count=0;b->sorted=false;
+ b->query[0]=0;b->filter=PLZ_BROWSER_FILTER_ALL;b->stats=(PlzBrowserStats){0};
+ snprintf(b->notice,sizeof b->notice,"%s",workspace_result(MK_NONE));worker_request_operation(b->worker,b->relative,name);
+#else
+ MkResult result=workspace_mkdir(b->root,b->relative,name);
+ char rel[PLZ_PATH_CAP];strcpy(rel,b->relative);(void)navigate(b,rel);
+ snprintf(b->notice,sizeof b->notice,"%s",workspace_result(result));
+#endif
+}
+void plz_file_browser_search_done(PlzFileBrowser*b,bool apply){
+ if(!b||!b->editing)return;
+ if(b->creating){
+  if(!apply){b->editing=b->creating=b->confirming=false;return;}
+  if(!workspace_name(b->relative,b->draft))return;
+  if(!b->confirming){b->confirming=true;return;}
+  workspace_commit(b);return;
+ }
+ if(apply)(void)plz_file_browser_set_query(b,b->draft);
+ b->editing=false;
+}
+void plz_file_browser_search_press(PlzFileBrowser*b,size_t key){if(!b||!b->editing||key>=PLZ_BROWSER_KEY_COUNT)return;if(b->confirming){plz_file_browser_search_done(b,true);return;}b->key=key;if(key==45)b->draft[0]=0;else if(key==46)plz_file_browser_search_backspace(b);else if(key==47)plz_file_browser_search_done(b,true);else{size_t n=strlen(b->draft);if(n+1<sizeof b->draft){b->draft[n]=key==39?' ':keys[key][0];b->draft[n+1]=0;}}}

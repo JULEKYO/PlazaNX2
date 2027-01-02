@@ -296,6 +296,15 @@ $(BUILD)/test_controls_tutorial: src/ui/controls.c src/ui/tutorial.c src/ui/menu
 $(BUILD)/test_search: src/core/library.c src/app/library_view.c src/app/virtual_apps.c src/ui/search_view.c src/ui/menu_view.c src/ui/raster.c tests/test_search.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui src/core/library.c src/app/library_view.c src/app/virtual_apps.c src/ui/search_view.c src/ui/menu_view.c src/ui/raster.c tests/test_search.c  -o $@
+# Search path CPU profile with synthetic 500 / 4096 entry fixtures.
+.PHONY: bench-search-rebuild
+bench-search-rebuild: $(BUILD)/bench_search_rebuild
+	./$(BUILD)/bench_search_rebuild
+$(BUILD)/bench_search_rebuild: src/core/library.c src/app/library_view.c src/app/virtual_apps.c src/ui/search_view.c src/ui/menu_view.c src/ui/raster.c tests/bench_search_rebuild.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery -Isrc/ui $^ -o $@
+
+
 $(BUILD)/test_virtual_folders: src/core/library.c src/app/library_view.c src/app/virtual_apps.c src/app/organization.c tests/test_virtual_folders.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/virtual_apps.c src/app/organization.c tests/test_virtual_folders.c  -o $@
@@ -474,7 +483,7 @@ $(BUILD)/test_pc_runtime: $(PC_RUNTIME_CORE) tests/test_pc_runtime.c
 	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/core -Isrc/discovery $^ -o $@
 $(BUILD)/test_pc_runtime_worker: $(PC_RUNTIME_CORE) src/platform/pc_runtime_worker.c src/ui/pc_runtime_view.c src/ui/menu_view.c tests/test_pc_runtime_worker.c
 	@mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -pthread -Itests/native_graphics_stub -Itests -Isrc/app -Isrc/core -Isrc/discovery -Isrc/platform -Isrc/ui $^ -o $@
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -pthread -Itests/native_graphics_stub -Itests -Isrc/app -Isrc/core -Isrc/discovery -Isrc/platform -Isrc/ui $(filter %.c,$^) -o $@
 
 $(BUILD)/test_time_capsule: src/app/time_capsule.c src/app/museum_articles.c src/ui/time_capsule_view.c src/ui/museum_media.c src/ui/icon_decode.c tests/test_time_capsule.c
 	@mkdir -p $(BUILD)
@@ -792,3 +801,13 @@ bench-scan-identity:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_ASYNC_SCAN_HOST_TEST -Itests/native_graphics_stub -Isrc/core -Isrc/discovery -Isrc/app -Isrc/ui src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/ui/artwork_cache.c src/ui/icon_override.c tests/bench_scan_identity.c -Wl,--wrap=opendir,--wrap=fdopendir,--wrap=open,--wrap=fread,--wrap=plz_nro_metadata_read -o $(BUILD)/bench_scan_identity
 	./$(BUILD)/bench_scan_identity
+
+# Public website links only; no account state or provider connection.
+.PHONY: test-official-login-help
+test: test-official-login-help
+test-official-login-help: $(BUILD)/test_official_login_help
+	python3 tests/test_official_login_help.py ./$(BUILD)/test_official_login_help
+$(BUILD)/test_official_login_help: $(PC_RUNTIME_CORE) src/platform/pc_runtime_worker.c src/ui/pc_runtime_view.c src/ui/menu_view.c tests/test_official_login_help.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -pthread -Itests/native_graphics_stub -Itests -Isrc/app -Isrc/core -Isrc/discovery -Isrc/platform -Isrc/ui $(filter %.c,$^) -o $@
+$(BUILD)/test_official_login_help $(BUILD)/test_pc_runtime_worker: src/ui/official_login_qr.h

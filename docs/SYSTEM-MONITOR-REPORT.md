@@ -1,0 +1,9 @@
+# System Monitor test report
+
+System Monitor is a standalone read-only snapshot of the workload before the app was opened. Navigate the launcher at normal hardware clocks, perform the workload under test, then open System Monitor. The frame distribution and recent 120 accepted frame intervals are frozen at opening. Reopen to capture a new workload.
+
+Use **X** or the visible **Export report** button (touch or mouse). A normal **A** press does not write a report. Export uses the existing Plaza diagnostics writer and creates a new `diagnostic-NNN.txt` only in `switch/Plaza-NX2/config`. Existing files are never overwritten. No user save, application identity, title, credential, account, private path or arbitrary external error text is included. This action neither starts another service nor changes configuration. There may be up to 128 numbered reports; if they are all present, the app reports that the destination is full.
+
+The report includes the summary percentiles, average and 1% low FPS, slow-frame counts, the chronological recent interval history in microseconds, and available captured per-core system idle-counter-derived measurements, GPU elapsed timer-query values, and temperature sensors. Unsupported, stale or not sampled hardware readings remain N/A. A GPU elapsed query is not utilization. CPU values describe permitted sampled cores and not per-process usage. CPU/thermal/GPU sampling currently depends on the existing optional performance sampling setting; enable it before the workload if those readings are needed. No additional privileges are requested.
+
+The host regression uses recorded input and synthetic timing data, plus a real Mesa/GLES render route. It validates control paths, report bounds, naming collisions, redaction and lack of unintended file modification. It does not establish hardware sensor availability, console FPS or the 60 FPS target. Those require physical Switch 2 acceptance.

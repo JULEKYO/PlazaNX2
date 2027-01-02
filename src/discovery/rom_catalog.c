@@ -547,7 +547,7 @@ PlzRomPlanResult plz_rom_launch_plan(const char*root,const PlzRomEntry*e,const c
 
 #include "config_replace.h"
 #define PREF_HASH_CAP 8192u
-struct PlzRomPreferences{PlzRomPreference*items;uint16_t*slots;size_t n,cap;};
+struct PlzRomPreferences{PlzRomPreference*items;uint16_t*slots;size_t n,cap;PlzRomSystem remembered_console;};
 static void pref_clear(PlzRomPreferences*p){free(p->items);free(p->slots);memset(p,0,sizeof *p);}
 PlzRomPreferences*plz_rom_preferences_new(void){return calloc(1,sizeof(PlzRomPreferences));}
 void plz_rom_preferences_free(PlzRomPreferences*p){if(p){pref_clear(p);free(p);}}
@@ -567,6 +567,7 @@ static PlzRomPrefResult pref_get(PlzRomPreferences*p,const char*id,bool create,P
 PlzRomPreferences*plz_rom_preferences_clone(const PlzRomPreferences*p){
     if(!p)return NULL;
     PlzRomPreferences*copy=plz_rom_preferences_new();if(!copy)return NULL;
+    copy->remembered_console=p->remembered_console;
     for(size_t i=0;i<p->n;i++){PlzRomPreference*a;if(pref_get(copy,p->items[i].id,true,&a)!=PLZ_ROM_PREF_OK){plz_rom_preferences_free(copy);return NULL;}*a=p->items[i];}
     return copy;
 }
@@ -592,7 +593,13 @@ PlzRomPrefResult plz_rom_preference_unlink(PlzRomPreferences*p,const char*id,boo
     if(!confirmed)return PLZ_ROM_PREF_CANCELLED;
     PlzRomPreference*a=NULL;PlzRomPrefResult r=pref_get(p,id,false,&a);if(r==PLZ_ROM_PREF_OK&&a){a->backend_id[0]=0;a->backend_path[0]=0;pref_prune(p,a);}return r;
 }
-#define PREF_MAGIC "PLZROM01"
+PlzRomSystem plz_rom_preference_console(const PlzRomPreferences*p){return p?p->remembered_console:PLZ_ROM_UNKNOWN;}
+PlzRomPrefResult plz_rom_preference_remember_console(PlzRomPreferences*p,PlzRomSystem system){
+    if(!p||system<PLZ_ROM_UNKNOWN||system>=PLZ_ROM_SYSTEM_COUNT)return PLZ_ROM_PREF_INVALID;
+    p->remembered_console=system;return PLZ_ROM_PREF_OK;
+}
+#define PREF_MAGIC_V1 "PLZROM01"
+#define PREF_MAGIC "PLZROM02"
 #define PREF_NAME "rom-preferences.bin"
 #define PREF_RECORD (64u+1u+48u+PLZ_ROM_PATH_CAP)
 static bool pref_paths(const char*dir,char paths[4][ROM_HOST_CAP]){
@@ -608,8 +615,10 @@ static PlzRomPrefResult pref_read(const char*path,PlzRomPreferences*out){
     PlzReplaceState state=plz_config_file_state(path);if(state!=PLZ_REPLACE_VALID)return state==PLZ_REPLACE_MISSING?PLZ_ROM_PREF_MISSING:state==PLZ_REPLACE_IO?PLZ_ROM_PREF_IO:PLZ_ROM_PREF_INVALID;
     FILE*f=fopen(path,"rb");if(!f)return PLZ_ROM_PREF_IO;
     PlzSha256 h;plz_sha256_init(&h);unsigned char head[12],record[PREF_RECORD],digest[32],expected[32];PlzRomPrefResult result=PLZ_ROM_PREF_INVALID;
-    if(!read_hash(f,&h,head,sizeof head)||memcmp(head,PREF_MAGIC,8))goto close;
+    if(!read_hash(f,&h,head,sizeof head))goto close;
+    bool legacy=!memcmp(head,PREF_MAGIC_V1,8);if(!legacy&&memcmp(head,PREF_MAGIC,8))goto close;
     uint32_t count=le32(head+8);if(count>PLZ_ROM_PREFS_MAX)goto close;
+    if(!legacy){unsigned char console;if(!read_hash(f,&h,&console,1)||console>=PLZ_ROM_SYSTEM_COUNT)goto close;out->remembered_console=(PlzRomSystem)console;}
     for(uint32_t i=0;i<count;i++){
         if(!read_hash(f,&h,record,sizeof record))goto close;
         char id[65];memcpy(id,record,64);id[64]=0;
@@ -644,9 +653,10 @@ PlzRomPrefResult plz_rom_preferences_save(const PlzRomPreferences*p,const char*d
     if(state!=PLZ_REPLACE_VALID)return state==PLZ_REPLACE_INVALID?PLZ_ROM_PREF_INVALID:PLZ_ROM_PREF_IO;
     int fd=open(paths[2],O_WRONLY|O_CREAT|O_EXCL,0600);if(fd<0)return PLZ_ROM_PREF_IO;
     FILE*f=fdopen(fd,"wb");if(!f){close(fd);return PLZ_ROM_PREF_IO;}
-    PlzSha256 h;plz_sha256_init(&h);unsigned char head[12],record[PREF_RECORD],digest[32];memcpy(head,PREF_MAGIC,8);
+    PlzSha256 h;plz_sha256_init(&h);unsigned char head[12],record[PREF_RECORD],digest[32];memcpy(head,p->remembered_console==PLZ_ROM_UNKNOWN?PREF_MAGIC_V1:PREF_MAGIC,8);
     uint32_t count=(uint32_t)p->n;for(unsigned i=0;i<4;i++)head[8+i]=(unsigned char)(count>>(8*i));
-    bool ok=write_hash(f,&h,head,sizeof head);
+    unsigned char console=(unsigned char)p->remembered_console;
+    bool ok=write_hash(f,&h,head,sizeof head)&&(console==PLZ_ROM_UNKNOWN||write_hash(f,&h,&console,1));
     for(size_t i=0;ok&&i<p->n;i++){
         const PlzRomPreference*a=&p->items[i];memset(record,0,sizeof record);memcpy(record,a->id,64);record[64]=(unsigned char)((a->favourite?1:0)|(a->pinned?2:0));memcpy(record+65,a->backend_id,strlen(a->backend_id));memcpy(record+65+48,a->backend_path,strlen(a->backend_path));ok=write_hash(f,&h,record,sizeof record);
     }

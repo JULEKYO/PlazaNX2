@@ -166,6 +166,7 @@ static PlzRomScreenResult list_action(PlzRomScreen*s,PlzRomViewAction a){
     case PLZ_ROM_VIEW_BACK:return PLZ_ROM_SCREEN_BACK;
     case PLZ_ROM_VIEW_SEARCH:begin_keyboard(s,true);break;
     case PLZ_ROM_VIEW_REFRESH:scan_refresh(s);break;
+    case PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED:request_save(s);break;
     case PLZ_ROM_VIEW_SAVE_REQUIRED:s->change_pending=true;s->pins_dirty=true;break;
     case PLZ_ROM_VIEW_ASSOCIATE:if(s->prefs_loaded)(void)pick(s,plz_rom_view_selected(s->view));break;
     case PLZ_ROM_VIEW_ENTRY:{

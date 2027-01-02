@@ -6,7 +6,7 @@
 static const PlzVirtualApp apps[]={
  {PLZ_VAPP_MUSIC,"music","Plaza Music","Local audio library and playlist",PLZ_VAPP_ROUTE_PLAYER},
  {PLZ_VAPP_HISTORY,"history","Time Capsule","Offline museum archive",PLZ_VAPP_ROUTE_HISTORY},
- {PLZ_VAPP_FILES,"files","File Manager","Read-only SD file browser",PLZ_VAPP_ROUTE_FILE_BROWSER},
+ {PLZ_VAPP_FILES,"files","File Manager","SD browser and private workspace",PLZ_VAPP_ROUTE_FILE_BROWSER},
  {PLZ_VAPP_MONITOR,"monitor","System Monitor","Read-only measured system diagnostics",PLZ_VAPP_ROUTE_DIAGNOSTICS},
  {PLZ_VAPP_STORE,"store","Homebrew Store","Offline independent and local metadata catalogs",PLZ_VAPP_ROUTE_STORE_CATALOG},
  {PLZ_VAPP_THEMES,"themes","Theme Studio","Live layout previews and local appearance editor",PLZ_VAPP_ROUTE_THEME_ASSETS},

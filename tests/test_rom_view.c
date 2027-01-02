@@ -61,6 +61,23 @@ int main(void){
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT)==PLZ_ROM_VIEW_CHANGED);
     for(int style=PLZ_WII;style<PLZ_STYLE_COUNT;style++)plz_rom_view_paint(v,&paint,(PlzStyle)style,NULL);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_CANCEL)==PLZ_ROM_VIEW_BACK);
+    plz_rom_view_show_apps(v);
+    while(plz_rom_view_index(v)>0)CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_UP)==PLZ_ROM_VIEW_CHANGED);
+    for(int i=0;i<3;i++)CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_DOWN)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_console_focus(v)==PLZ_ROM_NES);
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE)==PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED);
+    CHECK(plz_rom_view_remembered_console(v)==PLZ_ROM_NES);
+    for(int style=PLZ_WII;style<PLZ_STYLE_COUNT;style++)plz_rom_view_paint(v,&paint,(PlzStyle)style,NULL);
+    PlzRomView*restored=plz_rom_view_new(c,p);CHECK(restored&&plz_rom_view_console_focus(restored)==PLZ_ROM_NES);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_count(restored)==50);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_CANCEL)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_touch(restored,900,480)==PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED);
+    CHECK(plz_rom_view_remembered_console(restored)==PLZ_ROM_UNKNOWN);
+    CHECK(plz_rom_view_touch(restored,900,480)==PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED);
+    PlzRomPreferences*empty=plz_rom_preferences_new();PlzRomView*deferred=plz_rom_view_new(c,empty);
+    CHECK(deferred&&plz_rom_view_console_focus(deferred)==PLZ_ROM_UNKNOWN);
+    CHECK(plz_rom_view_rebind(deferred,c,p,st)&&plz_rom_view_console_focus(deferred)==PLZ_ROM_NES);
+    plz_rom_view_free(deferred);plz_rom_preferences_free(empty);plz_rom_view_free(restored);
     plz_rom_view_free(v);plz_rom_preferences_free(p);plz_rom_catalog_free(c);
     printf("ROM view: %u assertions, %u bounded rectangles, %u bounded labels, six theme paints\n",checks,rects,labels);return 0;
 }

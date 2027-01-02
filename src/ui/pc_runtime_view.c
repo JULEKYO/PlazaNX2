@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: ISC */
 #include "pc_runtime_view.h"
+#include "official_login_qr.h"
 #include <stdio.h>
 #include <string.h>
 #define SHOW_COUNT PLZ_RUNTIME_USER_PORT
 #define CENTER_STREAM ((unsigned)SHOW_COUNT)
 #define CENTER_DESKTOP (CENTER_STREAM+1u)
-#define CENTER_COUNT (CENTER_DESKTOP+1u)
+#define CENTER_ACCOUNT_HELP (CENTER_DESKTOP+1u)
+#define CENTER_COUNT (CENTER_ACCOUNT_HELP+1u)
 #define CENTER_PAGE 6u
 void plz_runtime_view_open(PlzRuntimeView*v){if(v){memset(v,0,sizeof*v);v->stage=PLZ_RTV_LIST;}}
 void plz_runtime_view_open_catalog(PlzRuntimeView*v){plz_runtime_view_open(v);if(v)v->catalog_only=true;}
@@ -57,18 +59,18 @@ static void r(const PlzPaint*p,PlzRect q,int radius,uint32_t c){p->rect(p->ctx,q
 static void t(const PlzPaint*p,PlzRect q,int sz,uint32_t c,PlzTextAlign a,const char*s){p->text(p->ctx,q,sz,c,a,s);}
 static void center_button(const PlzPaint*p,PlzRect q,uint32_t card,uint32_t fg,const char*s){r(p,q,9,card);t(p,q,21,fg,PLZ_TEXT_CENTER,s);}
 static const char*center_name(unsigned i){const PlzRuntimeDescriptor*d=i<SHOW_COUNT?plz_runtime_descriptor((PlzRuntimeKind)i):NULL;
- return d?d->label:i==CENTER_STREAM?"PC streaming":"Desktop Steam library";}
+ return d?d->label:i==CENTER_STREAM?"PC streaming":i==CENTER_DESKTOP?"Desktop Steam library":"Official sign-in pages";}
 static const char*center_short(unsigned i){return i==PLZ_RUNTIME_BUTTERSCOTCH?"Butterscotch":i==PLZ_RUNTIME_DOOM?"Chocolate Doom":center_name(i);}
-static const char*center_group(unsigned i){return i<CENTER_STREAM?"Native port evidence":i==CENTER_STREAM?"Separate streaming backend":"Desktop-only companion";}
-static const char*center_status(unsigned i){if(i==CENTER_STREAM)return "External client and host required";if(i==CENTER_DESKTOP)return "Desktop manifests only";
+static const char*center_group(unsigned i){return i<CENTER_STREAM?"Native port evidence":i==CENTER_STREAM?"Separate streaming backend":i==CENTER_DESKTOP?"Desktop-only companion":"Official browser links";}
+static const char*center_status(unsigned i){if(i==CENTER_STREAM)return "External client and host required";if(i==CENTER_DESKTOP)return "Desktop manifests only";if(i==CENTER_ACCOUNT_HELP)return "No account linked";
  const PlzRuntimeDescriptor*d=plz_runtime_descriptor((PlzRuntimeKind)i);return d->evidence==PLZ_RT_UPSTREAM_ARTIFACT?"Local file review available":d->evidence==PLZ_RT_PORT_CANDIDATE?"Research only":"Native runtime unavailable";}
 static void paint_center(const PlzRuntimeView*v,const PlzPaint*p,uint32_t bg,uint32_t card,uint32_t fg,uint32_t ac,uint32_t muted){
  r(p,(PlzRect){0,0,1280,720},0,bg);t(p,(PlzRect){56,12,1168,54},34,fg,PLZ_TEXT_LEFT,"PC Gaming Center");
- t(p,(PlzRect){56,72,1168,45},22,fg,PLZ_TEXT_LEFT,"Compatibility evidence | Local inspection | No game launching");
+ t(p,(PlzRect){56,72,1168,45},22,fg,PLZ_TEXT_LEFT,"Compatibility evidence | Local inspection | Official account help");
  if(v->stage==PLZ_RTV_LIST){unsigned first=v->catalog_index/CENTER_PAGE*CENTER_PAGE;
   for(unsigned j=0;j<CENTER_PAGE&&first+j<CENTER_COUNT;j++){unsigned i=first+j;PlzRect q=center_card(j);bool sel=v->catalog_index==i;
    r(p,q,14,sel?ac:card);if(sel)r(p,(PlzRect){q.x+3,q.y+3,q.w-6,q.h-6},11,card);
-   plz_system_icon_paint(p,i==CENTER_STREAM?PLZ_SYS_MONITOR:i==CENTER_DESKTOP?PLZ_SYS_LIBRARY:PLZ_SYS_GAMES,(PlzRect){q.x+16,q.y+13,60,60},ac,card,PLZ_SYS_NORMAL);
+   plz_system_icon_paint(p,i==CENTER_STREAM?PLZ_SYS_MONITOR:i==CENTER_DESKTOP?PLZ_SYS_LIBRARY:i==CENTER_ACCOUNT_HELP?PLZ_SYS_HELP:PLZ_SYS_GAMES,(PlzRect){q.x+16,q.y+13,60,60},ac,card,PLZ_SYS_NORMAL);
    t(p,(PlzRect){q.x+92,q.y+19,q.w-108,42},18,fg,PLZ_TEXT_LEFT,center_group(i));
    t(p,(PlzRect){q.x+16,q.y+80,q.w-32,59},22,fg,PLZ_TEXT_LEFT,center_short(i));
    r(p,(PlzRect){q.x+14,q.y+145,q.w-28,48},8,bg);
@@ -94,6 +96,16 @@ static void paint_center(const PlzRuntimeView*v,const PlzPaint*p,uint32_t bg,uin
     if(v->stage==PLZ_RTV_DETAIL||v->stage==PLZ_RTV_ERROR)center_button(p,center_review(),card,fg,"A Inspect local files (read-only)");
    }else t(p,(PlzRect){80,361,1120,44},21,fg,PLZ_TEXT_LEFT,"No review or launch offered for this profile.");
    t(p,(PlzRect){80,530,1120,38},19,muted,PLZ_TEXT_LEFT,"Evidence is not Switch 2 hardware compatibility or FPS.");
+  }else if(i==CENTER_ACCOUNT_HELP){
+   t(p,(PlzRect){80,245,1120,38},22,fg,PLZ_TEXT_CENTER,"Scan with your phone camera. These are website links, not account pairing codes.");
+   t(p,(PlzRect){80,285,540,36},23,fg,PLZ_TEXT_CENTER,"Steam Support sign-in");
+   t(p,(PlzRect){660,285,540,36},23,fg,PLZ_TEXT_CENTER,"Spotify account sign-in");
+   t(p,(PlzRect){80,321,540,30},18,fg,PLZ_TEXT_CENTER,PLZ_LOGIN_QR_STEAM_URL);
+   t(p,(PlzRect){660,321,540,30},18,fg,PLZ_TEXT_CENTER,PLZ_LOGIN_QR_SPOTIFY_URL);
+   plz_login_qr_paint(p,239,357,6,plz_login_steam_rows);
+   plz_login_qr_paint(p,819,357,6,plz_login_spotify_rows);
+   t(p,(PlzRect){80,596,1120,29},18,fg,PLZ_TEXT_CENTER,"Verify the exact domain before signing in. The Steam QR shown here is NOT a Steam Guard challenge.");
+   t(p,(PlzRect){80,627,1120,29},18,fg,PLZ_TEXT_CENTER,"Sign-in stays on the provider website. Plaza receives no account data and remains unlinked.");
   }else{
    const char*lines[4];
    if(i==CENTER_STREAM){lines[0]="Separate optional Super Moonlight NX2 client with compatible PC host.";lines[1]="No client, pairing, credentials, connection or stream is started here.";lines[2]="Host renders the game; console receiving performance is unverified.";lines[3]="Not native PC execution or official Steam Remote Play on Switch 2.";}

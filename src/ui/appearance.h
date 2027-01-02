@@ -4,7 +4,7 @@
 #include "menu_view.h"
 typedef struct { PlzStyle style; PlzCustomColors palettes[PLZ_STYLE_COUNT]; } PlzAppearance;
 typedef struct { PlzColorSlot slot; unsigned channel; } PlzColorEditor;
-typedef enum { PLZ_APPEAR_OK,PLZ_APPEAR_BACKUP,PLZ_APPEAR_MISSING,PLZ_APPEAR_INVALID,PLZ_APPEAR_IO } PlzAppearanceResult;
+typedef enum { PLZ_APPEAR_OK,PLZ_APPEAR_BACKUP,PLZ_APPEAR_MISSING,PLZ_APPEAR_INVALID,PLZ_APPEAR_IO,PLZ_APPEAR_EXISTS } PlzAppearanceResult;
 void plz_appearance_defaults(PlzAppearance *appearance);
 bool plz_appearance_style(PlzAppearance *appearance,PlzStyle style);
 /* Preview-only copy of active-style palette. Zero is current, 1 light,
@@ -21,4 +21,7 @@ PlzColorPointerAction plz_color_editor_pointer(PlzAppearance*,PlzColorEditor*,in
 void plz_color_editor_paint(const PlzAppearance *appearance,const PlzColorEditor *editor,const PlzPaint *paint);
 PlzAppearanceResult plz_appearance_load(PlzAppearance *appearance,const char *config_dir);
 PlzAppearanceResult plz_appearance_save(const PlzAppearance *appearance,const char *config_dir);
+/* One immutable local palette snapshot per menu style. No asset paths or overwrite. */
+PlzAppearanceResult plz_palette_preset_read(const char*,PlzStyle,PlzCustomColors*);
+PlzAppearanceResult plz_palette_preset_save(const char*,const PlzAppearance*);
 #endif

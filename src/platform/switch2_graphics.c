@@ -170,6 +170,7 @@ typedef struct {
  bool theme_geometry_checked;PlzLayoutResult theme_geometry_result;
  uint64_t frame_ns,scan_ns,paint_ns,present_ns,previous_frame_tick,selection_tick;size_t previous_selected;PlzToolbarFocusMotion toolbar_focus_motion;PlzMenuLayout last_visual_layout;bool last_visual_valid,scene_seen;uint64_t scene_key,scene_tick,feedback_tick;char feedback_identity[PLZ_PATH_CAP];
  PlzAppearance appearance,editing;
+ PlzCustomColors palette_preset;PlzAppearanceResult palette_preset_result;
  PlzColorEditor editor;
  bool show_editor,show_settings,show_updates,show_library_picker,show_themes,theme_from_settings,editor_from_themes,layout_from_themes,dock_focus;unsigned dock_selected,picker_selected,theme_selected;
  unsigned settings_selected,storage_selected,about_selected;PlzHistoryView history;bool category_reset_confirm;
@@ -336,7 +337,7 @@ static void repair_artwork(View*v){
  mutexLock(&v->icon_worker->lock);v->icon_worker->repair_requested=true;v->icon_worker->repair_done=false;plz_worker_signal_notify(&v->icon_worker->wake);mutexUnlock(&v->icon_worker->lock);
 }
 static const char*save_status(PlzAppearanceResult r){
- switch(r){case PLZ_APPEAR_OK:return "Appearance saved";case PLZ_APPEAR_BACKUP:return "Appearance backup";case PLZ_APPEAR_MISSING:return "No appearance settings";case PLZ_APPEAR_INVALID:return "Appearance invalid: not overwritten";case PLZ_APPEAR_IO:return "Appearance I/O unavailable";}return "Appearance unknown";
+ switch(r){case PLZ_APPEAR_OK:return "Appearance saved";case PLZ_APPEAR_BACKUP:return "Appearance backup";case PLZ_APPEAR_MISSING:return "No appearance settings";case PLZ_APPEAR_INVALID:return "Appearance invalid: not overwritten";case PLZ_APPEAR_IO:return "Appearance I/O unavailable";case PLZ_APPEAR_EXISTS:return "Preset already exists";}return "Appearance unknown";
 }
 static bool loader_available(void*ctx){(void)ctx;return envHasNextLoad();}
 static bool loader_set_next(void*ctx,const char*path,const char*argv){(void)ctx;return R_SUCCEEDED(envSetNextLoad(path,argv));}
@@ -696,7 +697,7 @@ static u64 navigation_repeat(View*v,u64 pressed,u64 held,uint64_t now){
  return pressed;
 }
 static void diagnostics_action(View*v,PlzSession*s,PlzDiagAction a,bool dir_ok){
- if(v->diagnostics_view.monitor){if(a==PLZ_DIAG_ACTION_BACK){v->show_diagnostics=false;v->diagnostics_view.monitor=false;}return;}
+ if(v->diagnostics_view.monitor){if(a==PLZ_DIAG_ACTION_BACK){v->show_diagnostics=false;v->diagnostics_view.monitor=false;return;}if(a!=PLZ_DIAG_ACTION_EXPORT)return;}
  switch(a){
  case PLZ_DIAG_ACTION_BACK:v->show_diagnostics=false;if(v->diagnostics_from_settings){v->show_settings=true;v->settings_selected=PLZ_SETTINGS_DIAGNOSTICS;}else v->show_advanced=true;v->diagnostics_from_settings=false;break;
  case PLZ_DIAG_ACTION_EXPORT:{char name[32];v->diagnostics_view.export_attempted=true;v->diagnostics_view.export_status=dir_ok&&!v->recovery?plz_diagnostics_export(&v->diagnostics,CONFIG_DIR,name,sizeof name):PLZ_DIAG_EXPORT_IO;if(v->diagnostics_view.export_status!=PLZ_DIAG_EXPORT_OK)plz_diagnostics_error(&v->diagnostics,PLZ_DIAG_ERR_EXPORT_FAILED);break;}
@@ -1088,6 +1089,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
    if(plz_fileops_panel_stage(v->fileops)==PLZ_FOP_CLOSED)(void)plz_file_browser_refresh(v->browser);
    return false;
   }
+  if(v->browser_virtual&&plz_file_browser_workspace_pending(v->browser))return false;
   if(v->browser_virtual&&plz_file_browser_search_active(v->browser)){
    if(keys&HidNpadButton_B)plz_file_browser_search_done(v->browser,false);
    else if(keys&HidNpadButton_Plus)plz_file_browser_search_done(v->browser,true);
@@ -1097,6 +1099,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
    return false;
   }
   if(v->browser_virtual&&!plz_file_browser_info(v->browser)){
+   if(keys&HidNpadButton_Plus){(void)plz_file_browser_workspace_open(v->browser);return false;}
    if(keys&HidNpadButton_Y){(void)plz_file_browser_search_open(v->browser);return false;}
    if(keys&HidNpadButton_Minus){(void)plz_file_browser_root(v->browser);return false;}
    if(keys&(HidNpadButton_Left|HidNpadButton_Right)){plz_file_browser_filter_step(v->browser,keys&HidNpadButton_Left?-1:1);return false;}
@@ -1285,7 +1288,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   return false;
  }
  if(v->show_themes){
-  if(v->theme_virtual&&(keys&HidNpadButton_R)){v->show_themes=false;v->show_theme_assets=true;v->theme_assets_from_settings=false;v->theme_asset_selected=0;return false;}
+  if(v->theme_virtual&&(keys&HidNpadButton_R)){v->show_themes=false;v->show_theme_assets=true;v->theme_assets_from_settings=false;v->theme_asset_selected=0;v->palette_preset_result=dir_ok?plz_palette_preset_read(CONFIG_DIR,v->appearance.style,&v->palette_preset):PLZ_APPEAR_IO;return false;}
   if(keys&HidNpadButton_B){v->show_themes=false;v->theme_virtual=false;v->show_settings=v->theme_from_settings;return false;}
   if(keys&HidNpadButton_Up)v->theme_selected=(v->theme_selected+7)%8;
   if(keys&HidNpadButton_Down)v->theme_selected=(v->theme_selected+1)%8;
@@ -1361,12 +1364,24 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  if(v->show_theme_assets){
   if(v->theme_virtual&&!v->theme_assets_from_settings){
    if(keys&(HidNpadButton_B|HidNpadButton_L)){v->show_theme_assets=false;v->show_themes=true;return false;}
-   if(keys&HidNpadButton_Up)v->theme_asset_selected=(v->theme_asset_selected+4)%5;
-   if(keys&HidNpadButton_Down)v->theme_asset_selected=(v->theme_asset_selected+1)%5;
+   if(keys&HidNpadButton_Up)v->theme_asset_selected=(v->theme_asset_selected+5)%6;
+   if(keys&HidNpadButton_Down)v->theme_asset_selected=(v->theme_asset_selected+1)%6;
+   if(keys&HidNpadButton_X){
+    PlzAppearanceResult result=dir_ok?plz_palette_preset_save(CONFIG_DIR,&v->appearance):PLZ_APPEAR_IO;
+    v->palette_preset_result=dir_ok?plz_palette_preset_read(CONFIG_DIR,v->appearance.style,&v->palette_preset):PLZ_APPEAR_IO;
+    snprintf(v->notice,sizeof v->notice,"%s",result==PLZ_APPEAR_OK?"Current palette saved as local preset":result==PLZ_APPEAR_EXISTS?"Preset already exists; not overwritten":"Preset not saved; existing files untouched");
+    return false;
+   }
    if(keys&HidNpadButton_A){
     if(v->theme_asset_selected==4){background_request(v,true);plz_audio_device_music(v->audio,v->appearance.style,v->audio_pref);snprintf(v->notice,sizeof v->notice,"Wallpaper and music reload requested");}
     else if(v->theme_asset_selected){PlzAppearance candidate;
-     if(plz_appearance_palette_preview(&v->appearance,v->theme_asset_selected,&candidate)){
+     bool preview_ok=plz_appearance_palette_preview(&v->appearance,v->theme_asset_selected,&candidate);
+     if(v->theme_asset_selected==5){
+      preview_ok=v->palette_preset_result==PLZ_APPEAR_OK;
+      if(preview_ok){candidate=v->appearance;candidate.palettes[candidate.style]=v->palette_preset;}
+      else snprintf(v->notice,sizeof v->notice,"No valid local preset to apply");
+     }
+     if(preview_ok){
       PlzAppearanceResult r=dir_ok?plz_appearance_save(&candidate,CONFIG_DIR):PLZ_APPEAR_IO;
       if(r==PLZ_APPEAR_OK){v->appearance=candidate;v->theme_asset_selected=0;snprintf(v->notice,sizeof v->notice,"Palette saved");}
       else snprintf(v->notice,sizeof v->notice,"Palette not saved; current theme kept");
@@ -1636,7 +1651,8 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
   else if(v->theme_virtual&&v->show_theme_assets&&!v->theme_assets_from_settings){
    if(in_rect(x,y,850,28,165,44)||in_rect(x,y,1015,635,200,40))return HidNpadButton_B;
    if(in_rect(x,y,65,635,260,40))return HidNpadButton_A;
-   for(unsigned i=0;i<5;i++)if(in_rect(x,y,65,100+57*(int)i,650,51)){v->theme_asset_selected=i;return 0;}
+   if(in_rect(x,y,345,635,300,40))return HidNpadButton_X;
+   for(unsigned i=0;i<6;i++)if(in_rect(x,y,65,100+52*(int)i,650,47)){v->theme_asset_selected=i;return 0;}
   }
   else if(v->theme_virtual&&v->show_themes){
    if(in_rect(x,y,1025,28,190,44))return HidNpadButton_R;
@@ -1895,20 +1911,24 @@ static void studio_palette_paint(const View*v,const PlzPaint*p,const PlzCustomCo
  PlzStyle st=v->appearance.style;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),card=plz_theme_color(st,pal,PLZ_SURFACE),txt=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);label(p,65,25,700,53,32,txt,"Theme Studio");
  p->rect(p->ctx,(PlzRect){850,28,165,44},10,card);label(p,860,29,150,42,18,txt,"L  Layouts");p->rect(p->ctx,(PlzRect){1025,28,190,44},10,accent);label(p,1035,29,175,42,19,card,"Palettes");
- const char*const names[]={"Current palette","Light palette","Dark palette","Style default palette","Reload local wallpaper + music"};
- for(unsigned i=0;i<5;i++){int y=100+57*(int)i;p->rect(p->ctx,(PlzRect){65,y,650,51},10,i==v->theme_asset_selected?accent:card);p->rect(p->ctx,(PlzRect){69,y+4,642,43},8,card);label(p,88,y+4,602,43,22,txt,names[i]);}
+ const char*const names[]={"Current palette","Light palette","Dark palette","Style default palette","Reload local wallpaper + music","Saved palette preset"};
+ for(unsigned i=0;i<6;i++){int y=100+52*(int)i;p->rect(p->ctx,(PlzRect){65,y,650,47},10,i==v->theme_asset_selected?accent:card);p->rect(p->ctx,(PlzRect){69,y+4,642,39},8,card);label(p,88,y+4,602,39,22,txt,names[i]);}
  PlzAppearance preview;unsigned choice=v->theme_asset_selected<4?v->theme_asset_selected:0;
  if(!plz_appearance_palette_preview(&v->appearance,choice,&preview))preview=v->appearance;
+ bool preset_selected=v->theme_asset_selected==5;
+ bool preset_ok=v->palette_preset_result==PLZ_APPEAR_OK;
+ if(preset_selected&&preset_ok)preview.palettes[st]=v->palette_preset;
  PlzCustomColors effective;plz_accessibility_effective_palette(st,&preview.palettes[st],&v->accessibility,&effective);
- label(p,65,388,650,31,18,txt,choice?"Preview only - press A to save":"Current appearance preview");
- plz_settings_style_preview(p,(PlzRect){180,424,300,169},st,&effective,&v->layout,v->visual,v->count);
+ label(p,65,410,650,22,18,txt,preset_selected?(preset_ok?"Saved preset preview - A to apply":"Preset missing or invalid"):choice?"Preview only - press A to save":"Current appearance preview");
+ plz_settings_style_preview(p,(PlzRect){180,434,300,169},st,&effective,&v->layout,v->visual,v->count);
  uint32_t preview_card=plz_theme_color(st,&effective,PLZ_SURFACE),preview_txt=plz_theme_color(st,&effective,PLZ_TEXT);
  p->rect(p->ctx,(PlzRect){750,92,465,470},18,preview_card);
  theme_asset_preview(v,p,&effective,(PlzRect){766,110,433,450},true,v->layout.enabled&&!plz_layout_is_original_grid(&v->layout));
- label(p,766,446,433,38,16,preview_txt,choice?"Palette swatches reflect preview":"Current wallpaper and palette");
+ label(p,766,446,433,38,16,preview_txt,(choice||(preset_selected&&preset_ok))?"Palette swatches reflect preview":"Current wallpaper and palette");
  label(p,766,485,433,38,15,preview_txt,v->accessibility.high_contrast?"High contrast overrides preview":"Assets are not changed by palette preview");
- if(v->notice[0])label(p,65,597,1150,30,17,txt,v->notice);
- PlzRect a={65,635,260,40},back={1015,635,200,40};p->rect(p->ctx,a,9,accent);p->text(p->ctx,a,19,card,PLZ_TEXT_CENTER,v->theme_asset_selected==4?"A Reload":"A Apply palette");
+ label(p,65,604,1150,25,17,txt,v->notice[0]?v->notice:preset_ok?"Saved preset available":v->palette_preset_result==PLZ_APPEAR_MISSING?"No preset yet - save current palette":"Preset invalid or unavailable");
+ PlzRect a={65,635,260,40},save={345,635,300,40},back={1015,635,200,40};p->rect(p->ctx,a,9,accent);p->text(p->ctx,a,19,card,PLZ_TEXT_CENTER,v->theme_asset_selected==4?"A Reload":"A Apply palette");
+ p->rect(p->ctx,save,9,card);p->text(p->ctx,save,19,txt,PLZ_TEXT_CENTER,"X Save current preset");
  p->rect(p->ctx,back,9,card);p->text(p->ctx,back,19,txt,PLZ_TEXT_CENTER,"B Back");
 }
 static void section_paint(View*v,const PlzPaint*p,const PlzCustomColors*pal){

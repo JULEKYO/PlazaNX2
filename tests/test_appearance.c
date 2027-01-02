@@ -33,6 +33,24 @@ int main(void){
   }
   assert(!plz_appearance_palette_preview(&a,4,&preview));
  }
+ /* Six independent bounded snapshot slots; no overwrite, malformed read,
+    mismatched style or unrelated save/config mutation. */
+ for(unsigned style=0;style<PLZ_STYLE_COUNT;style++){
+  PlzAppearance draft=before;draft.style=(PlzStyle)style;
+  assert(plz_custom_color_set(&draft.palettes[style],PLZ_BG,"#123456"));
+  PlzCustomColors got={0};char path[1024];snprintf(path,sizeof path,"%s/plz-palette-preset-%u.v1",dir,style);
+  assert(plz_palette_preset_read(dir,draft.style,&got)==PLZ_APPEAR_MISSING);
+  assert(plz_palette_preset_save(dir,&draft)==PLZ_APPEAR_OK);
+  assert(plz_palette_preset_read(dir,draft.style,&got)==PLZ_APPEAR_OK&&got.color[PLZ_BG]==0x123456);
+  assert(plz_custom_color_set(&draft.palettes[style],PLZ_BG,"#ABCDEF"));
+  assert(plz_palette_preset_save(dir,&draft)==PLZ_APPEAR_EXISTS);
+  assert(plz_palette_preset_read(dir,draft.style,&got)==PLZ_APPEAR_OK&&got.color[PLZ_BG]==0x123456);
+  FILE *bad=fopen(path,"ab");assert(bad&&fputc(0,bad)==0&&!fclose(bad));PlzCustomColors unchanged=got;
+  assert(plz_palette_preset_read(dir,draft.style,&got)==PLZ_APPEAR_INVALID&&!memcmp(&got,&unchanged,sizeof got));
+  assert(plz_palette_preset_save(dir,&draft)==PLZ_APPEAR_EXISTS);assert(!unlink(path));
+  assert(!symlink("/dev/null",path));assert(plz_palette_preset_read(dir,draft.style,&got)==PLZ_APPEAR_INVALID);
+  assert(plz_palette_preset_save(dir,&draft)==PLZ_APPEAR_INVALID);assert(!unlink(path));
+ }
  a=before;assert(access(main_path,F_OK)<0);
  /* Same hit rectangles as painter: absolute RGB range, explicit commands,
     inactive gaps, no mutation to live/saved palette or another style. */

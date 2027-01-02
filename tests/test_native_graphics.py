@@ -147,6 +147,9 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     grid_files=[rom.parent/f"Grid fixture {i}.nes" for i in range(8)]
     for f in grid_files:f.write_bytes(rom_data)
     run("rom_grid_browse",0,"ROM_GRID controller and touch browsing verified")
+    assert prefs.read_bytes()[:8]==b"PLZROM02" and prefs.read_bytes()[12]==1
+    reset("navigation.v1");run("rom_console_resume",0,"ROM_CONSOLE restart restores NES library")
+    assert prefs.read_bytes()[12]==1;reset("rom-preferences.bin")
     for f in grid_files:assert f.read_bytes()==rom_data;f.unlink()
     assert not prefs.exists();reset("navigation.v1")
     run("rom_missing",0,"loads=0 system=0")
@@ -689,9 +692,25 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("vapp_monitor_toolbar_assign",0,"loads=0 system=0")
     assert toolbar.read_bytes().startswith(b"PLZTBR03") and toolbar.read_bytes()[record:record+3]==bytes([0,14,27])
     run("vapp_monitor_toolbar_open",0,"VAPP System Monitor toolbar opened")
+    run("monitor_report_touch",0,"MONITOR_REPORT pointer export verified")
+    run("monitor_report_mouse",0,"MONITOR_REPORT pointer export verified")
     reset("navigation.v1");run("vapp_search_files",0,"VAPP search files opened")
+    # Built-in File Manager uses actual controller, touch and mouse paths. Existing user file stays byte-for-byte identical.
+    protected_workspace=d/"sdmc:/Nintendo/workspace-guard-fixture.txt";protected_parent_exists=protected_workspace.parent.exists();protected_workspace.parent.mkdir(exist_ok=True);protected_workspace.write_bytes(b"untouched protected data")
+    for workspace_input in ("controller","touch","mouse"):
+        reset("navigation.v1");workspace_root=d/"sdmc:/switch/Plaza-NX2/workspace";assert not workspace_root.exists()
+        run("vapp_workspace_"+workspace_input,0,"FILE_WORKSPACE confirmed")
+        assert (workspace_root/"A").is_dir() and sorted(p.name for p in workspace_root.iterdir())==["A"]
+        assert readonly.read_bytes()==b"synthetic untouched file" and nro.read_bytes()==original and protected_workspace.read_bytes()==b"untouched protected data" and not (d/"sdmc:/A").exists()
+        (workspace_root/"A").rmdir();workspace_root.rmdir()
+    protected_workspace.unlink()
+    if not protected_parent_exists:protected_workspace.parent.rmdir()
     reset("navigation.v1");run("vapp_search_monitor",0,"VAPP search monitor opened")
-    assert readonly.read_bytes()==b"synthetic untouched file" and nro.read_bytes()==original and {p.name for p in config.parent.iterdir() if p.name.startswith("diagnostic")}==diagnostics_before
+    assert readonly.read_bytes()==b"synthetic untouched file" and nro.read_bytes()==original
+    new_reports=[p for p in config.parent.iterdir() if p.name.startswith("diagnostic") and p.name not in diagnostics_before]
+    assert len(new_reports)==4, new_reports
+    for report in new_reports:
+        body=report.read_text();assert "Frame history (latest " in body and "oldest to newest" in body and "sdmc:" not in body and "safe-readonly.txt" not in body and "Test local art" not in body
     reset("navigation.v1");reset("toolbar.v1");reset("layout.v1");reset("plz-appearance.v1")
     store_root=config.parent.parent/"store";store_root.mkdir(exist_ok=True)
     metadata=store_root/"core.json";metadata.write_text('{"name":"Fixture","packages":[{"name":"sample","version":"1.0","title":"Synthetic metadata","category":"Tools","file":"sample.nro","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","size":3,"direct_url":"https://hpak.ouncebrew.org/core/packages/sample/1.0"}]}')
@@ -718,6 +737,31 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     reset("navigation.v1");run("studio_palette_touch",0,"STUDIO_PALETTE")
     assert config.read_bytes()==changed_palette
     config.write_bytes(before_palette)
+
+    # Local immutable saved palette per style: actual entry, explicit apply, no overwrite or live preview mutation.
+    old_toolbar=(config.parent/"toolbar.v1").read_bytes()
+    tb=bytearray(b"PLZTBR01"+struct.pack("<I",1))
+    for style_id in range(6):tb+=struct.pack("<I",1)+bytes([0,2,27])+bytes(1024)+bytes(7*1027)
+    tb+=struct.pack("<I",zlib.crc32(tb));(config.parent/"toolbar.v1").write_bytes(tb)
+    for style_id in range(6):
+        for mode_name in ("studio_preset_controller","studio_preset_cancel","studio_preset_touch","studio_preset_mouse"):
+            reset("navigation.v1")
+            preset=config.parent/("plz-palette-preset-%d.v1"%style_id)
+            preset.unlink(missing_ok=True)
+            orig=bytearray(b"PLZPA001"+struct.pack("<I",style_id)+bytes(144))
+            struct.pack_into("<II",orig,12+style_id*24,1,0x123456)
+            h=2166136261
+            for byte in orig:h=((h^byte)*16777619)&0xffffffff
+            orig+=struct.pack("<I",h);config.write_bytes(orig)
+            run(mode_name,0,"STUDIO_PRESET verified")
+            assert preset.read_bytes()==orig
+            result=config.read_bytes()
+            if mode_name.endswith("cancel"):assert result!=orig and bytes.fromhex("28252400") in result
+            else:assert result==orig
+            preset.unlink()
+            assert ((config.parent/"layout.v1").read_bytes() if (config.parent/"layout.v1").exists() else None)==layout_before
+    config.write_bytes(before_palette)
+    (config.parent/"toolbar.v1").write_bytes(old_toolbar)
 
     # Actual no-controller organization modal on a separate synthetic SD/config.
     for org_mode in ("org_pointer_touch","org_pointer_mouse"):

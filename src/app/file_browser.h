@@ -17,7 +17,8 @@ typedef enum {PLZ_BROWSER_FILTER_ALL,PLZ_BROWSER_FILTER_FOLDERS,PLZ_BROWSER_FILT
 typedef enum {PLZ_BROWSER_SORT_NAME_ASC,PLZ_BROWSER_SORT_NAME_DESC,PLZ_BROWSER_SORT_SIZE,PLZ_BROWSER_SORT_MODIFIED,PLZ_BROWSER_SORT_COUNT} PlzBrowserSort;
 typedef struct PlzFileBrowser PlzFileBrowser;
 /* Native ordinary path is asynchronous and restricted to SD; host/recovery
- * compatibility path enumerates incrementally. Never opens regular files. */
+ * compatibility path enumerates incrementally. Never opens regular files.
+ * Explicit workspace creation is the only mutation. */
 PlzFileBrowser*plz_file_browser_open(const char*sd_root);
 void plz_file_browser_close(PlzFileBrowser*b);
 void plz_file_browser_tick(PlzFileBrowser*b,unsigned budget);
@@ -51,6 +52,15 @@ void plz_file_browser_filter_step(PlzFileBrowser*b,int direction);
 void plz_file_browser_sort_step(PlzFileBrowser*b,int direction);
 const char*plz_file_browser_filter_name(PlzBrowserFilter f);
 const char*plz_file_browser_sort_name(PlzBrowserSort s);
+/* + opens Plaza's own directory, or initiates explicit workspace creation.
+ * The two-stage editor/confirmation never overwrites or touches a regular file. */
+bool plz_file_browser_workspace_here(const PlzFileBrowser*b);
+bool plz_file_browser_workspace_exists(const PlzFileBrowser*b);
+bool plz_file_browser_workspace_pending(const PlzFileBrowser*b);
+bool plz_file_browser_workspace_open(PlzFileBrowser*b);
+bool plz_file_browser_creating(const PlzFileBrowser*b);
+bool plz_file_browser_create_confirming(const PlzFileBrowser*b);
+bool plz_file_browser_create_name_valid(const PlzFileBrowser*b);
 /* Local directory filename keyboard; this is not a recursive scan. */
 bool plz_file_browser_search_open(PlzFileBrowser*b);
 bool plz_file_browser_search_active(const PlzFileBrowser*b);

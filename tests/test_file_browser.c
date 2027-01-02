@@ -72,6 +72,33 @@ int main(void){
  choose(b,"Big");assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);assert(plz_file_browser_state(b)==PLZ_BROWSER_TRUNCATED&&plz_file_browser_count(b)==PLZ_FILE_BROWSER_LIMIT&&plz_file_browser_stats(b).visited<=4096);paint(b);
  assert(plz_file_browser_choose(b,PLZ_FILE_BROWSER_LIMIT-1));plz_file_browser_page(b,1);assert(plz_file_browser_selected(b)==PLZ_FILE_BROWSER_LIMIT-1);assert(plz_file_browser_touch(b,60,620)==PLZ_BROWSER_TOUCH_PREV);assert(plz_file_browser_back(b));complete(b);
  choose(b,"switch");assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);choose(b,"Plaza-NX2");assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);assert(find(b,"themes")!=SIZE_MAX&&plz_file_browser_back(b));complete(b);assert(plz_file_browser_back(b));complete(b);
+ /* Dedicated workspace: a visible shortcut from anywhere does not create
+    anything until a second explicit confirmation. No existing files touched. */
+ char workspace[2048],nested[2048],collision[2048],protected[2048],relocate[2048],foreign[2048];
+ path(workspace,plaza,"workspace");path(nested,workspace,"AB");path(collision,workspace,"EXISTS");path(protected,workspace,"SAVES");path(relocate,plaza,"workspace-relocated");path(foreign,root,"AB");
+ assert(plz_file_browser_touch_mode(b,450,115,true)==PLZ_BROWSER_TOUCH_SELECTED);complete(b);assert(!strcmp(plz_file_browser_path(b),"sdmc:/switch/Plaza-NX2")&&!plz_file_browser_workspace_exists(b));
+ assert(plz_file_browser_workspace_open(b)&&plz_file_browser_create_confirming(b)&&!strcmp(plz_file_browser_search_draft(b),"workspace"));paint(b);
+ assert(access(workspace,F_OK)!=0);assert(plz_file_browser_touch_mode(b,100,620,true)==PLZ_BROWSER_TOUCH_SELECTED&&!plz_file_browser_creating(b)&&access(workspace,F_OK)!=0);
+ assert(plz_file_browser_workspace_open(b)&&plz_file_browser_create_confirming(b));assert(plz_file_browser_touch_mode(b,1000,620,true)==PLZ_BROWSER_TOUCH_SELECTED);complete(b);
+ assert(!strcmp(plz_file_browser_notice(b),"Workspace folder created")&&find(b,"workspace")!=SIZE_MAX&&plz_file_browser_workspace_exists(b));
+ assert(plz_file_browser_workspace_open(b));complete(b);assert(!strcmp(plz_file_browser_path(b),"sdmc:/switch/Plaza-NX2/workspace"));
+ put(collision,"leave me alone",14);assert(!mkdir(protected,0700));assert(plz_file_browser_refresh(b));complete(b);
+ assert(plz_file_browser_workspace_open(b)&&plz_file_browser_creating(b)&&!plz_file_browser_create_confirming(b));paint(b);
+ plz_file_browser_search_press(b,0);plz_file_browser_search_press(b,1);assert(plz_file_browser_create_name_valid(b));plz_file_browser_search_done(b,true);assert(plz_file_browser_create_confirming(b)&&access(nested,F_OK)!=0);
+ plz_file_browser_search_done(b,false);assert(!plz_file_browser_search_active(b)&&access(nested,F_OK)!=0);
+ assert(plz_file_browser_workspace_open(b));plz_file_browser_search_press(b,0);plz_file_browser_search_press(b,1);plz_file_browser_search_done(b,true);plz_file_browser_search_press(b,0);complete(b);
+ assert(find(b,"AB")!=SIZE_MAX&&access(nested,F_OK)==0&&!strcmp(plz_file_browser_notice(b),"Workspace folder created"));
+ assert(plz_file_browser_workspace_open(b));plz_file_browser_search_press(b,4);plz_file_browser_search_press(b,23);plz_file_browser_search_press(b,8);plz_file_browser_search_press(b,18);plz_file_browser_search_press(b,19);plz_file_browser_search_press(b,18);plz_file_browser_search_done(b,true);assert(plz_file_browser_create_confirming(b));plz_file_browser_search_done(b,true);complete(b);assert(!strcmp(plz_file_browser_notice(b),"Name already exists; nothing overwritten"));
+ assert(plz_file_browser_workspace_open(b));plz_file_browser_search_press(b,18);plz_file_browser_search_press(b,0);plz_file_browser_search_press(b,21);plz_file_browser_search_press(b,4);plz_file_browser_search_press(b,18);assert(!plz_file_browser_create_name_valid(b));plz_file_browser_search_done(b,true);assert(!plz_file_browser_create_confirming(b));plz_file_browser_search_done(b,false);
+ assert(plz_file_browser_workspace_open(b));plz_file_browser_search_press(b,36);plz_file_browser_search_press(b,36);assert(!plz_file_browser_create_name_valid(b));plz_file_browser_search_done(b,true);assert(!plz_file_browser_create_confirming(b));plz_file_browser_search_done(b,false);
+ choose(b,"SAVES");assert(plz_file_browser_accept(b)==PLZ_BROWSER_BLOCKED);
+ /* Replace a directory after reviewing an otherwise valid new folder. The
+    confirmed mkdir must reject the symlink and never create at its target. */
+ assert(plz_file_browser_workspace_open(b));plz_file_browser_search_press(b,0);plz_file_browser_search_press(b,1);plz_file_browser_search_done(b,true);assert(plz_file_browser_create_confirming(b));
+ assert(!rename(workspace,relocate)&&!symlink(root,workspace));plz_file_browser_search_done(b,true);complete(b);assert(!strcmp(plz_file_browser_notice(b),"Workspace path unavailable or protected")&&access(foreign,F_OK)!=0);
+ assert(!unlink(workspace)&&!rename(relocate,workspace));assert(plz_file_browser_root(b));complete(b);
+ char contents[20]={0};FILE*check=fopen(collision,"rb");assert(check&&fread(contents,1,14,check)==14&&!fclose(check)&&!strcmp(contents,"leave me alone"));
+ assert(!unlink(collision)&&!rmdir(protected)&&!rmdir(nested)&&!rmdir(workspace));
  /* A listed directory replaced by symlink before navigation is rejected. */
  choose(b,"Games");path(moved,root,"Games-old");assert(!rename(games,moved)&&!symlink(moved,games));assert(plz_file_browser_accept(b)==PLZ_BROWSER_ENTERED);complete(b);assert(plz_file_browser_state(b)==PLZ_BROWSER_UNAVAILABLE&&!plz_file_browser_count(b));assert(plz_file_browser_back(b));complete(b);assert(!unlink(games)&&!rename(moved,games));assert(!plz_file_browser_back(b));
  plz_file_browser_close(b);
@@ -80,5 +107,5 @@ int main(void){
 #endif
  FILE*f=fopen(file,"rb");char readback[16]={0};assert(f&&fread(readback,1,13,f)==13&&!strcmp(readback,"original file")&&!fclose(f));f=fopen(secret,"rb");memset(readback,0,sizeof readback);assert(f&&fread(readback,1,11,f)==11&&!strcmp(readback,"DO NOT READ")&&!fclose(f));
  files(games,20,true);files(big,1100,true);assert(!unlink(file)&&!unlink(secret)&&!unlink(link)&&!rmdir(saves)&&!rmdir(games)&&!rmdir(big)&&!rmdir(nintendo)&&!rmdir(themes)&&!rmdir(plaza)&&!rmdir(sw)&&!rmdir(root));
- puts("PASS read-only SD browser ordinary/protected folders, symlinks, bounded listing, stale-generation cancellation, paging/touch/info and all theme rendering");
+ puts("PASS SD browser read-only browsing, workspace explicit confirmation/cancel/collision/protected/symlink guard, stale-generation cancellation, paging/touch/info and all theme rendering");
 }

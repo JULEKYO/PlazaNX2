@@ -197,12 +197,19 @@ int main(void){
     CHECK(plz_rom_preferences_save(prefs,p)==PLZ_ROM_PREF_OK);
     CHECK(plz_rom_preferences_load(loaded,p)==PLZ_ROM_PREF_OK);const PlzRomPreference*v=plz_rom_preference(loaded,nes.id);
     CHECK(v&&v->favourite&&v->pinned&&!strcmp(v->backend_id,"ra-fceumm"));
+    CHECK(plz_rom_preference_console(loaded)==PLZ_ROM_UNKNOWN); /* v1 accepted */
+    CHECK(plz_rom_preference_remember_console(prefs,PLZ_ROM_NES)==PLZ_ROM_PREF_OK);
+    CHECK(plz_rom_preference_remember_console(prefs,PLZ_ROM_SYSTEM_COUNT)==PLZ_ROM_PREF_INVALID);
+    PlzRomPreferences*clone=plz_rom_preferences_clone(prefs);CHECK(clone&&plz_rom_preference_console(clone)==PLZ_ROM_NES);CHECK(plz_rom_preferences_save(clone,p)==PLZ_ROM_PREF_OK);plz_rom_preferences_free(clone);
+    CHECK(plz_rom_preferences_load(loaded,p)==PLZ_ROM_PREF_OK&&plz_rom_preference_console(loaded)==PLZ_ROM_NES);
+    v=plz_rom_preference(loaded,nes.id);CHECK(v&&v->favourite&&v->pinned&&!strcmp(v->backend_id,"ra-fceumm"));
+    CHECK(plz_rom_preference_remember_console(prefs,PLZ_ROM_UNKNOWN)==PLZ_ROM_PREF_OK);
     CHECK(plz_rom_preference_unlink(prefs,nes.id,true)==PLZ_ROM_PREF_OK);
     CHECK(plz_rom_preference(prefs,nes.id)->favourite&&plz_rom_preference(prefs,nes.id)->pinned);
     CHECK(plz_rom_preferences_save(prefs,p)==PLZ_ROM_PREF_OK);
     CHECK(plz_rom_preferences_load(loaded,p)==PLZ_ROM_PREF_OK);CHECK(!plz_rom_preference(loaded,nes.id)->backend_id[0]);
     host("plz-config/rom-preferences.bin",dest);FILE*corrupt=fopen(dest,"wb");CHECK(corrupt&&fwrite("BAD",1,3,corrupt)==3&&fclose(corrupt)==0);
-    CHECK(plz_rom_preferences_load(loaded,p)==PLZ_ROM_PREF_BACKUP);CHECK(plz_rom_preference(loaded,nes.id)->backend_id[0]);
+    CHECK(plz_rom_preferences_load(loaded,p)==PLZ_ROM_PREF_BACKUP);CHECK(plz_rom_preference(loaded,nes.id)->backend_id[0]);CHECK(plz_rom_preference_console(loaded)==PLZ_ROM_NES);
     CHECK(plz_rom_preferences_save(loaded,p)==PLZ_ROM_PREF_OK);
     CHECK(plz_rom_preference_favourite(prefs,nes.id,false)==PLZ_ROM_PREF_OK);CHECK(plz_rom_preference_pin(prefs,nes.id,false)==PLZ_ROM_PREF_OK);CHECK(plz_rom_preference(prefs,nes.id)==NULL);
     plz_rom_preferences_free(prefs);plz_rom_preferences_free(loaded);

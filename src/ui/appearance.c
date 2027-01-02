@@ -149,3 +149,28 @@ PlzAppearanceResult plz_appearance_save(const PlzAppearance*a,const char*d){
  if(!write_exclusive(tmp,a))return PLZ_APPEAR_IO;
  return plz_config_commit(d,p,backup,tmp,quarantine,appearance_validate_generation)?PLZ_APPEAR_OK:PLZ_APPEAR_IO;
 }
+
+/* Fixed filenames, same bounded checksummed data format. No fallback or recovery
+ * mutation on reading a preset; a bad preset must be visibly rejected. */
+static bool preset_name(char*out,const char*d,PlzStyle style){
+ if((unsigned)style>=PLZ_STYLE_COUNT||!directory(d))return false;
+ char file[48];snprintf(file,sizeof file,"plz-palette-preset-%u.v1",(unsigned)style);
+ return name(out,d,file);
+}
+PlzAppearanceResult plz_palette_preset_read(const char*d,PlzStyle style,PlzCustomColors*out){
+ char path[PATH_CAP];PlzAppearance a;
+ if(!out||!preset_name(path,d,style))return PLZ_APPEAR_IO;
+ PlzAppearanceResult r=read_config(path,&a);
+ if(r==PLZ_APPEAR_OK){if(a.style!=style)return PLZ_APPEAR_INVALID;*out=a.palettes[style];}
+ return r;
+}
+PlzAppearanceResult plz_palette_preset_save(const char*d,const PlzAppearance*a){
+ char path[PATH_CAP];
+ if(!valid(a)||!preset_name(path,d,a->style))return PLZ_APPEAR_IO;
+ PlzAppearanceResult r=state(path);
+ if(r==PLZ_APPEAR_OK)return PLZ_APPEAR_EXISTS;
+ if(r!=PLZ_APPEAR_MISSING)return r;
+ PlzAppearance saved;plz_appearance_defaults(&saved);saved.style=a->style;
+ saved.palettes[a->style]=a->palettes[a->style];
+ return write_exclusive(path,&saved)?PLZ_APPEAR_OK:PLZ_APPEAR_IO;
+}

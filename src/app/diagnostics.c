@@ -88,6 +88,17 @@ bool plz_diagnostics_format(const PlzDiagnostics*d,char*out,size_t cap){if(!d||!
  for(unsigned i=0;i<PLZ_DIAG_TIMING_COUNT;i++){PlzDiagTiming t;if(plz_diagnostics_timing_get(d,(PlzDiagTimingKind)i,&t))append(&w,"%s timing: last=%" PRIu64 " us, mean=%" PRIu64 " us, peak=%" PRIu64 " us, samples=%u\n",plz_diagnostics_timing_name((PlzDiagTimingKind)i),t.last_us,t.total_us/t.samples,t.max_us,t.samples);else append(&w,"%s timing: Unavailable\n",plz_diagnostics_timing_name((PlzDiagTimingKind)i));}
  PlzDiagFrameSummary f=d->hardware.frames;if(!d->hardware.captured)(void)plz_diagnostics_frame_summary(d,&f);
  if(f.samples&&f.samples<=PLZ_DIAG_FRAME_WINDOW)append(&w,"Frame distribution (%u latest intervals%s): p50=%u us, p95=%u us, p99=%u us, peak=%u us, mean=%" PRIu64 " us\nAverage FPS: %" PRIu64 ".%03" PRIu64 "; 1%% low FPS: %" PRIu64 ".%03" PRIu64 "\nSlow frames >16.667 ms: %u; >33.333 ms: %u\n",f.samples,d->hardware.captured?", frozen on opening diagnostics":"",f.p50_us,f.p95_us,f.p99_us,f.peak_us,f.mean_us,f.fps_milli/1000,f.fps_milli%1000,f.low1_fps_milli/1000,f.low1_fps_milli%1000,f.slow60,f.slow30);else append(&w,"Frame distribution: Unavailable\n");
+ /* Report the same chronological history the view plots, not later UI
+  * frames. Validate every duration and recompute totals before formatting. */
+ PlzDiagFrameHistory history=d->hardware.history;
+ if(!d->hardware.captured)frame_history(d,&history);
+ bool history_ok=history.samples&&history.samples<=PLZ_DIAG_HISTORY_WINDOW;uint64_t history_sum=0;uint32_t history_peak=0;
+ if(history_ok)for(unsigned i=0;i<history.samples;i++){uint32_t us=history.interval_us[i];if(!us||us>DIAG_TIME_MAX_US){history_ok=false;break;}history_sum+=us;if(us>history_peak)history_peak=us;}
+ if(history_ok&&history_sum==history.total_us&&history_peak==history.peak_us){
+  append(&w,"Frame history (latest %u intervals, oldest to newest, microseconds):",history.samples);
+  for(unsigned i=0;i<history.samples;i++)append(&w," %u",history.interval_us[i]);
+  append(&w,"\nFrame history duration: %" PRIu64 " us; peak: %u us\n",history_sum,history_peak);
+ }else append(&w,"Frame history: N/A\n");
  append(&w,"Percentiles: nearest rank; FPS from total frame interval time; 1%% low FPS from mean of slowest ceil(1%% of intervals).\nCPU: whole-system per-core idle-counter deltas, up to 120 valid intervals per permitted sampled core, not per-process usage.\n");
  for(unsigned i=0;i<PLZ_DIAG_CPU_CORES;i++){PlzDiagCore c=d->hardware.core[i];if(c.permission_known&&!c.permitted)append(&w,"CPU core %u: Not permitted\n",i);else if(c.permission_known&&c.permitted&&c.samples&&c.samples<=PLZ_DIAG_CPU_WINDOW&&c.average_tenths<=c.peak_tenths&&c.peak_tenths<=1000){append(&w,"CPU core %u: mean=%u.%u%% peak=%u.%u%% samples=%u",i,c.average_tenths/10,c.average_tenths%10,c.peak_tenths/10,c.peak_tenths%10,c.samples);if(c.latest_known&&c.latest_tenths<=c.peak_tenths)append(&w," latest=%u.%u%%",c.latest_tenths/10,c.latest_tenths%10);else append(&w," latest=N/A");append(&w,"\n");}else append(&w,"CPU core %u: N/A\n",i);}
  PlzDiagGpu g=d->hardware.gpu;if(g.supported&&g.known&&g.elapsed_ns&&g.elapsed_ns<=UINT64_C(10000000000)&&g.frames_ago<=120)append(&w,"GPU elapsed query: %" PRIu64 " ns (%u frames old); not GPU utilization\n",g.elapsed_ns,g.frames_ago);else append(&w,"GPU elapsed query: N/A\n");

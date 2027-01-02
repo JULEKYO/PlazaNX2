@@ -91,3 +91,30 @@ R49 standalone tests: strict catalog and view assertions, sanitizer host-only st
 R50 PSP host regressions: exact quoted positional argv, official digest mismatch, missing provider, rejected Switch 1 filename, applet-mode rejection, stale provider and content, mutation during SHA calculation, and actual native recorder handoff on a synthetic fixture only. No physical device launch or emulator download.
 
 R52 regression: direct routes for 3DS and PS2 remain absent; recognized synthetic entries show provider-specific unavailable notices, no association or loader call is made; private emulator data excluded even with an explicit scanner root.
+
+## Remember a console library
+
+In the Emulators category grid, select any recognized console family (including
+one with no local titles), then use **Y Remember console** or tap/click its
+button. The tile displays “Remembered console”; selecting another family
+replaces that choice. Use **Y Forget console** to clear it. Reopening the
+Emulators category grid restores focus to that console, where A or a second tap
+opens its actual locally indexed titles. No console choice starts an emulator,
+launches a title, scans the card or assigns an individual ROM pin. Normal List
+and Grid navigation, favorites and per-ROM home pins remain independent.
+
+`rom-preferences.bin` uses PLZROM02 only when a console is remembered; the extra
+validated byte is part of the existing integrity hash and atomic backup flow.
+PLZROM01 remains readable and is written unchanged when no console is
+remembered. Existing records keep exact stable ROM IDs and independent
+favorite/pin/backend fields. An old release cannot read the optional v2 format;
+back up the configuration before downgrading or clear the remembered console
+first. No game files or progress saves are modified.
+
+The strict host catalog and view tests exercise v1→v2 migration, invalid console
+rejection, cloning, v2 recovery, clear/re-save, deferred preference loading,
+console focus and touch commands across all six themes. The native recording
+and Mesa GLES host routes exercise controller remember, touchscreen forget,
+remember again, restart, mouse forget/remember and opening the same NES category from synthetic local
+metadata with zero next-load/system-launch requests. Physical Switch 2
+behavior, external runtime compatibility, and performance remain unverified.
