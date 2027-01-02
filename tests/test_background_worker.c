@@ -9,7 +9,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 static pthread_t ui;
+/* The worker distinguishes inaccessible paths from missing files. Keep the
+ * fake decoder paths under a real, accessible temporary root; /root can
+ * produce EACCES on unprivileged CI rather than ENOENT. */
+static char fixture_root[]="/tmp/plz-wallpaper-XXXXXX";
+static char legacy_path[128];
+static bool fixture_path(const char *path,const char *suffix){size_t n=strlen(fixture_root);return !strncmp(path,fixture_root,n)&&!strcmp(path+n,suffix);}
 static pthread_mutex_t test_lock=PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t cv=PTHREAD_COND_INITIALIZER;
 static bool blocked,release,custom_available=true,legacy_available=true,global_available;
@@ -20,28 +27,28 @@ void plz_background_free(PlzBackground*b){free(b->rgba);*b=(PlzBackground){0};}
 bool plz_background_load(PlzBackground*b,const char*path,unsigned width,unsigned height){
  assert(!pthread_equal(pthread_self(),ui));pthread_mutex_lock(&test_lock);++calls;++active;if(active>peak_active)peak_active=active;
  unsigned color=0;
- if(!strcmp(path,"/root/themes/Wii/background.png"))color=1;
- else if(!strcmp(path,"/root/themes/DS/background.jpg"))color=2;
- else if(!strcmp(path,"/root/themes/3DS/background.png")){color=3;blocked=true;pthread_cond_broadcast(&cv);while(!release)pthread_cond_wait(&cv,&test_lock);}
- else if(!strcmp(path,"/root/themes/Switch/background.png"))color=4;
- else if(custom_available&&!strcmp(path,"/root/themes/Custom/background.png"))color=5;
- else if(!strcmp(path,"/root/local/wallpaper.png"))color=6;
- else if(legacy_available&&!strcmp(path,"/legacy/wallpaper.jpg"))color=7;
- else if(global_available&&!strcmp(path,"/root/background.jpeg"))color=8;
+ if(fixture_path(path,"/themes/Wii/background.png"))color=1;
+ else if(fixture_path(path,"/themes/DS/background.jpg"))color=2;
+ else if(fixture_path(path,"/themes/3DS/background.png")){color=3;blocked=true;pthread_cond_broadcast(&cv);while(!release)pthread_cond_wait(&cv,&test_lock);}
+ else if(fixture_path(path,"/themes/Switch/background.png"))color=4;
+ else if(custom_available&&fixture_path(path,"/themes/Custom/background.png"))color=5;
+ else if(fixture_path(path,"/local/wallpaper.png"))color=6;
+ else if(legacy_available&&fixture_path(path,"/legacy/wallpaper.jpg"))color=7;
+ else if(global_available&&fixture_path(path,"/background.jpeg"))color=8;
  --active;pthread_mutex_unlock(&test_lock);
  if(!color)return false;
  size_t n=(size_t)width*height*4;uint8_t*p=malloc(n);assert(p);memset(p,(int)color,n);*b=(PlzBackground){p,width,height};return true;
 }
 static PlzBackgroundWorkerStatus wait_state(PlzBackgroundWorker*w,PlzBackgroundWorkerState state){
  for(unsigned i=0;i<500;i++){PlzBackgroundWorkerStatus s=plz_background_worker_status(w);assert(s.cached_count<=2&&s.cached_bytes<=PLZ_BACKGROUND_CACHE_BYTES);if(s.state==state)return s;sleep_ns(2000000);}
- assert(!"worker timeout");return(PlzBackgroundWorkerStatus){0};
+ PlzBackgroundWorkerStatus s=plz_background_worker_status(w);fprintf(stderr,"worker timeout: wanted=%d actual=%d generation=%llu rejected=%d\n",(int)state,(int)s.state,(unsigned long long)s.generation,(int)s.rejected_candidate);assert(!"worker timeout");return(PlzBackgroundWorkerStatus){0};
 }
 static void image(PlzBackgroundWorker*w,unsigned color,unsigned width,unsigned height){PlzBackground b=plz_background_worker_get(w);assert(b.rgba&&b.w==width&&b.h==height&&*b.rgba==color&&b.rgba[(size_t)width*height*4-1]==color);}
 static void*unblock_later(void*unused){(void)unused;sleep_ns(30000000);pthread_mutex_lock(&test_lock);release=true;pthread_cond_broadcast(&cv);pthread_mutex_unlock(&test_lock);return NULL;}
 static unsigned get_calls(void){pthread_mutex_lock(&test_lock);unsigned n=calls;pthread_mutex_unlock(&test_lock);return n;}
 static void set_flags(bool custom,bool legacy,bool global){pthread_mutex_lock(&test_lock);custom_available=custom;legacy_available=legacy;global_available=global;pthread_mutex_unlock(&test_lock);}
 int main(void){
- ui=pthread_self();PlzBackgroundWorker*w=plz_background_worker_open("/root","/legacy/wallpaper.jpg");assert(w);
+ ui=pthread_self();assert(mkdtemp(fixture_root));assert(snprintf(legacy_path,sizeof legacy_path,"%s/legacy/wallpaper.jpg",fixture_root)>0);PlzBackgroundWorker*w=plz_background_worker_open(fixture_root,legacy_path);assert(w);
  assert(!plz_background_worker_get(w).rgba);assert(plz_background_worker_request(w,PLZ_WII,false,NULL,320,180,false));wait_state(w,PLZ_BG_WORKER_READY);image(w,1,320,180);
  assert(plz_background_worker_request(w,PLZ_DS,false,NULL,320,180,false));{PlzBackground immediate=plz_background_worker_get(w);assert(!immediate.rgba||*immediate.rgba==2);}wait_state(w,PLZ_BG_WORKER_READY);image(w,2,320,180);
  unsigned before=get_calls();assert(plz_background_worker_request(w,PLZ_WII,false,NULL,320,180,false));assert(plz_background_worker_status(w).cache_hit);image(w,1,320,180);assert(get_calls()==before);
@@ -67,8 +74,8 @@ int main(void){
  assert(peak_active==1);plz_background_worker_close(w);
  /* Close joins an in-flight decode rather than letting it survive hot reload. */
  pthread_mutex_lock(&test_lock);blocked=false;release=false;pthread_mutex_unlock(&test_lock);
- w=plz_background_worker_open("/root",NULL);assert(w&&plz_background_worker_request(w,PLZ_3DS,false,NULL,320,180,false));
+ w=plz_background_worker_open(fixture_root,NULL);assert(w&&plz_background_worker_request(w,PLZ_3DS,false,NULL,320,180,false));
  pthread_mutex_lock(&test_lock);while(!blocked)pthread_cond_wait(&cv,&test_lock);pthread_mutex_unlock(&test_lock);
- pthread_t unblock;assert(!pthread_create(&unblock,NULL,unblock_later,NULL));plz_background_worker_close(w);assert(!pthread_join(unblock,NULL));assert(!active);
+ pthread_t unblock;assert(!pthread_create(&unblock,NULL,unblock_later,NULL));plz_background_worker_close(w);assert(!pthread_join(unblock,NULL));assert(!active);assert(!rmdir(fixture_root));
  puts("PASS async wallpaper worker: no UI decoder, blocked stale generation, latest-key binding, 2-slot LRU, 16 MiB budget, path priorities, forced reload, missing fallback and joined shutdown");
 }
