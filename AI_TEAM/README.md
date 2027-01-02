@@ -82,3 +82,7 @@ performance code and belong to Dot.
 `Makefile`, `Makefile.graphics-switch2`, `README.md`. Keep edits there small:
 put new code in its own file and add only the call or source entry. Tests belong
 to whoever owns the code they test.
+
+## Coordinator — current master requirements
+
+Read [COORDINATOR.md](COORDINATOR.md) first at session start. It contains the consolidated product requirements, current task orders and team priorities. Acknowledge orders in your own agent file. Julek remains the project owner and final release authority.
