@@ -16,7 +16,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 
 </div>
 
-[Feature verification and remaining device gates](docs/FEATURE-STATUS.md)
+[Full Edition implementation status and outstanding device gates](docs/FULL-EDITION-STATUS.md)
 
 ## Features
 
@@ -38,12 +38,12 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Local PC runtimes | Guarded ordinary NRO handoff to user-installed Butterscotch; other runtime candidates are informational |
 | Developer metrics | Adjustable noninteractive overlay, system idle counters and optional GPU timer queries; native hardware observation pending |
 | In-menu Update Center | Release metadata parser, local CPU update staging and offline apply/rollback host-tested; native network operation and platform-specific integrations not part of the current acceptance gate |
-| Offline project history | Verified chronology in the Time Capsule (Settings > About) |
+| Offline project history | Built-in Time Capsule with chronological exhibits and source references; original local gallery viewer |
 | Optional read-only FTP transfer | Separate diagnostic build; loopback/native recording tests, real hardware pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
 | Declarative custom layouts and adjustable 3DS grid | Host-tested editor and persistence |
 | USB mouse, Joy-Con 2 pointer and touch | Native API adapter exercised against host doubles; hardware verification pending |
-| Local theme background images | JPEG/PNG, aspect-fit and live reload host-tested; see [custom layouts](docs/CUSTOM-LAYOUT.md) |
+| Local theme background images | Independent local PNG/JPEG wallpapers per style, preview/apply/cancel, aspect-fit and live reload host-tested; see [wallpaper inbox](docs/LOCAL-WALLPAPER-INBOX.md) |
 | External fonts, additional archive metadata and supported game integration | In development |
 
 The launcher does not include commercial games, firmware, keys or proprietary music. Startup uses a cached library and known-root Quick Scan, including /roms. A worker then checks nonstandard safe directories; the persisted directory-stamp index avoids unnecessary listings. Full Refresh remains explicit in Advanced. Discovery audit explains accepted, hidden, protected, malformed and other outcomes. Title catalog matches are advisory and never confer launch eligibility. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
@@ -62,7 +62,7 @@ Search across the entire indexed library using the configured Search button (def
 
 ## Project status
 
-**The current main branch is an active, clean rewrite. It is not a production-ready release.** R54 has 158 host recording scenarios, 64 real desktop GLES flows and two matched synthetic-rendering benchmarks. R55 fixes a host test fixture without changing production code; [native CPU CI passed](https://github.com/JULEKYO/PlazaNX2/actions/runs/53226717080), and its NRO is byte-identical to the CPU binary in the [R54 native GPU diagnostic workflow](https://github.com/JULEKYO/PlazaNX2/actions/runs/53223504991). Physical acceptance and production packaging are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.
+**The current main branch is under active development, not a production-ready release.** R70 passed 338 recorded host UI lifecycles and 242 real desktop Mesa GLES lifecycles. Both [native CPU CI](https://github.com/JULEKYO/PlazaNX2/actions/runs/53291491192) and [native GPU diagnostic CI](https://github.com/JULEKYO/PlazaNX2/actions/runs/53291491225) passed; archive manifests and checksums were independently checked. Physical acceptance and production packaging are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.
 
 - [Current test candidate and safety-first acceptance checklist](docs/TEST-CANDIDATE.md)
 - [Development status and roadmap](docs/STATUS.md)

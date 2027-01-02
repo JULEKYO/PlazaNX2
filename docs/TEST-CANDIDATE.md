@@ -6,10 +6,10 @@
 
 | Candidate | SHA-256 of downloaded ZIP |
 |---|---|
-| [R55 clean SD-ready CPU](https://github.com/JULEKYO/PlazaNX2/actions/runs/53226717080/artifacts/18435839140) | `51878cf25c5ea6ebd7dbe0f2b53cf3bcb3dfd3bb63c8058eaa4e7080df91158f` |
-| [R54 optional CPU/GPU diagnostics](https://github.com/JULEKYO/PlazaNX2/actions/runs/53223504991/artifacts/18434219958) | `dd7f4a091057bafeb5b6ae1bc4494122423830383cb2e361b21c317ba21281e8` |
+| [R70 clean SD-ready CPU](https://github.com/JULEKYO/PlazaNX2/actions/runs/53291491192/artifacts/18463576200) | `a6d653a64e888d366a0bb016c490c33ef7f0358bac9a1ec3288ea95e8d57674a` |
+| [R70 optional CPU/GPU diagnostics](https://github.com/JULEKYO/PlazaNX2/actions/runs/53291491225/artifacts/18463945807) | `dbe4eabaff4fe32af0a903320c4fb811a9415f61f5ad63acbcff046119c06f84` |
 
-GitHub Actions retains these artifacts for one day; a GitHub login may be required to download them. See the linked workflow runs for their exact source and build logs. R55 differs from R54 only in a host test fixture. Both archives were downloaded and checked against commit, checksum, archive integrity and native executable manifests. Their CPU NRO bytes are identical (SHA-256 `dfd13a99518af554ab08f13f8ac7e819d084d90b8bf7eed5c241f7e8d1f563b3`). This is **compilation and package verification, not execution on a console**.
+GitHub Actions retains these artifacts for one day; a GitHub login may be required to download them. See the [CPU workflow](https://github.com/JULEKYO/PlazaNX2/actions/runs/53291491192) and [GPU workflow](https://github.com/JULEKYO/PlazaNX2/actions/runs/53291491225) for exact source and logs. Both archives correspond to `4fdef356b9606277fa366042941dcc1324917016` and were independently checked against commit, checksum, archive integrity and native executable manifests. Their CPU NRO bytes are identical (SHA-256 `1d5735e1b52f20a7b1900925002bc054149c77ffd1824dafd138bdeeb5bc46eb`). This is **compilation and package verification, not execution on a console**.
 
 ## First test: clean launcher
 
@@ -27,6 +27,10 @@ GitHub Actions retains these artifacts for one day; a GitHub login may be requir
 | Large text, high contrast, custom theme preview and settings persistence | |
 | Background music and effects without gaps during menu switching | |
 | Long browsing with no recurring freezes or noticeable temperature increase | |
+| Theme Studio: your own local wallpaper preview, Cancel, Apply and restart | |
+| Emulator Collection: pin two categories, restart, unpin one (no game launch required) | |
+| Music and Steam Library: official sign-in page QR and Back; account linking not implemented | |
+| System Monitor: explicit anonymous performance report export | |
 
 ## Optional controlled rendering comparison
 
@@ -49,5 +53,4 @@ For real Plaza navigation performance, enable the developer overlay and separate
 - [Six styles (actual desktop rendering)](media/r52-six-styles-first-page.jpg)
 - [Local theme validation and accessibility (desktop)](media/r54-themes-validation.jpg)
 - [CPU benchmark screenshot](HOST-BENCHMARK-CPU.png) / [GLES benchmark screenshot](HOST-BENCHMARK-GPU.png): actual host-rendered result screens, **not console performance**.
-- R54: 158 recorded native-entry host scenarios and 64 actual Mesa GLES flows passed. Both benchmark entry points compiled natively; physical operation remains untested.
-- R55: the corrected wallpaper test now passes the normal CPU CI, and its executable matches R54.
+- R70: 338 recorded host UI lifecycles and 242 actual Mesa GLES lifecycles passed. Both native CPU and GPU workflows passed. Physical operation remains untested.
