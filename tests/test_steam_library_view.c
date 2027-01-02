@@ -27,6 +27,8 @@ int main(void){
  char root[]="/tmp/plz-steam-view-XXXXXX",sw[512],dir[512],path[512],unrelated[512];assert(mkdtemp(root));snprintf(sw,sizeof sw,"%s/switch",root);snprintf(dir,sizeof dir,"%s/switch/Plaza-NX2",root);snprintf(path,sizeof path,"%s/%s",root,PLZ_STEAM_FILENAME);snprintf(unrelated,sizeof unrelated,"%s/save.txt",root);assert(!mkdir(sw,0700)&&!mkdir(dir,0700));writefile(unrelated,"untouched");
  PlzSteamView v={0};assert(plz_steam_view_open(&v,root)&&v.result==PLZ_STEAM_IDLE&&!v.worker);paint(&v);plz_steam_view_command(&v,PLZ_STEAM_REFRESH);wait_view(&v);assert(v.result==PLZ_STEAM_MISSING);paint(&v);
  writefile(path,good);plz_steam_view_touch(&v,100,672);wait_view(&v);assert(v.result==PLZ_STEAM_READY&&v.count==3);paint(&v);
+ plz_steam_view_touch(&v,330,676);assert(v.official_help);paint(&v);
+ plz_steam_view_touch(&v,1100,676);assert(!v.official_help&&v.selected==0&&v.count==3);
  plz_steam_view_touch(&v,252,125);assert(v.category==1&&v.count==1);plz_steam_view_touch(&v,115,125);assert(v.category==0&&v.count==3);
  plz_steam_view_touch(&v,990,54);assert(v.keyboard);plz_steam_view_touch(&v,123,313);assert(!strcmp(v.query,"A")&&v.count==1);paint(&v);
  plz_steam_view_command(&v,PLZ_STEAM_BACK);plz_steam_view_touch(&v,124,230);assert(v.detail&&v.snapshot->record[v.filtered[v.selected]].appid==1);paint(&v);

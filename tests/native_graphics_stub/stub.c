@@ -1578,7 +1578,8 @@ static bool account_point(bool mouse,int*x,int*y){
  if(!account_route_mode()||account_ctrl_step!=10||account_pointer_phase>=4||loops<account_pointer_last+4||mouse!=(account_pointer_phase>=2))return false;
  bool close=(account_pointer_phase&1)!=0;
  if(close?!account_visible:(account_visible||account_cycles!=1+account_pointer_phase/2))return false;
- int lx=close?1100:mode("account_steam_route")?150:1050,ly=close?676:mode("account_steam_route")?495:676;
+ /* Aim at the visible Steam sign-in help action in the bottom bar. */
+ int lx=close?1100:mode("account_steam_route")?330:1050,ly=676;
  *x=lx*typed_touch_w/1280;*y=ly*typed_touch_h/720;account_pointer_phase++;account_pointer_last=loops;return true;
 }
 static bool store_pointer_mode(void){return mode("vapp_shop_library")||mode("vapp_shop_resume");}
