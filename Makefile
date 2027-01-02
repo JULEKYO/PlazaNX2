@@ -611,7 +611,7 @@ test: test-local-playlist
 .PHONY: test-local-playlist
 test-local-playlist: $(BUILD)/test_local_playlist
 	$(BUILD)/test_local_playlist
-$(BUILD)/test_local_playlist: src/audio/local_playlist.c tests/test_local_playlist.c
+$(BUILD)/test_local_playlist: src/audio/local_playlist.c src/audio/local_player.c src/audio/mixer.c tests/test_local_playlist.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/audio $^ -o $@
 
@@ -772,3 +772,16 @@ test-steam-library-view: $(BUILD)/test_steam_library_view
 $(BUILD)/test_steam_library_view: src/ui/steam_library_view.c src/ui/menu_view.c tests/test_steam_library_view.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -pthread -D_POSIX_C_SOURCE=200809L -Itests/native_graphics_stub -Itests -Isrc/ui -Isrc/core $^ -o $@
+
+
+.PHONY: test-library-identity
+test-library-identity:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core src/core/library.c tests/test_library_identity_index.c -Wl,--wrap=calloc -o $(BUILD)/test_library_identity_index
+	./$(BUILD)/test_library_identity_index
+test: test-library-identity
+.PHONY: bench-scan-identity
+bench-scan-identity:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_ASYNC_SCAN_HOST_TEST -Itests/native_graphics_stub -Isrc/core -Isrc/discovery -Isrc/app -Isrc/ui src/core/library.c src/discovery/scan.c src/discovery/nro_metadata.c src/discovery/nup_metadata.c src/core/sha256.c src/app/session.c src/ui/artwork_cache.c src/ui/icon_override.c tests/bench_scan_identity.c -Wl,--wrap=opendir,--wrap=fdopendir,--wrap=open,--wrap=fread,--wrap=plz_nro_metadata_read -o $(BUILD)/bench_scan_identity
+	./$(BUILD)/bench_scan_identity

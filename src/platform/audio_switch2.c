@@ -28,6 +28,10 @@ struct PlzAudioDevice {
  PlzLocalTrack catalog[PLZ_LOCAL_TRACK_LIMIT],queue[PLZ_LOCAL_TRACK_LIMIT];
  PlzLocalPlaylist playlist;bool playlist_ready,playlist_writable,playlist_pending;
  PlzLocalCommand playlist_command;PlzPlaylistResult playlist_result;
+ bool import_pending,import_cancelled;
+ PlzLocalCommandKind import_command;PlzImportStage import_stage;PlzImportResult import_result;
+ PlzImportFiles import_files;char import_file[PLZ_IMPORT_NAME];PlzLocalPlaylist*import_candidate;
+ uint64_t import_generation;
  bool row_member[PLZ_LOCAL_TRACK_LIMIT];
  size_t queue_count,row_catalog[PLZ_LOCAL_TRACK_LIMIT],row_queue[PLZ_LOCAL_TRACK_LIMIT],queue_row[PLZ_LOCAL_TRACK_LIMIT];
  PlzLocalCommand local_commands[LOCAL_QUEUE];unsigned local_count;
@@ -94,15 +98,47 @@ static void playlist_edit(PlzAudioDevice*d,PlzLocalCommand cmd){
  d->playlist_result=result;d->playlist_pending=false;d->catalog_generation++;
  mutexUnlock(&d->lock);free(next);
 }
+static bool import_busy(PlzImportStage s){return s==PLZ_IMPORT_LISTING||s==PLZ_IMPORT_PREVIEWING||s==PLZ_IMPORT_APPLYING;}
+static void import_reset(PlzAudioDevice*d){
+ free(d->import_candidate);d->import_candidate=NULL;d->import_stage=PLZ_IMPORT_CLOSED;
+ d->import_pending=d->import_cancelled=false;memset(&d->import_files,0,sizeof d->import_files);d->import_file[0]=0;
+}
+static void import_work(PlzAudioDevice*d,PlzLocalCommandKind command){
+ PlzImportFiles files={0};PlzLocalPlaylist*next=NULL;PlzImportResult r=PLZ_IMPORT_IO;
+ if(command==PLZ_LOCAL_CMD_IMPORT_LIST)r=plz_playlist_import_list(SD_ROOT,&files);
+ else{
+  next=calloc(1,sizeof *next);
+  if(next)r=plz_playlist_import_preview(SD_ROOT,d->import_file,d->catalog,d->catalog_status.count,next);
+  if(command==PLZ_LOCAL_CMD_IMPORT_APPLY&&r==PLZ_IMPORT_OK){
+   const PlzLocalPlaylist*p=d->import_candidate;
+   if(!p||p->count!=next->count||memcmp(p->identity,next->identity,p->count*sizeof p->identity[0]))r=PLZ_IMPORT_CHANGED;
+   else if(plz_playlist_save(next,PLAYLIST_CONFIG)!=PLZ_PLAYLIST_OK)r=PLZ_IMPORT_IO;
+  }
+ }
+ mutexLock(&d->lock);
+ if(d->import_cancelled){import_reset(d);mutexUnlock(&d->lock);free(next);return;}
+ d->import_result=r;d->import_pending=false;
+ if(command==PLZ_LOCAL_CMD_IMPORT_LIST){d->import_files=files;d->import_stage=PLZ_IMPORT_FILES_READY;}
+ else if(command==PLZ_LOCAL_CMD_IMPORT_PREVIEW){
+  free(d->import_candidate);d->import_candidate=NULL;
+  if(r==PLZ_IMPORT_OK){d->import_candidate=next;next=NULL;d->import_generation=d->catalog_generation;d->import_stage=PLZ_IMPORT_REVIEW;}
+  else d->import_stage=PLZ_IMPORT_RESULT;
+ }else{
+  if(r==PLZ_IMPORT_OK){d->playlist=*next;project(d);d->catalog_generation++;d->playlist_result=PLZ_PLAYLIST_OK;}
+  free(d->import_candidate);d->import_candidate=NULL;d->import_stage=PLZ_IMPORT_RESULT;
+ }
+ mutexUnlock(&d->lock);free(next);
+}
 static void catalog_worker(void*context){
  PlzAudioDevice*d=context;
  PlzLocalPlaylist*loaded=calloc(1,sizeof *loaded);PlzPlaylistResult initial=loaded?plz_playlist_load(loaded,PLAYLIST_CONFIG):PLZ_PLAYLIST_IO;
  mutexLock(&d->lock);if(loaded)d->playlist=*loaded;d->playlist_ready=true;d->playlist_result=initial;
  d->playlist_writable=initial==PLZ_PLAYLIST_OK||initial==PLZ_PLAYLIST_MISSING||initial==PLZ_PLAYLIST_BACKUP;mutexUnlock(&d->lock);free(loaded);
  for(;;){
-  mutexLock(&d->lock);bool stop=d->stop,refresh=d->catalog_requested,edit=d->playlist_pending;PlzLocalCommand change=d->playlist_command;d->catalog_requested=false;mutexUnlock(&d->lock);
+  mutexLock(&d->lock);bool stop=d->stop,refresh=d->catalog_requested,edit=d->playlist_pending,import=d->import_pending;PlzLocalCommand change=d->playlist_command;PlzLocalCommandKind request=d->import_command;d->catalog_requested=false;mutexUnlock(&d->lock);
   if(edit)playlist_edit(d,change);
   if(stop)break;
+  if(import)import_work(d,request);
   if(!refresh){svcSleepThread(30000000);continue;}
   PlzLocalCatalog*c=plz_local_catalog_open(SD_ROOT);
   PlzCatalogStatus status={.state=PLZ_CATALOG_ERROR};
@@ -262,7 +298,7 @@ PlzAudioDeviceStatus plz_audio_device_status(PlzAudioDevice*d){
 bool plz_audio_device_local_refresh(PlzAudioDevice*d){
  if(!d)return false;
  mutexLock(&d->lock);
- bool allowed=!d->stop&&!d->catalog_busy&&!d->playlist_pending&&!d->local_active&&!d->local_count&&!d->local_inflight;
+ bool allowed=!d->stop&&!d->catalog_busy&&!d->playlist_pending&&d->import_stage==PLZ_IMPORT_CLOSED&&!d->local_active&&!d->local_count&&!d->local_inflight;
  if(allowed){d->catalog_busy=true;d->catalog_requested=true;d->catalog_status=(PlzCatalogStatus){.state=PLZ_CATALOG_SCANNING};}
  mutexUnlock(&d->lock);
  if(!allowed)return false;
@@ -275,16 +311,34 @@ bool plz_audio_device_local_refresh(PlzAudioDevice*d){
  return true;
 }
 bool plz_audio_device_local_command(PlzAudioDevice*d,PlzLocalCommand cmd){
- if(!d||(unsigned)cmd.kind>PLZ_LOCAL_CMD_PLAYLIST_DOWN)return false;
+ if(!d||(unsigned)cmd.kind>PLZ_LOCAL_CMD_IMPORT_CANCEL)return false;
  mutexLock(&d->lock);
  bool ok=!d->stop&&d->status.state!=PLZ_DEVICE_ERROR&&d->status.state!=PLZ_DEVICE_UNAVAILABLE&&d->local_count<LOCAL_QUEUE;
+ if(cmd.kind>=PLZ_LOCAL_CMD_IMPORT_LIST){
+  PlzImportStage stage=d->import_stage;bool matched=cmd.catalog_generation==d->catalog_generation;
+  if(cmd.kind==PLZ_LOCAL_CMD_IMPORT_CANCEL){
+   ok=!d->stop&&stage!=PLZ_IMPORT_APPLYING;
+   if(ok){if(import_busy(stage))d->import_cancelled=true;else import_reset(d);}
+  }else if(cmd.kind==PLZ_LOCAL_CMD_IMPORT_LIST){
+   ok=ok&&d->catalog_started&&d->playlist_ready&&!d->catalog_busy&&!d->playlist_pending&&(stage==PLZ_IMPORT_CLOSED||stage==PLZ_IMPORT_RESULT||stage==PLZ_IMPORT_FILES_READY);
+   if(ok){import_reset(d);d->import_stage=PLZ_IMPORT_LISTING;}
+  }else if(cmd.kind==PLZ_LOCAL_CMD_IMPORT_PREVIEW){
+   ok=ok&&matched&&stage==PLZ_IMPORT_FILES_READY&&cmd.index<d->import_files.count;
+   if(ok){strcpy(d->import_file,d->import_files.name[cmd.index]);d->import_stage=PLZ_IMPORT_PREVIEWING;}
+  }else{
+   ok=ok&&stage==PLZ_IMPORT_REVIEW&&d->import_candidate&&matched&&d->import_generation==d->catalog_generation&&d->playlist_writable&&!d->local_active&&!d->local_count&&!d->local_inflight;
+   if(ok)d->import_stage=PLZ_IMPORT_APPLYING;
+  }
+  if(ok&&cmd.kind!=PLZ_LOCAL_CMD_IMPORT_CANCEL){d->import_pending=true;d->import_command=cmd.kind;}
+  mutexUnlock(&d->lock);return ok;
+ }
  if(cmd.kind>=PLZ_LOCAL_CMD_PLAYLIST_SOURCE){
-  ok=ok&&d->playlist_ready&&d->playlist_writable&&!d->catalog_busy&&!d->playlist_pending&&!d->local_active&&!d->local_count&&!d->local_inflight&&cmd.catalog_generation==d->catalog_generation;
+  ok=ok&&d->import_stage==PLZ_IMPORT_CLOSED&&d->playlist_ready&&d->playlist_writable&&!d->catalog_busy&&!d->playlist_pending&&!d->local_active&&!d->local_count&&!d->local_inflight&&cmd.catalog_generation==d->catalog_generation;
   if(cmd.kind!=PLZ_LOCAL_CMD_PLAYLIST_SOURCE)ok=ok&&cmd.index<visible_count(d);
   if(cmd.kind==PLZ_LOCAL_CMD_PLAYLIST_UP||cmd.kind==PLZ_LOCAL_CMD_PLAYLIST_DOWN)ok=ok&&d->playlist.selected;
   if(ok){d->playlist_command=cmd;d->playlist_pending=true;}
  }else{
-  if(cmd.kind==PLZ_LOCAL_CMD_PLAY)ok=ok&&!d->catalog_busy&&!d->playlist_pending&&cmd.catalog_generation==d->catalog_generation&&cmd.index<visible_count(d)&&d->row_queue[cmd.index]!=SIZE_MAX;
+  if(cmd.kind==PLZ_LOCAL_CMD_PLAY)ok=ok&&d->import_stage!=PLZ_IMPORT_APPLYING&&!d->catalog_busy&&!d->playlist_pending&&cmd.catalog_generation==d->catalog_generation&&cmd.index<visible_count(d)&&d->row_queue[cmd.index]!=SIZE_MAX;
   if(ok)d->local_commands[d->local_count++]=cmd;
  }
  mutexUnlock(&d->lock);return ok;
@@ -334,6 +388,14 @@ void plz_audio_device_local_browse(PlzAudioDevice*d,PlzLocalBrowse*b,size_t firs
  mutexLock(&d->lock);
  out->available=d->status.state==PLZ_DEVICE_READY;out->catalog=d->catalog_status;out->generation=d->catalog_generation;out->busy=d->catalog_busy||d->playlist_pending;
  out->playlist_selected=d->playlist.selected;out->playlist_count=d->playlist.count;out->playlist_ready=d->playlist_ready;out->playlist_writable=d->playlist_writable;out->playlist_busy=d->playlist_pending;out->playlist_result=d->playlist_result;out->catalog_total=d->catalog_status.count;
+ out->importing.stage=d->import_stage;out->importing.result=d->import_result;
+ if(d->import_stage!=PLZ_IMPORT_CLOSED){
+  out->importing.files=d->import_files;strcpy(out->importing.file,d->import_file);
+  if(d->import_candidate){out->importing.count=d->import_candidate->count;size_t at=b?b->import_first:0;
+   if(at<out->importing.count){out->importing.first=at;out->importing.rows=out->importing.count-at;if(out->importing.rows>PLZ_LOCAL_PAGE)out->importing.rows=PLZ_LOCAL_PAGE;
+    for(size_t i=0;i<out->importing.rows;i++)strcpy(out->importing.row[i],d->import_candidate->identity[at+i]);}
+  }
+ }
  out->filtered=b&&*b->query;out->sorted=b&&b->sort>PLZ_LOCAL_SORT_QUEUE&&b->sort<PLZ_LOCAL_SORT_COUNT;
  bool projected=out->filtered||out->sorted;
  if(!d->catalog_busy){
@@ -359,4 +421,4 @@ void plz_audio_device_local_browse(PlzAudioDevice*d,PlzLocalBrowse*b,size_t firs
  mutexUnlock(&d->lock);
 }
 void plz_audio_device_local_snapshot(PlzAudioDevice*d,size_t first,PlzLocalDeviceSnapshot*out){plz_audio_device_local_browse(d,NULL,first,out);}
-void plz_audio_device_close(PlzAudioDevice*d){if(!d)return;mutexLock(&d->lock);d->stop=true;mutexUnlock(&d->lock);if(d->catalog_started){(void)threadWaitForExit(&d->catalog_thread);(void)threadClose(&d->catalog_thread);}if(d->started){(void)threadWaitForExit(&d->thread);(void)threadClose(&d->thread);}free(d);}
+void plz_audio_device_close(PlzAudioDevice*d){if(!d)return;mutexLock(&d->lock);d->stop=true;mutexUnlock(&d->lock);if(d->catalog_started){(void)threadWaitForExit(&d->catalog_thread);(void)threadClose(&d->catalog_thread);}if(d->started){(void)threadWaitForExit(&d->thread);(void)threadClose(&d->thread);}free(d->import_candidate);free(d);}

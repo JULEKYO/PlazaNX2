@@ -5,7 +5,21 @@
 static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)color;(void)radius;assert(r.w>0&&r.h>0&&r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);(*(unsigned*)ctx)++;}
 static unsigned no_art_text;
 static void text(void*ctx,PlzRect r,int font,uint32_t c,PlzTextAlign a,const char*t){(void)c;(void)a;assert(font>0&&t);if(!strcmp(t,"NO ART"))no_art_text++;assert(strcmp(t,"Wii")&&strcmp(t,"Nintendo DS")&&strcmp(t,"Nintendo 3DS")&&strcmp(t,"Wii U")&&strcmp(t,"Nintendo Switch")&&strcmp(t,"Nintendo Switch 2"));rect(ctx,r,0,c);}
+static bool apart(PlzRect a,PlzRect b){return !b.w||!b.h||a.x>=b.x+b.w||b.x>=a.x+a.w||a.y>=b.y+b.h||b.y>=a.y+a.h;}
+static void options_geometry(void){
+ for(unsigned st=0;st<PLZ_STYLE_COUNT;st++)for(unsigned style=0;style<3;style++){
+  PlzLayoutSpec spec;plz_layout_defaults(&spec);if(style==1){spec.enabled=true;spec.info=(PlzRect){65,72,300,55};}else if(style==2)plz_layout_original_grid(&spec);
+  PlzMenuLayout l;assert(plz_menu_layout_config((PlzStyle)st,35,3,&spec,&l));assert(!plz_menu_options_bounds(&l).w);l.pointer_options_visible=true;plz_menu_apply_accessibility(&l,140,125,120,150,true,true);
+  PlzRect r=plz_menu_options_bounds(&l);assert(r.w>=72&&r.h>=40&&r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);
+  assert(plz_menu_options_touch(&l,r.x+r.w/2,r.y+r.h/2)&&!plz_menu_options_touch(&l,r.x+r.w,r.y+r.h/2));
+  assert(apart(r,l.grid)&&apart(r,l.page_prev)&&apart(r,l.page_next)&&apart(r,l.page_label)&&apart(r,l.page_track)&&apart(r,l.page_hint));
+  if(l.custom)assert(apart(r,l.actions)&&apart(r,l.status));
+  else for(unsigned k=0;k<plz_dock_count((PlzStyle)st);k++){PlzRect d;PlzDockAction a;assert(plz_dock_item((PlzStyle)st,k,&d,&a));assert(apart(r,d));}
+  PlzMenuProgress progress={.scan=PLZ_PROGRESS_SCAN_QUICK};l.progress=&progress;assert(apart(r,plz_menu_progress_bounds(&l)));
+ }
+}
 int main(void){
+ options_geometry();
  const unsigned caps[]={12,4,18,15,5,6};
  PlzCustomColors color={0};
  assert(plz_custom_color_set(&color,PLZ_BG,"#123456"));

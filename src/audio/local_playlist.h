@@ -16,4 +16,15 @@ PlzPlaylistResult plz_playlist_save(const PlzLocalPlaylist*,const char*config);
 /* Build one immutable transport queue + display-to-queue mapping. Missing
  * rows map to SIZE_MAX, never reach decoder; queue-to-display is inverse. */
 size_t plz_playlist_project(const PlzLocalPlaylist*,const PlzLocalTrack*,size_t,PlzLocalTrack*,size_t*,size_t*,size_t*);
+#define PLZ_IMPORT_FILES 24u
+#define PLZ_IMPORT_NAME 96u
+#define PLZ_IMPORT_DIR "switch/Plaza-NX2/playlist-inbox"
+typedef struct {size_t count;char name[PLZ_IMPORT_FILES][PLZ_IMPORT_NAME];} PlzImportFiles;
+typedef enum {PLZ_IMPORT_OK,PLZ_IMPORT_EMPTY,PLZ_IMPORT_MISSING,PLZ_IMPORT_INVALID,PLZ_IMPORT_LIMIT,PLZ_IMPORT_IO,PLZ_IMPORT_CHANGED} PlzImportResult;
+PlzImportResult plz_playlist_import_list(const char*sd,PlzImportFiles*);
+PlzImportResult plz_playlist_import_preview(const char*sd,const char*file,const PlzLocalTrack*,size_t,PlzLocalPlaylist*);
+static inline const char*plz_playlist_import_result(PlzImportResult r){
+ static const char*names[]={"Valid local playlist","No playlist or tracks found","Track missing from indexed library","Invalid path, format or duplicate track","Import limit exceeded","Cannot read local playlist","Playlist changed; review again"};
+ return (unsigned)r<sizeof names/sizeof *names?names[r]:"Unknown import result";
+}
 #endif

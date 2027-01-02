@@ -72,6 +72,12 @@ static void page_geometry(PlzMenuLayout*l){
  default:break;
  }
 }
+PlzRect plz_menu_options_bounds(const PlzMenuLayout*l){
+ if(!l||!l->pointer_options_visible)return(PlzRect){0};
+ if(l->custom){int left=l->page_prev.x-l->info.x,w=left>=250?108:left>=170?88:72;return(PlzRect){l->page_prev.x-w-8,l->info.y+5,w,l->info.h-10};}
+ switch(l->style){case PLZ_WII:return(PlzRect){900,554,170,52};case PLZ_DS:return(PlzRect){1010,581,180,65};case PLZ_3DS:return(PlzRect){775,637,205,42};case PLZ_WII_U:return(PlzRect){1116,584,144,82};case PLZ_SWITCH:case PLZ_SWITCH_2:return(PlzRect){1065,662,170,48};default:return(PlzRect){0};}
+}
+bool plz_menu_options_touch(const PlzMenuLayout*l,int x,int y){PlzRect r=plz_menu_options_bounds(l);return r.w>0&&r.h>0&&x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
 static bool bounds(PlzRect r,int mw,int mh){
  return r.x>=0&&r.y>=0&&r.w>=mw&&r.h>=mh&&r.x<=PLZ_VIEW_W&&r.y<=PLZ_VIEW_H&&r.w<=PLZ_VIEW_W-r.x&&r.h<=PLZ_VIEW_H-r.y;
 }
@@ -825,11 +831,18 @@ static PlzRect wiiu_hover_icon(const PlzPaint*p,const PlzMenuLayout*l,PlzRect r,
  R(p,r.x+1,r.y+2,r.w-2,r.h-2,12,blend(card,muted,60));
  r.y-=up;return r;
 }
+static void pointer_options_paint(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uint32_t txt,uint32_t accent){
+ PlzRect r=plz_menu_options_bounds(l);if(r.w<=0||r.h<=0)return;
+ R(p,r.x,r.y,r.w,r.h,11,accent);R(p,r.x+2,r.y+2,r.w-4,r.h-4,9,l->pointer_options_active?accent:card);
+ const char*name=l->pointer_options_active?"Cancel":"Options...";int font=progress_font(l,r,name,r.w<100?16:21);
+ T(p,r.x+3,r.y+2,r.w-6,r.h-4,font,l->pointer_options_active?card:txt,PLZ_TEXT_CENTER,name);
+}
 void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p,const char*clock,const char*date,const char*battery){
  if(!l||!p||!p->rect||!p->text||(unsigned)l->style>=PLZ_STYLE_COUNT)return;
  AccessiblePaint ap={p,l->text_pct?l->text_pct:100};PlzPaint wrapper={a_rect,a_text,&ap,p->image?a_image:NULL};p=&wrapper;
  PlzStyle s=l->style;uint32_t bg=plz_theme_color(s,c,PLZ_BG),card=plz_theme_color(s,c,PLZ_SURFACE),txt=plz_theme_color(s,c,PLZ_TEXT),accent=plz_theme_color(s,c,PLZ_ACCENT),muted=plz_theme_color(s,c,PLZ_MUTED),line=blend(card,muted,65);
  const PlzVisualEntry*sel=e&&l->selected<count&&e[l->selected].name?&e[l->selected]:NULL;const char*title=sel?sel->name:(l->category&&!strncmp(l->category,"Folders",7)?"No folders - press Y to create one":"No applications");
+ if(l->pointer_options_active)title="Choose a tile";
  char status[96];
  if(!clock)clock="--:--";
  if(!date)date="DATE N/A";
@@ -839,7 +852,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
  if(l->background_rgba&&l->background_w&&l->background_h&&p->image)p->image(p->ctx,(PlzRect){0,0,1280,720},0,l->background_rgba,l->background_w,l->background_h);
  if(l->custom){
   PlzRect q=l->status;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);if(!plz_menu_progress_visible(l->progress))T(p,q.x+10,q.y+4,q.w/2-14,q.h-8,20,txt,PLZ_TEXT_LEFT,"Plaza-NX2");T(p,q.x+q.w/2,q.y+4,q.w/2-10,q.h-8,17,muted,PLZ_TEXT_RIGHT,status);
-  q=l->info;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);int title_w=l->page_prev.x-q.x-18;if(title_w<30)title_w=30;const char*detail=sel?sel->kind:"Library empty";if(l->toolbar&&l->dock_focus&&l->dock_selected<l->toolbar->count){title=l->toolbar->slot[l->dock_selected].label;detail="Toolbar / Up to applications";}T(p,q.x+10,q.y+3,title_w,q.h/2-3,24,txt,PLZ_TEXT_LEFT,title);T(p,q.x+10,q.y+q.h/2,title_w,q.h/2-3,17,muted,PLZ_TEXT_LEFT,detail);
+  q=l->info;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);int title_w=l->page_prev.x-q.x-18;PlzRect opt=plz_menu_options_bounds(l);if(opt.w)title_w=opt.x-q.x-14;if(title_w<30)title_w=30;const char*detail=sel?sel->kind:"Library empty";if(!l->pointer_options_active&&l->toolbar&&l->dock_focus&&l->dock_selected<l->toolbar->count){title=l->toolbar->slot[l->dock_selected].label;detail="Toolbar / Up to applications";}T(p,q.x+10,q.y+3,title_w,q.h/2-3,24,txt,PLZ_TEXT_LEFT,title);T(p,q.x+10,q.y+q.h/2,title_w,q.h/2-3,17,muted,PLZ_TEXT_LEFT,detail);
   q=l->actions;R(p,q.x,q.y,q.w,q.h,(int)l->corner,card);if(l->toolbar)custom_dock(l,p,card,txt,accent);
   for(unsigned i=0;i<l->capacity;i++){
    PlzRect r=l->tiles[i];const PlzVisualEntry*en=e&&l->start+i<count&&e[l->start+i].name?&e[l->start+i]:NULL;bool active=en&&!l->dock_focus&&l->start+i==l->selected;r=plz_menu_visual_tile_rect(l,i);if(r.w<40||r.h<40)continue;int b=active?(int)l->border+(l->strong_outline?2:0):2;
@@ -850,7 +863,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
    T(p,r.x+b+4,r.y+r.h-b-label,r.w-2*b-8,label,(int)l->title_px,txt,PLZ_TEXT_CENTER,en->name);
    if(en->favourite)favourite_badge(p,r,b+5);
   }
-  page_controls(l,p,card,txt,accent,muted);progress_strip(l,p,card,txt,accent);return;
+  page_controls(l,p,card,txt,accent,muted);progress_strip(l,p,card,txt,accent);pointer_options_paint(l,p,card,txt,accent);return;
  }
  if(s==PLZ_WII){
   for(int y=0;y<535;y+=5)R(p,0,y,1280,1,0,blend(bg,muted,13+(l->animate_background?(l->background_phase<200?l->background_phase:400-l->background_phase)/35:0)));
@@ -875,7 +888,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   T(p,290,286,279,32,19,muted,PLZ_TEXT_CENTER,date);
   R(p,292,326,270,62,3,bg);T(p,302,326,250,62,20,txt,PLZ_TEXT_CENTER,l->category?l->category:"All applications");
   T(p,91,421,488,39,24,txt,PLZ_TEXT_CENTER,title);T(p,91,465,488,32,18,muted,PLZ_TEXT_CENTER,sel?sel->kind:"Library empty");
-  if(l->toolbar)custom_dock(l,p,card,txt,accent);else for(unsigned i=0;i<plz_dock_count(s);i++){PlzRect q;PlzDockAction a;if(plz_dock_item(s,i,&q,&a))dock_chip(p,q,a,card,txt,accent,l->dock_focus&&l->dock_selected==i);}chip(p,1010,593,170,"A  OPEN",accent,card,0);
+  if(l->toolbar)custom_dock(l,p,card,txt,accent);else for(unsigned i=0;i<plz_dock_count(s);i++){PlzRect q;PlzDockAction a;if(plz_dock_item(s,i,&q,&a))dock_chip(p,q,a,card,txt,accent,l->dock_focus&&l->dock_selected==i);}if(!l->pointer_options_visible)chip(p,1010,593,170,"A  OPEN",accent,card,0);else if(l->show_hints)T(p,91,502,488,28,17,muted,PLZ_TEXT_CENTER,"A Open");
  }else if(s==PLZ_3DS){
   R(p,30,18,1220,170,22,card);R(p,47,37,278,132,15,bg);
   if(l->toolbar)custom_dock(l,p,card,txt,accent);else for(unsigned i=0;i<plz_dock_count(s);i++){PlzRect q;PlzDockAction a;if(plz_dock_item(s,i,&q,&a))dock_chip(p,q,a,card,txt,accent,l->dock_focus&&l->dock_selected==i);}
@@ -885,7 +898,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   T(p,940,40,280,51,33,accent,PLZ_TEXT_RIGHT,clock);
   R(p,146,185,988,430,20,blend(bg,muted,50));R(p,155,194,970,412,17,blend(bg,card,125));
   for(int y=203;y<598;y+=18)R(p,170,y,939,1,0,blend(bg,card,180));
-  chip(p,36,637,190,"B  Back",card,txt,15);chip(p,1054,637,190,"A  Open",accent,card,15);if(l->show_hints)T(p,300,637,680,42,17,muted,PLZ_TEXT_CENTER,l->dock_focus?"Up/Down Menu  •  Right Apps":"Left/Down Menu  •  X Favourite  •  Y Options");
+  chip(p,36,637,190,"B  Back",card,txt,15);chip(p,1054,637,190,"A  Open",accent,card,15);if(l->show_hints)T(p,300,637,l->pointer_options_visible?460:680,42,17,muted,PLZ_TEXT_CENTER,l->dock_focus?"Up/Down Menu  •  Right Apps":"Left/Down Menu  •  X Favourite  •  Y Options");
  }else if(s==PLZ_WII_U){
   for(int i=0;i<5;i++)R(p,50+255*i,100+33*(i%2)+(l->animate_background?(int)(l->background_phase<200?l->background_phase:400-l->background_phase)/20:0),190,190,95,blend(bg,card,110));
   R(p,33,9,65,65,19,accent);T(p,33,9,65,65,31,card,PLZ_TEXT_CENTER,"P");T(p,110,15,225,52,25,txt,PLZ_TEXT_LEFT,"Plaza-NX2");
@@ -898,7 +911,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   T(p,103,30,260,42,21,txt,PLZ_TEXT_LEFT,"Plaza-NX2");
   T(p,390,30,490,42,20,muted,PLZ_TEXT_CENTER,l->category?l->category:"All");
   T(p,900,30,335,42,22,txt,PLZ_TEXT_RIGHT,status);
-  T(p,50,115,1180,54,32,txt,PLZ_TEXT_LEFT,l->dock_focus&&l->toolbar&&l->dock_selected<l->toolbar->count?l->toolbar->slot[l->dock_selected].label:title);
+  T(p,50,115,1180,54,32,txt,PLZ_TEXT_LEFT,!l->pointer_options_active&&l->dock_focus&&l->toolbar&&l->dock_selected<l->toolbar->count?l->toolbar->slot[l->dock_selected].label:title);
   unsigned n=plz_dock_count(s);
   if(modern)modern_dock(l,p,bg,card,txt,accent,muted);else if(l->toolbar)custom_dock(l,p,card,txt,accent);else for(unsigned i=0;i<n;i++){
    PlzRect q;PlzDockAction a;if(!plz_dock_item(s,i,&q,&a))continue;
@@ -911,7 +924,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   }
   R(p,40,657,1200,1,0,line);
   T(p,45,668,545,38,17,muted,PLZ_TEXT_LEFT,l->notice&&*l->notice?l->notice:(l->show_hints?(l->dock_focus?"Up: Applications":"Down: Menu"):""));
-  if(l->show_hints)T(p,600,668,635,38,18,txt,PLZ_TEXT_RIGHT,l->footer_hint_text?l->footer_hint_text:"Y Options    X Favourite    A Open");
+  if(l->show_hints)T(p,600,668,l->pointer_options_visible?450:635,38,18,txt,PLZ_TEXT_RIGHT,l->footer_hint_text?l->footer_hint_text:"Y Options    X Favourite    A Open");
 
  }
  if(!l->toolbar&&l->dock_focus&&s!=PLZ_SWITCH&&s!=PLZ_SWITCH_2){PlzRect q;PlzDockAction a;if(plz_dock_item(s,l->dock_selected,&q,&a)){R(p,q.x,q.y,q.w,3,0,accent);R(p,q.x,q.y+q.h-3,q.w,3,0,accent);}}
@@ -947,7 +960,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   else {int label=s==PLZ_SWITCH_2?35:25;int d=r.h-label-17;if(d>r.w-18)d=r.w-18;int max=r.h-label-11;if(max>r.w-12)max=r.w-12;d=scaled_icon(l,d,max);draw_icon(p,wiiu_hover_icon(p,l,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},active,card,muted),en,s==PLZ_DS?0:s==PLZ_SWITCH_2?14:12,muted);T(p,r.x+6,r.y+r.h-label-2,r.w-12,label, s==PLZ_SWITCH_2?18:16,txt,PLZ_TEXT_CENTER,en->name);}
   if(en->favourite)favourite_badge(p,r,b+5);
  }
- page_controls(l,p,card,txt,accent,muted);progress_strip(l,p,card,txt,accent);
+ page_controls(l,p,card,txt,accent,muted);progress_strip(l,p,card,txt,accent);pointer_options_paint(l,p,card,txt,accent);
 }
 
 void plz_menu_paint(const PlzMenuLayout*l,const PlzCustomColors*c,const PlzVisualEntry*e,size_t count,const PlzPaint*p){plz_menu_paint_status(l,c,e,count,p,NULL,NULL,NULL);}

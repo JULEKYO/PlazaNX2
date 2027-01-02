@@ -151,7 +151,7 @@ typedef struct {
  PlzGpuWindow*gpu;PlzGpuStats gpu_stats;
 #endif
  PlzBackground background;PlzBackgroundWorker*background_worker;
- PlzPointerDevice pointer;PlzPointerClick pointer_click;PlzPointerEvent pointer_event;
+ PlzPointerDevice pointer;PlzPointerClick pointer_click;PlzPointerEvent pointer_event;bool pointer_options;
  struct {PlzPointerSource source;bool down,released,main,had_tile,valid,dragged;size_t slot;int x,y,start_x,start_y;uint64_t started,ended;PlzViewKind kind;uint32_t folder;PlzDirectIdentity id;} contact;
  PlzAudioDevice*audio;PlzAudioPreferences audio_pref,audio_saved;
  bool show_audio,audio_from_settings,show_player;unsigned audio_selected;PlzLocalView player_view;PlzAlbumWorker*album_worker;PlzAlbumThumb*album_thumb;char album_relative[PLZ_ALBUM_PATH];uint64_t album_generation,album_catalog_generation;PlzAlbumState album_state;
@@ -1415,6 +1415,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   return false;
  }
  PlzLibrary*l=plz_session_library(s);
+ if(v->pointer_options){if(keys&HidNpadButton_B){v->pointer_options=false;return false;}if(keys&HidNpadButton_A){v->pointer_options=false;keys=HidNpadButton_Y;}else if(keys&HidNpadButton_Y)v->pointer_options=false;}
  if(keys&HidNpadButton_B){
   if(v->dock_focus){v->dock_focus=false;return false;}
   if((v->library_view.kind==PLZ_VIEW_FOLDER||v->library_view.generated_folder)&&v->folder_return_valid){v->library_view=v->folder_return;v->folder_return_valid=false;entries(v,s);return false;}
@@ -1660,14 +1661,22 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
   }
   return 0;
  }
- if(!v->multi_active&&e->left&&mapped&&quick_action(v,s,x,y))return 0;
  PlzMenuLayout l;if(!pointer_menu_layout(v,&l))return 0;
+ l.pointer_options_visible=main_screen(v)&&!v->recovery&&!v->multi_active&&v->direct_drag.stage==PLZ_DRAG_IDLE;
+ if(e->left&&mapped&&plz_menu_options_touch(&l,x,y)){
+  plz_pointer_reset(&v->pointer_click);v->dock_focus=false;
+  if(v->pointer_options){v->pointer_options=false;return 0;}
+  if(!v->count){open_org(v,plz_session_library(s));return 0;}
+  v->pointer_options=true;return 0;
+ }
+ if(!v->multi_active&&e->left&&mapped&&quick_action(v,s,x,y)){v->pointer_options=false;return 0;}
  int dir=0;if(e->left&&plz_menu_page_touch(&l,e->x,e->y,frame_width,frame_height,&dir))return dir<0?HidNpadButton_L:HidNpadButton_R;
  PlzPointerAction a=plz_pointer_action(&v->pointer_click,&l,e,frame_width,frame_height,band,armTicksToNs(armGetSystemTick())/UINT64_C(1000000));
  if(a.page)return a.page<0?HidNpadButton_L:HidNpadButton_R;
  if(a.hit&&a.index<v->count){v->dock_focus=false;
   if(v->selected!=a.index){v->previous_selected=v->selected;v->selection_tick=armTicksToNs(armGetSystemTick());if(v->accessibility.navigation_sfx)plz_audio_device_event(v->audio,v->appearance.style,PLZ_AUDIO_SELECT);}
   display_choose(v,a.index);
+  if(v->pointer_options&&(e->left||a.context)){v->pointer_options=false;plz_pointer_reset(&v->pointer_click);return HidNpadButton_Y;}
   if(a.context)return HidNpadButton_Y;
   if(v->multi_active&&e->left)return HidNpadButton_A;
   if(a.activate)return HidNpadButton_A;
@@ -1676,7 +1685,7 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
 }
 static bool direct_input(View*v,PlzSession*s,u64 raw,u64 held,u64*keys){
  if(v->direct_drag.stage==PLZ_DRAG_CONFIRM)return false;
- if(!main_screen(v)||v->recovery||v->multi_active||v->dock_focus||!plz_direct_drag_scope(&v->library_view,plz_session_library(s))){if(v->direct_drag.stage!=PLZ_DRAG_IDLE){plz_direct_drag_cancel(&v->direct_drag);v->direct_extended=false;entries(v,s);direct_restore_folder_selection(v);}return false;}
+ if(!main_screen(v)||v->pointer_options||v->recovery||v->multi_active||v->dock_focus||!plz_direct_drag_scope(&v->library_view,plz_session_library(s))){if(v->direct_drag.stage!=PLZ_DRAG_IDLE){plz_direct_drag_cancel(&v->direct_drag);v->direct_extended=false;entries(v,s);direct_restore_folder_selection(v);}return false;}
  PlzDirectDrag*d=&v->direct_drag;bool was_idle=d->stage==PLZ_DRAG_IDLE;PlzDirectDragInput in={.slot=SIZE_MAX,.time_ms=armTicksToNs(armGetSystemTick())/1000000};
  PlzControlAction action=plz_controls_action(&v->controls,plz_controls_normalize(raw,native_buttons));
  PlzControlAction holding=plz_controls_action(&v->controls,plz_controls_normalize(held,native_buttons));
@@ -2101,7 +2110,7 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
   (void)selected_virtual_app;
   layout.page_hint_text=page_hint;layout.search_hint_text=search_hint;layout.footer_hint_text=footer_hint;
   if(v->toolbar_dirty){plz_home_toolbar_present(&v->toolbar,v->appearance.style,plz_session_library(s),&v->toolbar_presentation);v->toolbar_dirty=false;}plz_home_toolbar_fit(&v->toolbar_presentation,&layout);layout.toolbar=&v->toolbar_presentation;
-  layout.dock_focus=v->dock_focus;layout.dock_selected=v->dock_selected;plz_menu_toolbar_focus_step(&v->toolbar_focus_motion,&layout,now/1000000,plz_accessibility_animation_ms(&v->accessibility,140),scene_reduced||v->show_placement);layout.category=category;layout.notice=v->notice;if(v->selected<v->count&&v->entry[v->selected]&&card_for_entry(v,v->entry[v->selected]).block_launch)layout.notice="Insert game card to play";
+  layout.pointer_options_visible=main_screen(v)&&!v->recovery&&!v->multi_active&&v->direct_drag.stage==PLZ_DRAG_IDLE;layout.pointer_options_active=v->pointer_options;layout.dock_focus=v->dock_focus;layout.dock_selected=v->dock_selected;plz_menu_toolbar_focus_step(&v->toolbar_focus_motion,&layout,now/1000000,plz_accessibility_animation_ms(&v->accessibility,140),scene_reduced||v->show_placement);layout.category=category;layout.notice=v->notice;if(v->selected<v->count&&v->entry[v->selected]&&card_for_entry(v,v->entry[v->selected]).block_launch)layout.notice="Insert game card to play";
   layout.background_rgba=v->background.rgba;layout.background_w=v->background.w;layout.background_h=v->background.h;
   if(main_screen(v)){v->last_visual_layout=layout;v->last_visual_valid=true;
    /* Never retain frame-local strings or image pointers. */
@@ -2272,6 +2281,7 @@ int main(void){
   }
   }
   bool exit_requested=handle(v,s,keys,dir_ok);
+  if(!main_screen(v))v->pointer_options=false;
   uint64_t input_end=armTicksToNs(armGetSystemTick());
   startup_observe(v,PLZ_DIAG_STARTUP_INPUT_CYCLE_US,startup_begin,input_end);
   if(keys)startup_observe(v,PLZ_DIAG_STARTUP_BUTTON_DISPATCH_US,startup_begin,input_end);

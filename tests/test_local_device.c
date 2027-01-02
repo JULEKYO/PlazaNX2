@@ -68,6 +68,19 @@ static PlzLocalDeviceSnapshot edit(PlzAudioDevice*d,PlzLocalCommandKind kind,siz
  do{PlzLocalDeviceSnapshot after=snap(d);if(!after.busy&&after.generation!=before.generation)return after;sleepns(10000000);}while(ns()<deadline);
  assert(0&&"playlist worker did not publish");return before;
 }
+static PlzLocalDeviceSnapshot import_wait(PlzAudioDevice*d,PlzImportStage expecting){
+ uint64_t deadline=ns()+UINT64_C(3000000000);PlzLocalDeviceSnapshot s;
+ do{s=snap(d);if(s.importing.stage==expecting)return s;sleepns(10000000);}while(ns()<deadline);
+ assert(0&&"import worker did not publish");return s;
+}
+static void import_request(PlzAudioDevice*d,PlzLocalCommandKind kind,size_t row){
+ PlzLocalDeviceSnapshot s=snap(d);assert(plz_audio_device_local_command(d,(PlzLocalCommand){kind,row,s.generation}));
+}
+static size_t import_find(const PlzLocalDeviceSnapshot*s,const char*name){
+ for(size_t i=0;i<s->importing.files.count;i++)if(!strcmp(s->importing.files.name[i],name))return i;
+ assert(0&&"missing import fixture");return 0;
+}
+static void import_file(const char*text){FILE*f=fopen("sdmc:/switch/Plaza-NX2/playlist-inbox/valid.m3u8","wb");assert(f&&fputs(text,f)>=0&&!fclose(f));}
 static void play_row(PlzAudioDevice*d,size_t i){PlzLocalDeviceSnapshot s=snap(d);assert(plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAY,i,s.generation}));}
 static bool wait_title(PlzAudioDevice*d,size_t index,const char*title){uint64_t deadline=ns()+UINT64_C(3000000000);do{PlzLocalDeviceSnapshot s=snap(d);if(s.active&&s.current==index&&!strcmp(s.title,title))return true;sleepns(10000000);}while(ns()<deadline);return false;}
 int main(int argc,char**argv){
@@ -116,6 +129,40 @@ int main(int argc,char**argv){
  PlzLocalDeviceSnapshot s=snap(d);
  if(argc==2){
   assert(s.playlist_ready&&s.playlist_writable&&s.playlist_selected);
+  if(!strcmp(argv[1],"import")){
+   assert(s.catalog.count==1&&!strcmp(s.row[0].title,"A track"));
+   play_row(d,0);assert(wait_title(d,0,"A track"));
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_LIST,0);s=import_wait(d,PLZ_IMPORT_FILES_READY);assert(s.importing.files.count==5);
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_PREVIEW,import_find(&s,"valid.m3u8"));s=import_wait(d,PLZ_IMPORT_REVIEW);
+   assert(s.importing.count==2&&s.importing.rows==2&&!strcmp(s.importing.row[0],"switch/Plaza-NX2/music/B track.wav")&&s.active&&!strcmp(s.title,"A track"));
+   assert(!plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_IMPORT_APPLY,0,s.generation}));
+   uint64_t before=s.position;sleepns(50000000);assert(snap(d).position>before&&!strcmp(snap(d).title,"A track"));
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_CANCEL,0);s=import_wait(d,PLZ_IMPORT_CLOSED);assert(s.active&&s.catalog.count==1);
+   command(d,PLZ_LOCAL_CMD_STOP);assert(wait_for(d,8));
+   const char*bad[]={"invalid.m3u","url.m3u","missing.m3u","duplicate.m3u"};
+   for(size_t k=0;k<4;k++){
+    import_request(d,PLZ_LOCAL_CMD_IMPORT_LIST,0);s=import_wait(d,PLZ_IMPORT_FILES_READY);
+    import_request(d,PLZ_LOCAL_CMD_IMPORT_PREVIEW,import_find(&s,bad[k]));s=import_wait(d,PLZ_IMPORT_RESULT);
+    assert(s.importing.result==(k==2?PLZ_IMPORT_MISSING:PLZ_IMPORT_INVALID)&&s.catalog.count==1&&!strcmp(s.row[0].title,"A track"));
+    import_request(d,PLZ_LOCAL_CMD_IMPORT_CANCEL,0);(void)import_wait(d,PLZ_IMPORT_CLOSED);
+   }
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_LIST,0);s=import_wait(d,PLZ_IMPORT_FILES_READY);import_request(d,PLZ_LOCAL_CMD_IMPORT_PREVIEW,import_find(&s,"valid.m3u8"));s=import_wait(d,PLZ_IMPORT_REVIEW);
+   import_file("Music/nested/A track.wav\n");import_request(d,PLZ_LOCAL_CMD_IMPORT_APPLY,0);s=import_wait(d,PLZ_IMPORT_RESULT);assert(s.importing.result==PLZ_IMPORT_CHANGED&&s.catalog.count==1);
+   import_file("#EXTM3U\nswitch/Plaza-NX2/music/B track.wav\nMusic/nested/A track.wav\n");
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_LIST,0);s=import_wait(d,PLZ_IMPORT_FILES_READY);import_request(d,PLZ_LOCAL_CMD_IMPORT_PREVIEW,import_find(&s,"valid.m3u8"));s=import_wait(d,PLZ_IMPORT_REVIEW);
+   assert(!rename("sdmc:/switch/Plaza-NX2/music/B track.wav","sdmc:/switch/Plaza-NX2/music/B track.missing"));
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_APPLY,0);s=import_wait(d,PLZ_IMPORT_RESULT);assert(s.importing.result==PLZ_IMPORT_MISSING&&s.catalog.count==1);
+   assert(!rename("sdmc:/switch/Plaza-NX2/music/B track.missing","sdmc:/switch/Plaza-NX2/music/B track.wav"));
+   PlzLocalPlaylist*saved=calloc(1,sizeof *saved);assert(saved&&plz_playlist_load(saved,"sdmc:/switch/Plaza-NX2/config")==PLZ_PLAYLIST_OK&&saved->count==1&&!strcmp(saved->identity[0],"Music/nested/A track.wav"));free(saved);
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_LIST,0);s=import_wait(d,PLZ_IMPORT_FILES_READY);import_request(d,PLZ_LOCAL_CMD_IMPORT_PREVIEW,import_find(&s,"valid.m3u8"));s=import_wait(d,PLZ_IMPORT_REVIEW);
+
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_APPLY,0);s=import_wait(d,PLZ_IMPORT_RESULT);assert(s.importing.result==PLZ_IMPORT_OK&&s.catalog.count==2&&!strcmp(s.row[0].title,"B track")&&!strcmp(s.row[1].title,"A track"));
+   saved=calloc(1,sizeof *saved);assert(saved&&plz_playlist_load(saved,"sdmc:/switch/Plaza-NX2/config")==PLZ_PLAYLIST_OK&&saved->count==2&&!strcmp(saved->identity[0],"switch/Plaza-NX2/music/B track.wav")&&!strcmp(saved->identity[1],"Music/nested/A track.wav"));free(saved);
+   import_request(d,PLZ_LOCAL_CMD_IMPORT_CANCEL,0);(void)import_wait(d,PLZ_IMPORT_CLOSED);
+   play_row(d,0);assert(wait_title(d,0,"B track"));command(d,PLZ_LOCAL_CMD_NEXT);assert(wait_title(d,1,"A track"));command(d,PLZ_LOCAL_CMD_STOP);assert(wait_for(d,8));
+   plz_audio_device_close(d);puts("PASS local import preview while playing, explicit replace, invalid/missing/duplicate/changed/cancel unchanged, actual imported queue playback");return 0;
+  }
+
   if(!strcmp(argv[1],"reload")){
    assert(s.catalog_total==1&&s.catalog.count==2&&s.playlist_missing==1&&s.row_missing[0]&&!s.row_missing[1]&&!strcmp(s.row[1].title,"A track"));
    assert(!plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAY,0,s.generation}));

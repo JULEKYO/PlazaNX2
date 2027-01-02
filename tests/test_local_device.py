@@ -25,6 +25,16 @@ with tempfile.TemporaryDirectory(prefix="plz-player-device-") as tmp:
     subprocess.run([exe,"reload"],cwd=d,check=True,timeout=20)
     moved.rename(audio)
     subprocess.run([exe,"reload_after"],cwd=d,check=True,timeout=20)
+    inbox=d/"sdmc:/switch/Plaza-NX2/playlist-inbox";inbox.mkdir()
+    (inbox/"valid.m3u8").write_text("#EXTM3U\n" "switch/Plaza-NX2/music/B track.wav\n" "Music/nested/A track.wav\n")
+    (inbox/"invalid.m3u").write_text("../A track.wav\n")
+    (inbox/"url.m3u").write_text("https://example.invalid/audio.wav\n")
+    (inbox/"missing.m3u").write_text("Music/does-not-exist.wav\n")
+    (inbox/"duplicate.m3u").write_text("Music/nested/A track.wav\nMusic/nested/A track.wav\n")
+    (inbox/"symlink.m3u").symlink_to("valid.m3u8")
+    (inbox/"not-a-playlist.txt").write_text("ignored")
+    subprocess.run([exe,"import"],cwd=d,check=True,timeout=20)
+
     # Bounded maximum catalog: constant synthetic PCM, no music content.
     for i in range(254):
         p=d/f"sdmc:/Music/sort/Sort {i:03}.wav";p.parent.mkdir(parents=True,exist_ok=True)

@@ -731,6 +731,22 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
             assert out.returncode==0 and "ORG_POINTER pages keyboard backspace cancel create verified" in out.stdout,(org_mode,out.returncode,out.stdout,out.stderr)
             assert (od/"sdmc:/switch/test.nro").read_bytes()==nro.read_bytes()
             print(org_mode,out.stdout.strip(),flush=True)
+    # Default Home Options: no assigned toolbar shortcut and no controller.
+    for options_style in range(8):
+        for options_mode in ("home_options_touch","home_options_mouse"):
+            with tempfile.TemporaryDirectory(prefix="plz-home-options-") as temp_org:
+                od=Path(temp_org);oc=od/"sdmc:/switch/Plaza-NX2/config";oc.mkdir(parents=True)
+                (od/"sdmc:/switch/test.nro").write_bytes(nro.read_bytes())
+                (oc/"tutorial.v1").write_bytes((config.parent/"tutorial.v1").read_bytes())
+                options_appearance=bytearray(b"PLZPA001"+struct.pack("<I",min(options_style,5))+bytes(144));h=2166136261
+                for byte in options_appearance:h=((h^byte)*16777619)&0xffffffff
+                options_appearance+=struct.pack("<I",h);(oc/"plz-appearance.v1").write_bytes(options_appearance)
+                if options_style==6:(oc/"layout.v1").write_text("version=1\nenabled=1\ncolumns=6\nrows=2\ngrid_x=42\ngrid_y=174\ngrid_w=1196\ngrid_h=292\ninfo_x=50\ninfo_y=107\ninfo_w=1180\ninfo_h=55\nstatus_x=40\nstatus_y=20\nstatus_w=1200\nstatus_h=56\nactions_x=240\nactions_y=486\nactions_w=800\nactions_h=124\n")
+                if options_style==7:(oc/"layout.v1").write_text("version=1\nenabled=1\ninfo_x=65\ninfo_y=72\ninfo_w=300\ninfo_h=55\n")
+                out=subprocess.run([exe],cwd=od,env={**os.environ,"PLZ_GRAPHICS_TEST":options_mode,"EGL_PLATFORM":"surfaceless"},capture_output=True,text=True,timeout=45)
+                assert out.returncode==0 and "HOME_OPTIONS default pointer target/cancel verified" in out.stdout and "ORG_POINTER pages keyboard backspace cancel create verified" in out.stdout,(options_style,options_mode,out.returncode,out.stdout,out.stderr)
+                assert (od/"sdmc:/switch/test.nro").read_bytes()==nro.read_bytes()
+                print(options_style,options_mode,out.stdout.strip(),flush=True)
     # Entire custom color editor without controller: both inputs, reset, Cancel and Save.
     for rgb_mode in ("rgb_touch_cancel","rgb_mouse_cancel","rgb_touch_save","rgb_mouse_save"):
         reset("navigation.v1");run(rgb_mode,0,"RGB_POINTER")
@@ -821,6 +837,17 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("vapp_org_resume",0,"VAPP_ORG exact folder restart and remove")
     assert virtual_org_record()[0x504c0001]==(3,0)
     reset("navigation.v1");run("touch_music",0,"MUSIC_SEARCH_TOUCH keyboard=")
+    import_audio=d/"sdmc:/Music/Import second.wav"
+    with wave.open(str(import_audio),"wb") as w:
+        w.setparams((1,2,48000,0,"NONE","not compressed"));w.writeframes(struct.pack("<h",2222)*48000*15)
+    import_inbox=config.parent.parent/"playlist-inbox";import_inbox.mkdir()
+    (import_inbox/"fixture.m3u8").write_text("Music/Import second.wav\nMusic/Local test.wav\n")
+    reset("navigation.v1");run("touch_music_import",0,"MUSIC_IMPORT_TOUCH")
+    imported_playlist=(config.parent/"local-playlist.v1").read_bytes()
+    assert imported_playlist[:8]==b"PLZLST01" and struct.unpack_from("<III",imported_playlist,8)==(1,1,2)
+    assert imported_playlist.find(b"Music/Import second.wav")<imported_playlist.find(b"Music/Local test.wav") and zlib.crc32(imported_playlist[:-4])==struct.unpack_from("<I",imported_playlist,len(imported_playlist)-4)[0]
+    reset("local-playlist.v1");import_audio.unlink();(import_inbox/"fixture.m3u8").unlink();import_inbox.rmdir()
+
     reset("navigation.v1");run("touch_library",0,"TOUCH verified press=")
     # Actual held built-in gesture in explicit manual layout: cancel, controller Undo, touch into same ordinary folder, controller out.
     placement=config.parent/"home-placement.v1"

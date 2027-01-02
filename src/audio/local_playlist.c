@@ -3,6 +3,8 @@
 #include "local_playlist.h"
 #include "../core/config_replace.h"
 #include <stdlib.h>
+#include <dirent.h>
+#include <errno.h>
 #include <string.h>
 #define FILE_NAME "local-playlist.v1"
 #define CONFIG_CAP 1024u
@@ -82,4 +84,60 @@ PlzPlaylistResult plz_playlist_save(const PlzLocalPlaylist*p,const char*d){
  FILE*f=fopen(t,"wbx");if(!f)return PLZ_PLAYLIST_IO;
  bool ok=codec(f,(PlzLocalPlaylist*)p,true);if(ok&&fflush(f))ok=false;if(ok&&fsync(fileno(f)))ok=false;if(fclose(f))ok=false;if(!ok){remove(t);return PLZ_PLAYLIST_IO;}
  return plz_config_commit(d,a,b,t,q,validate)?PLZ_PLAYLIST_OK:PLZ_PLAYLIST_IO;
+}
+
+/* The import picker sees only ordinary bounded M3U/M3U8 files in the
+ * explicit app-owned inbox. No directory creation or recursive browsing. */
+static bool import_name(const char*s){
+ if(!s||!*s||*s=='.'||strlen(s)>=PLZ_IMPORT_NAME)return false;
+ for(const unsigned char*p=(const unsigned char*)s;*p;p++)if(*p<32||*p==127||strchr("/\\:?*|\"<>",*p))return false;
+ const char*dot=strrchr(s,'.');return dot&&(equal_fold(dot,".m3u")||equal_fold(dot,".m3u8"));
+}
+static PlzImportResult inbox_path(const char*sd,char out[PLZ_LOCAL_PATH_LIMIT]){
+ if(!sd||!*sd)return PLZ_IMPORT_INVALID;
+ struct stat st;if(lstat(sd,&st)||!S_ISDIR(st.st_mode))return PLZ_IMPORT_IO;
+ const char*dir[]={"switch","switch/Plaza-NX2",PLZ_IMPORT_DIR};
+ for(unsigned i=0;i<3;i++){int n=snprintf(out,PLZ_LOCAL_PATH_LIMIT,"%s/%s",sd,dir[i]);if(n<0||(size_t)n>=PLZ_LOCAL_PATH_LIMIT)return PLZ_IMPORT_INVALID;
+  if(lstat(out,&st))return errno==ENOENT?PLZ_IMPORT_EMPTY:PLZ_IMPORT_IO;
+  if(!S_ISDIR(st.st_mode))return PLZ_IMPORT_INVALID;
+ }
+ return PLZ_IMPORT_OK;
+}
+static int import_cmp(const void*a,const void*b){return strcmp(a,b);}
+PlzImportResult plz_playlist_import_list(const char*sd,PlzImportFiles*out){
+ if(!out)return PLZ_IMPORT_INVALID;
+ memset(out,0,sizeof *out);char root[PLZ_LOCAL_PATH_LIMIT],full[PLZ_LOCAL_PATH_LIMIT];
+ PlzImportResult r=inbox_path(sd,root);if(r!=PLZ_IMPORT_OK)return r;
+ DIR*d=opendir(root);if(!d)return PLZ_IMPORT_IO;size_t visited=0;
+ for(;;){
+  errno=0;struct dirent*e=readdir(d);if(!e){if(errno)r=PLZ_IMPORT_IO;break;}
+  if(++visited>1024){r=PLZ_IMPORT_LIMIT;break;}if(!import_name(e->d_name))continue;
+  int n=snprintf(full,sizeof full,"%s/%s",root,e->d_name);struct stat st;
+  if(n<0||(size_t)n>=sizeof full||lstat(full,&st)||!S_ISREG(st.st_mode))continue;
+  if(out->count==PLZ_IMPORT_FILES){r=PLZ_IMPORT_LIMIT;break;}
+  strcpy(out->name[out->count++],e->d_name);
+ }
+ if(closedir(d)&&r==PLZ_IMPORT_OK)r=PLZ_IMPORT_IO;
+ qsort(out->name,out->count,sizeof out->name[0],import_cmp);
+ return r==PLZ_IMPORT_OK&&!out->count?PLZ_IMPORT_EMPTY:r;
+}
+typedef struct {const char*root;const PlzLocalTrack*tracks;size_t count;PlzLocalPlaylist*list;PlzImportResult error;} Import;
+static PlzLocalResult import_entry(void*ctx,const char*path){
+ Import*i=ctx;
+ if(!plz_playlist_identity_valid(path)){i->error=PLZ_IMPORT_INVALID;return PLZ_LOCAL_INVALID;}
+ size_t row=SIZE_MAX;for(size_t n=0;n<i->count;n++)if(!strcmp(i->tracks[n].relative,path)){row=n;break;}
+ if(row==SIZE_MAX||plz_local_probe_identity(i->root,path)!=PLZ_LOCAL_OK){i->error=PLZ_IMPORT_MISSING;return PLZ_LOCAL_INVALID;}
+ PlzPlaylistResult r=plz_playlist_add(i->list,i->tracks,i->count,row);
+ if(r==PLZ_PLAYLIST_OK)return PLZ_LOCAL_OK;
+ i->error=r==PLZ_PLAYLIST_FULL?PLZ_IMPORT_LIMIT:PLZ_IMPORT_INVALID;return PLZ_LOCAL_INVALID;
+}
+PlzImportResult plz_playlist_import_preview(const char*sd,const char*file,const PlzLocalTrack*t,size_t n,PlzLocalPlaylist*out){
+ if(!out||!import_name(file)||(!t&&n)||n>PLZ_LOCAL_TRACK_LIMIT)return PLZ_IMPORT_INVALID;
+ char root[PLZ_LOCAL_PATH_LIMIT],relative[PLZ_LOCAL_PATH_LIMIT];PlzImportResult r=inbox_path(sd,root);if(r!=PLZ_IMPORT_OK)return r;
+ int len=snprintf(relative,sizeof relative,PLZ_IMPORT_DIR "/%s",file);if(len<0||(size_t)len>=sizeof relative)return PLZ_IMPORT_INVALID;
+ PlzLocalPlaylist*next=calloc(1,sizeof *next);if(!next)return PLZ_IMPORT_IO;
+ Import i={sd,t,n,next,PLZ_IMPORT_OK};PlzLocalResult result=plz_local_m3u_read(sd,relative,import_entry,&i);
+ r=i.error;if(r==PLZ_IMPORT_OK){if(result==PLZ_LOCAL_FULL)r=PLZ_IMPORT_LIMIT;else if(result==PLZ_LOCAL_IO)r=PLZ_IMPORT_IO;else if(result!=PLZ_LOCAL_OK)r=PLZ_IMPORT_INVALID;else if(!next->count)r=PLZ_IMPORT_EMPTY;}
+ if(r==PLZ_IMPORT_OK){next->selected=true;*out=*next;}
+ free(next);return r;
 }

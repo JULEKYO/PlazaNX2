@@ -44,6 +44,8 @@ size_t plz_folder_count(const PlzLibrary *library);
 const PlzEntry *plz_entry_at(const PlzLibrary *library,size_t index);
 const PlzFolder *plz_folder_at(const PlzLibrary *library,size_t index);
 const PlzEntry *plz_entry_find(const PlzLibrary *library,const char *path);
+/* Exact existing ASCII-folded identity lookup; SIZE_MAX if absent. */
+size_t plz_entry_index(const PlzLibrary *library,const char *path);
 bool plz_rom_shortcut_identity(const char *identity);
 PlzResult plz_entry_discover(PlzLibrary *library,const char *path,const char *name,PlzEntryKind kind);
 /* Platform is verified current-session metadata, never inferred from extension.

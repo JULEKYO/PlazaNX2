@@ -81,6 +81,17 @@ int main(int argc,char**argv){
   assert(plz_local_view_touch(&v,&sorted,950,40).kind==PLZ_PLAYER_NONE&&v.browse.sort==PLZ_LOCAL_SORT_ARTIST);uint64_t artist=render(&v,&sorted,(PlzStyle)st);assert(artist!=ordered);
   assert(plz_local_view_touch(&v,&sorted,950,40).kind==PLZ_PLAYER_NONE&&v.browse.sort==PLZ_LOCAL_SORT_ALBUM);uint64_t album=render(&v,&sorted,(PlzStyle)st);assert(album!=artist);if(st==PLZ_SWITCH_2&&argc>3)save(argv[3]);
   assert(plz_local_view_touch(&v,&sorted,950,40).kind==PLZ_PLAYER_NONE&&v.browse.sort==PLZ_LOCAL_SORT_QUEUE);
+  PlzLocalDeviceSnapshot imported=s;imported.importing.stage=PLZ_IMPORT_FILES_READY;imported.importing.files.count=2;strcpy(imported.importing.files.name[0],"demo.m3u8");strcpy(imported.importing.files.name[1],"local.m3u");
+  uint64_t picker=render(&v,&imported,(PlzStyle)st);assert(picker!=list);
+  PlzPlayerAction open=plz_local_view_touch(&v,&imported,80,150);assert(open.command.kind==PLZ_LOCAL_CMD_IMPORT_PREVIEW&&open.command.index==0);
+  imported.importing.stage=PLZ_IMPORT_REVIEW;imported.importing.count=imported.importing.rows=2;strcpy(imported.importing.row[0],"Music/Example tone.wav");strcpy(imported.importing.row[1],"Music/Example noise.wav");
+  assert(render(&v,&imported,(PlzStyle)st)!=picker);
+  assert(plz_local_view_touch(&v,&imported,60,650).kind==PLZ_PLAYER_NONE);
+  imported.active=false;imported.playlist_writable=true;assert(render(&v,&imported,(PlzStyle)st)!=picker);if(st==PLZ_SWITCH_2&&argc>4)save(argv[4]);
+  assert(plz_local_view_touch(&v,&imported,60,650).command.kind==PLZ_LOCAL_CMD_IMPORT_APPLY);
+  assert(plz_local_view_touch(&v,&imported,1100,650).command.kind==PLZ_LOCAL_CMD_IMPORT_CANCEL);
+  imported.importing.stage=PLZ_IMPORT_RESULT;imported.importing.result=PLZ_IMPORT_CHANGED;assert(render(&v,&imported,(PlzStyle)st)!=picker);
+
 
  }
  shutdown();puts("PASS Plaza Music real six-palette search/empty/playback view and exact source-row controller/touch mapping");return 0;

@@ -31,5 +31,11 @@ size_t plz_local_current(const PlzLocalPlayer *); /* SIZE_MAX stopped */
 PlzLocalResult plz_local_status(const PlzLocalPlayer *);
 /* M3U simple UTF-8 relative paths; existing list retained on failure. # lines ignored.
  * Every track is probed, no URLs, data URIs, absolute/parent paths. */
+/* Shared bounded parser. No mutation; caller validates each data-only path.
+ * relative file and entries use the same safe, root-relative convention. */
+typedef PlzLocalResult (*PlzM3uVisit)(void*,const char*);
+/* Recheck an indexed track through the existing safe path/decoder probe. */
+PlzLocalResult plz_local_probe_identity(const char*root,const char*relative);
+PlzLocalResult plz_local_m3u_read(const char*root,const char*relative,PlzM3uVisit,void*);
 PlzLocalResult plz_local_import(PlzLocalPlayer *,const char *m3u_relative);
 #endif

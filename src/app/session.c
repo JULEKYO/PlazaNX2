@@ -130,8 +130,7 @@ struct PlzSession {
 static bool copy_path(char*out,const char*value){if(!value||!*value||strlen(value)>=SESSION_PATH_CAP)return false;strcpy(out,value);return true;}
 static size_t index_for(const PlzSession*s,const PlzEntry*entry){
  if(!s||!entry)return s?s->capacity:0;
- for(size_t i=0;i<plz_entry_count(s->library);i++)if(plz_entry_at(s->library,i)==entry)return i;
- return s->capacity;
+ size_t i=plz_entry_index(s->library,entry->path);return i<s->capacity&&plz_entry_at(s->library,i)==entry?i:s->capacity;
 }
 static void diagnostic(PlzSession*s,const PlzScanItem*i,PlzScanReason reason){if((unsigned)reason>=PLZ_SCAN_REASON_COUNT)reason=PLZ_SCAN_REASON_NOT_SCANNED;s->diagnostic_summary.reasons[reason]++;s->diagnostic_summary.total++;size_t pos=s->diagnostic_next++%PLZ_SCAN_DIAGNOSTIC_RECENT;if(s->diagnostic_summary.recent<PLZ_SCAN_DIAGNOSTIC_RECENT)s->diagnostic_summary.recent++;PlzScanDiagnostic*d=&s->diagnostics[pos].d;*d=(PlzScanDiagnostic){.id=hash_bytes(i->path,strlen(i->path)),.bytes=i->bytes,.kind=i->kind,.reason=reason};const char*name=strrchr(i->path,'/');name=name?name+1:i->path;plz_display_text(d->name,sizeof d->name,name,strlen(name));snprintf(s->diagnostics[pos].path,sizeof s->diagnostics[pos].path,"%s",i->path);}
 PlzScanDiagnosticSummary plz_session_scan_diagnostics(const PlzSession*s){return s?s->diagnostic_summary:(PlzScanDiagnosticSummary){0};}

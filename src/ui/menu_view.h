@@ -25,7 +25,7 @@ typedef enum {PLZ_PROGRESS_SCAN_NONE,PLZ_PROGRESS_SCAN_QUICK,PLZ_PROGRESS_SCAN_B
 typedef struct {PlzProgressScan scan;uint64_t visited,candidates;bool repair,wallpaper,art_known;size_t ready,queued,loading,failed,not_requested;unsigned gpu_dropped,gpu_glyph_deferred;} PlzMenuProgress;
 bool plz_menu_progress_visible(const PlzMenuProgress*);
 
-typedef struct { PlzStyle style; unsigned cols,rows,capacity,visible,page,pages; size_t start,selected; PlzRect tiles[PLZ_VIEW_TILES],info,actions,grid,status; bool custom;unsigned icon_scale,title_px,corner,border;const uint8_t*background_rgba;unsigned background_w,background_h;bool dock_focus,original_grid;unsigned dock_selected;const char*category,*notice,*page_hint_text,*search_hint_text,*footer_hint_text;
+typedef struct { PlzStyle style; unsigned cols,rows,capacity,visible,page,pages; size_t start,selected; PlzRect tiles[PLZ_VIEW_TILES],info,actions,grid,status; bool custom;unsigned icon_scale,title_px,corner,border;const uint8_t*background_rgba;unsigned background_w,background_h;bool dock_focus,original_grid,pointer_options_visible,pointer_options_active;unsigned dock_selected;const char*category,*notice,*page_hint_text,*search_hint_text,*footer_hint_text;
  /* Page controls share exact paint/hit geometry. Scroll layouts use column-
   * major 3DS slots or one-row carousel windows; entry indices remain contiguous. */
  const PlzToolbarPresentation*toolbar;const PlzMenuProgress*progress;
@@ -77,6 +77,9 @@ void plz_menu_toolbar_focus_step(PlzToolbarFocusMotion*,PlzMenuLayout*,uint64_t 
 
 void plz_menu_apply_feedback_motion(PlzMenuLayout*l,size_t slot,uint64_t elapsed_ms,unsigned duration_ms,bool reduced_motion);
 void plz_menu_background_phase(PlzMenuLayout*l,uint64_t elapsed_ms,bool enabled);
+/* Primary pointer options control, outside tile and toolbar hit regions. */
+PlzRect plz_menu_options_bounds(const PlzMenuLayout*);
+bool plz_menu_options_touch(const PlzMenuLayout*,int x,int y);
 bool plz_menu_page_touch(const PlzMenuLayout*l,int x,int y,int viewport_w,int viewport_h,int*direction);
 bool plz_menu_down_to_dock(const PlzMenuLayout*l);
 bool plz_menu_enter_dock(const PlzMenuLayout*l,int dx,int dy);

@@ -5,6 +5,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <ctype.h>
 struct PlzLocalPlayer {
  PlazaAudioMixer *m; char root[PLZ_LOCAL_PATH_LIMIT]; 
@@ -25,17 +27,18 @@ static bool valid_relative(const char *p){
   }
  }
 }
-static bool safe_path(const PlzLocalPlayer *p,const char *relative,char full[PLZ_LOCAL_PATH_LIMIT]){
- if(!valid_relative(relative))return false;
- int n=snprintf(full,PLZ_LOCAL_PATH_LIMIT,"%s/%s",p->root,relative);
+static bool safe_root_path(const char*root,const char*relative,char full[PLZ_LOCAL_PATH_LIMIT]){
+ if(!root||!*root||!valid_relative(relative))return false;
+ int n=snprintf(full,PLZ_LOCAL_PATH_LIMIT,"%s/%s",root,relative);
  if(n<0||(size_t)n>=PLZ_LOCAL_PATH_LIMIT)return false;
  struct stat st;
- if(lstat(p->root,&st)||!S_ISDIR(st.st_mode))return false;
- for(char *s=full+strlen(p->root)+1;*s;s++)if(*s=='/'){
+ if(lstat(root,&st)||!S_ISDIR(st.st_mode))return false;
+ for(char *s=full+strlen(root)+1;*s;s++)if(*s=='/'){
   *s=0;bool ok=!lstat(full,&st)&&S_ISDIR(st.st_mode);*s='/';if(!ok)return false;
  }
  return !lstat(full,&st)&&S_ISREG(st.st_mode);
 }
+static bool safe_path(const PlzLocalPlayer*p,const char*relative,char full[PLZ_LOCAL_PATH_LIMIT]){return p&&safe_root_path(p->root,relative,full); }
 static uint32_t random32(PlzLocalPlayer *p){uint32_t x=p->rng?p->rng:UINT32_C(0x9e3779b9);x^=x<<13;x^=x>>17;x^=x<<5;return p->rng=x;}
 static void reorder(PlzLocalPlayer *p){
  for(size_t i=0;i<p->count;i++)p->order[i]=i;
@@ -57,6 +60,14 @@ static bool supported_ext(const char *p){
 #else
  return false;
 #endif
+}
+PlzLocalResult plz_local_probe_identity(const char*root,const char*relative){
+ if(!valid_relative(relative))return PLZ_LOCAL_INVALID;
+ if(!supported_ext(relative))return PLZ_LOCAL_UNSUPPORTED;
+ char full[PLZ_LOCAL_PATH_LIMIT];PlazaAudioMusicInfo info={0};
+ if(!safe_root_path(root,relative,full))return PLZ_LOCAL_IO;
+ PlazaAudioResult r=plazaAudioProbeInfo(full,&info);
+ return r==PLAZA_AUDIO_OK&&info.duration?PLZ_LOCAL_OK:r==PLAZA_AUDIO_IO_ERROR?PLZ_LOCAL_IO:PLZ_LOCAL_UNSUPPORTED;
 }
 static PlzLocalResult add(PlzLocalPlayer *p,const char *relative){
  if(!p||!valid_relative(relative))return PLZ_LOCAL_INVALID;
@@ -151,23 +162,39 @@ PlzLocalResult plz_local_render(PlzLocalPlayer *p,int16_t *out,size_t frames){
  }
  return p->status;
 }
-PlzLocalResult plz_local_import(PlzLocalPlayer *p,const char *relative){
- if(!p||!valid_relative(relative)||(!same_ext(relative,".m3u")&&!same_ext(relative,".m3u8")))return PLZ_LOCAL_INVALID;
- char full[PLZ_LOCAL_PATH_LIMIT];if(!safe_path(p,relative,full))return PLZ_LOCAL_IO;
- FILE *f=fopen(full,"rb");if(!f)return PLZ_LOCAL_IO;
- size_t initial=p->count,bytes=0;PlzLocalResult r=PLZ_LOCAL_OK;
- char line[PLZ_LOCAL_PATH_LIMIT];size_t n=0;
+static bool m3u_same(const struct stat*a,const struct stat*b){return S_ISREG(b->st_mode)&&a->st_dev==b->st_dev&&a->st_ino==b->st_ino&&a->st_size==b->st_size&&a->st_mtime==b->st_mtime&&a->st_ctime==b->st_ctime;}
+PlzLocalResult plz_local_m3u_read(const char*root,const char*relative,PlzM3uVisit visit,void*ctx){
+ if(!visit||!valid_relative(relative)||(!same_ext(relative,".m3u")&&!same_ext(relative,".m3u8")))return PLZ_LOCAL_INVALID;
+ char full[PLZ_LOCAL_PATH_LIMIT];struct stat before,opened,after;
+ if(!safe_root_path(root,relative,full)||lstat(full,&before)||before.st_size<0)return PLZ_LOCAL_IO;
+ if((uint64_t)before.st_size>256u*1024u)return PLZ_LOCAL_FULL;
+ int flags=O_RDONLY;
+#ifndef __SWITCH__
+ flags|=O_NOFOLLOW;
+#endif
+ int fd=open(full,flags);if(fd<0)return PLZ_LOCAL_IO;
+ if(fstat(fd,&opened)||!m3u_same(&before,&opened)){close(fd);return PLZ_LOCAL_IO;}
+ FILE*f=fdopen(fd,"rb");if(!f){close(fd);return PLZ_LOCAL_IO;}
+ size_t bytes=0,n=0;bool first=true;PlzLocalResult r=PLZ_LOCAL_OK;char line[PLZ_LOCAL_PATH_LIMIT];
  for(;;){
-  int c=fgetc(f);if(++bytes>256u*1024u){r=PLZ_LOCAL_FULL;break;}
+  int c=fgetc(f);if(c!=EOF&&++bytes>256u*1024u){r=PLZ_LOCAL_FULL;break;}
   if(c==EOF||c=='\n'){
    if(n&&line[n-1]=='\r')--n;
-   line[n]=0;
-   if(n&&line[0]!='#'){r=add(p,line);if(r!=PLZ_LOCAL_OK)break;}
+   line[n]=0;const char*entry=line;
+   if(first&&n>=3&&(unsigned char)line[0]==0xef&&(unsigned char)line[1]==0xbb&&(unsigned char)line[2]==0xbf)entry+=3;
+   first=false;
+   if(*entry&&*entry!='#'){if(!valid_relative(entry)){r=PLZ_LOCAL_INVALID;break;}r=visit(ctx,entry);if(r!=PLZ_LOCAL_OK)break;}
    n=0;if(c==EOF)break;
   }else if(c==0||n+1>=sizeof line){r=PLZ_LOCAL_INVALID;break;}else line[n++]=(char)c;
  }
- if(ferror(f))r=PLZ_LOCAL_IO;
- fclose(f);
- if(r!=PLZ_LOCAL_OK){p->count=initial;return r;}
- reorder(p);return PLZ_LOCAL_OK;
+ if(ferror(f)||fstat(fileno(f),&after)||!m3u_same(&before,&after))r=PLZ_LOCAL_IO;
+ if(fclose(f)||lstat(full,&after)||!m3u_same(&before,&after))r=PLZ_LOCAL_IO;
+ return r;
+}
+static PlzLocalResult import_add(void*ctx,const char*entry){return add(ctx,entry);}
+PlzLocalResult plz_local_import(PlzLocalPlayer*p,const char*relative){
+ if(!p)return PLZ_LOCAL_INVALID;
+ size_t initial=p->count;
+ PlzLocalResult r=plz_local_m3u_read(p->root,relative,import_add,p);
+ if(r!=PLZ_LOCAL_OK){p->count=initial;return r;}reorder(p);return PLZ_LOCAL_OK;
 }

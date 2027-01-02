@@ -78,5 +78,21 @@ int main(void){
  assert(plz_local_view_touch(&q,&f,1045,600).kind==PLZ_PLAYER_NONE);
  assert(plz_local_view_touch(&q,&f,950,40).kind==PLZ_PLAYER_NONE&&q.browse.sort==PLZ_LOCAL_SORT_ALBUM);
  assert(plz_local_view_touch(&q,&f,950,40).kind==PLZ_PLAYER_NONE&&q.browse.sort==PLZ_LOCAL_SORT_QUEUE);
+ /* Dedicated importer is explicit, never a playback command. */
+ PlzLocalView imp;plz_local_view_open(&imp);
+ PlzLocalDeviceSnapshot g={.generation=88,.available=true,.playlist_ready=true,.playlist_writable=true,.active=true};
+ a=plz_local_view_touch(&imp,&g,700,40);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_IMPORT_LIST);
+ g.importing.stage=PLZ_IMPORT_FILES_READY;g.importing.files.count=2;strcpy(g.importing.files.name[0],"first.m3u");strcpy(g.importing.files.name[1],"second.m3u8");
+ assert(plz_local_view_command(&imp,&g,0,1,0,false,false).kind==PLZ_PLAYER_NONE&&imp.import_selected==1);
+ a=plz_local_view_command(&imp,&g,0,0,0,true,false);assert(a.command.kind==PLZ_LOCAL_CMD_IMPORT_PREVIEW&&a.command.index==1&&a.command.catalog_generation==88);
+ g.importing.stage=PLZ_IMPORT_REVIEW;g.importing.count=8;g.importing.rows=6;
+ assert(plz_local_view_touch(&imp,&g,800,650).kind==PLZ_PLAYER_NONE&&imp.browse.import_first==6);
+ assert(plz_local_view_touch(&imp,&g,330,650).kind==PLZ_PLAYER_NONE&&imp.browse.import_first==0);
+ assert(plz_local_view_command(&imp,&g,0,0,0,true,false).kind==PLZ_PLAYER_NONE);
+ a=plz_local_view_command(&imp,&g,0,0,0,false,true);assert(a.command.kind==PLZ_LOCAL_CMD_IMPORT_CANCEL);
+ g.active=false;a=plz_local_view_touch(&imp,&g,60,650);assert(a.command.kind==PLZ_LOCAL_CMD_IMPORT_APPLY);
+ g.importing.stage=PLZ_IMPORT_APPLYING;assert(plz_local_view_touch(&imp,&g,1100,650).kind==PLZ_PLAYER_NONE);
+ g.importing.stage=PLZ_IMPORT_RESULT;g.importing.result=PLZ_IMPORT_CHANGED;
+ a=plz_local_view_touch(&imp,&g,60,650);assert(a.command.kind==PLZ_LOCAL_CMD_IMPORT_LIST);
  printf("PASS player modal controller/touch, page boundaries, busy stale protection and bounded paint geometry\n");
 }

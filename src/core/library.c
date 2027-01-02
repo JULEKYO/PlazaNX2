@@ -11,7 +11,7 @@
 #endif
 #include <stdlib.h>
 #include <string.h>
-struct PlzLibrary { PlzEntry *entries; size_t count,capacity,folder_count; uint32_t next_folder,last_launch;PlzSortMode sort;unsigned folder_style; PlzFolder folders[PLZ_FOLDER_MAX]; };
+struct PlzLibrary { PlzEntry *entries;uint16_t*identity_index;size_t identity_slots; size_t count,capacity,folder_count; uint32_t next_folder,last_launch;PlzSortMode sort;unsigned folder_style; PlzFolder folders[PLZ_FOLDER_MAX]; };
 static size_t bounded_len(const char *s,size_t cap){size_t n=0;if(!s)return cap;while(n<cap&&s[n])n++;return n;}
 static unsigned char fold(unsigned char x){return x>='A'&&x<='Z'?(unsigned char)(x+32):x;}
 static bool equal_fold(const char *a,const char *b){while(*a&&*b)if(fold((unsigned char)*a++)!=fold((unsigned char)*b++))return false;return *a==*b;}
@@ -219,18 +219,51 @@ const char*plz_entry_catalog_icon_key(const PlzEntry*e){
  if(!id||id>sizeof name_catalog/sizeof name_catalog[0])return NULL;
  c=&name_catalog[id-1];return e->platform==c->platform?c->icon_key:NULL;
 }
-PlzLibrary *plz_library_new(size_t cap){if(!cap||cap>PLZ_LIBRARY_MAX)return NULL;PlzLibrary*l=calloc(1,sizeof*l);if(!l)return NULL;l->entries=calloc(cap,sizeof*l->entries);if(!l->entries){free(l);return NULL;}l->capacity=cap;l->next_folder=1;l->sort=PLZ_SORT_NAME_ASC;return l;}
-void plz_library_free(PlzLibrary*l){if(l){free(l->entries);free(l);}}
+/* Entries have append-only identities; display ordering and folder moves
+ * never move their slots. A bounded optional in-memory index avoids repeated
+ * O(n) ASCII-folded path comparisons while consuming scan records or loading
+ * a cached library. Exact equal_fold still resolves every hash collision. */
+_Static_assert(PLZ_LIBRARY_MAX<UINT16_MAX,"identity row index must fit");
+static size_t identity_hash(const char*p,size_t slots){
+ uint64_t h=UINT64_C(14695981039346656037);for(;*p;p++)h=(h^fold((unsigned char)*p))*UINT64_C(1099511628211);
+ return (size_t)h&(slots-1);
+}
+static void index_insert(PlzLibrary*l,size_t row){
+ if(!l->identity_index)return;
+ size_t pos=identity_hash(l->entries[row].path,l->identity_slots),mask=l->identity_slots-1;
+ for(size_t probe=0;probe<l->identity_slots;probe++,pos=(pos+1)&mask){
+  if(!l->identity_index[pos]){l->identity_index[pos]=(uint16_t)(row+1);return;}
+ }
+ /* Cannot be full at <=50% capacity, but a failed index must never hide
+  * an entry. Preserve exact legacy lookup instead. */
+ free(l->identity_index);l->identity_index=NULL;l->identity_slots=0;
+}
+PlzLibrary *plz_library_new(size_t cap){if(!cap||cap>PLZ_LIBRARY_MAX)return NULL;PlzLibrary*l=calloc(1,sizeof*l);if(!l)return NULL;l->entries=calloc(cap,sizeof*l->entries);if(!l->entries){free(l);return NULL;}
+ size_t slots=2;while(slots<cap*2)slots*=2;l->identity_index=calloc(slots,sizeof*l->identity_index);l->identity_slots=l->identity_index?slots:0;
+ l->capacity=cap;l->next_folder=1;l->sort=PLZ_SORT_NAME_ASC;return l;}
+void plz_library_free(PlzLibrary*l){if(l){free(l->identity_index);free(l->entries);free(l);}}
 size_t plz_entry_count(const PlzLibrary*l){return l?l->count:0;}
 size_t plz_folder_count(const PlzLibrary*l){return l?l->folder_count:0;}
 const PlzEntry *plz_entry_at(const PlzLibrary*l,size_t i){return l&&i<l->count?&l->entries[i]:NULL;}
 const PlzFolder *plz_folder_at(const PlzLibrary*l,size_t i){return l&&i<l->folder_count?&l->folders[i]:NULL;}
-static ptrdiff_t find_index(const PlzLibrary*l,const char*p){if(!l||!p||bounded_len(p,PLZ_PATH_CAP)>=PLZ_PATH_CAP)return -1;for(size_t i=0;i<l->count;i++)if(equal_fold(l->entries[i].path,p))return (ptrdiff_t)i;return -1;}
+static ptrdiff_t find_index(const PlzLibrary*l,const char*p){
+ if(!l||!p||bounded_len(p,PLZ_PATH_CAP)>=PLZ_PATH_CAP)return -1;
+ if(l->identity_index){size_t pos=identity_hash(p,l->identity_slots),mask=l->identity_slots-1;
+  for(size_t probe=0;probe<l->identity_slots;probe++,pos=(pos+1)&mask){
+   uint16_t encoded=l->identity_index[pos];if(!encoded)return -1;size_t i=(size_t)encoded-1;
+   if(i>=l->count)break; /* Unexpected invalid slot: use legacy fallback. */
+   if(equal_fold(l->entries[i].path,p))return (ptrdiff_t)i;
+  }
+ }
+ for(size_t i=0;i<l->count;i++)if(equal_fold(l->entries[i].path,p))return (ptrdiff_t)i;
+ return -1;
+}
+size_t plz_entry_index(const PlzLibrary*l,const char*p){ptrdiff_t i=find_index(l,p);return i<0?SIZE_MAX:(size_t)i;}
 const PlzEntry *plz_entry_find(const PlzLibrary*l,const char*p){ptrdiff_t i=find_index(l,p);return i<0?NULL:&l->entries[i];}
 PlzResult plz_entry_discover(PlzLibrary*l,const char*p,const char*n,PlzEntryKind k){if(!l||!valid_path(p,k)||!valid_name(n))return PLZ_INVALID;ptrdiff_t i=find_index(l,p);
  if(i>=0){/* Refresh metadata only. Never lose user organization. */if(l->entries[i].kind!=k)return PLZ_INVALID;strcpy(l->entries[i].name,n);l->entries[i].platform=PLZ_PLATFORM_UNKNOWN;l->entries[i].publisher[0]=0;l->entries[i].version[0]=0;l->entries[i].icon_available=false;l->entries[i].content_only=false;l->entries[i].play_age_known=false;l->entries[i].play_age_minutes=0;l->entries[i].name_catalog=discover_name_catalog(&l->entries[i]);return PLZ_OK;}
  if(l->count==l->capacity)return PLZ_LIMIT;
- PlzEntry*e=&l->entries[l->count++];strcpy(e->path,p);strcpy(e->name,n);e->kind=k;e->manual_order=(uint32_t)l->count;e->name_catalog=discover_name_catalog(e);return PLZ_OK;
+ PlzEntry*e=&l->entries[l->count++];strcpy(e->path,p);strcpy(e->name,n);e->kind=k;e->manual_order=(uint32_t)l->count;e->name_catalog=discover_name_catalog(e);index_insert(l,l->count-1);return PLZ_OK;
 }
 PlzResult plz_entry_game_platform(PlzLibrary*l,const char*identity,PlzGamePlatform platform){
  if((unsigned)platform>PLZ_PLATFORM_SWITCH2)return PLZ_INVALID;
@@ -436,7 +469,7 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
   if(version>=3&&(!getstr_optional(&c,x.alias,sizeof x.alias,true)||(*x.alias&&!valid_name(x.alias))))goto done;
   x.manual_order=version>=4?get32(&c):i+1;x.last_used=version>=4?get32(&c):0;if(!x.manual_order||x.manual_order>ne||entry_rank[x.manual_order])goto done;entry_rank[x.manual_order]=true;
   if(x.last_used){if(x.kind!=PLZ_HOME_BREW&&x.kind!=PLZ_INSTALLED_TITLE)goto done;for(size_t j=0;j<l->count;j++)if(l->entries[j].last_used==x.last_used)goto done;if(x.last_used>l->last_launch)l->last_launch=x.last_used;}
-  x.favourite=(flags&1u)!=0;x.hidden=(flags&2u)!=0;x.on_home=(flags&4u)!=0;l->entries[l->count++]=x;
+  x.favourite=(flags&1u)!=0;x.hidden=(flags&2u)!=0;x.on_home=(flags&4u)!=0;l->entries[l->count++]=x;index_insert(l,l->count-1);
  }
  {uint32_t crc=c.crc^UINT32_MAX;uint32_t stored=get32(&c);
   if(!c.ok||stored!=crc||fgetc(f)!=EOF||ferror(f))goto done;}
@@ -448,7 +481,7 @@ static PlzConfigResult decode_file(const char*path,size_t capacity,PlzLibrary**o
  return r;
 }
 static void adopt_library(PlzLibrary*dest,PlzLibrary*parsed){
- PlzEntry*old=dest->entries;*dest=*parsed;parsed->entries=old;plz_library_free(parsed);
+ PlzEntry*old=dest->entries;uint16_t*old_index=dest->identity_index;*dest=*parsed;parsed->entries=old;parsed->identity_index=old_index;plz_library_free(parsed);
 }
 PlzConfigResult plz_library_load(PlzLibrary*l,const char*dir){
  char path[CONFIG_PATH_CAP],backup[CONFIG_PATH_CAP],tmp[CONFIG_PATH_CAP];
