@@ -97,7 +97,7 @@ int main(void){
   PlzRaster raster;bool ok=plz_raster_init(&raster,pix,stride,(int)width,(int)height);
   if(ok){PlzPaint paint=plz_raster_paint(&raster);const PlzCustomColors*pal=&appearance.palettes[PLZ_SWITCH_2];
    plz_local_view_paint_art(&p->view,&s,p->pref.music,&paint,PLZ_SWITCH_2,pal,p->thumb,p->art_state);
-   if(p->notice[0]&&!p->view.official_help){paint.rect(paint.ctx,(PlzRect){48,656,825,50},8,plz_theme_color(PLZ_SWITCH_2,pal,PLZ_BG));paint.text(paint.ctx,(PlzRect){48,656,825,50},18,plz_theme_color(PLZ_SWITCH_2,pal,PLZ_TEXT),PLZ_TEXT_LEFT,p->notice);}
+   if(p->notice[0]&&!p->view.official_help&&!p->view.group_picker){paint.rect(paint.ctx,(PlzRect){300,656,573,50},8,plz_theme_color(PLZ_SWITCH_2,pal,PLZ_BG));paint.text(paint.ctx,(PlzRect){300,656,573,50},16,plz_theme_color(PLZ_SWITCH_2,pal,PLZ_TEXT),PLZ_TEXT_LEFT,p->notice);}
   }
   framebufferEnd(&fb);if(!ok){result=6;break;}
  }

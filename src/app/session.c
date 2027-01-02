@@ -124,7 +124,7 @@ struct PlzSession {
  ScanWorker *worker;uint64_t consumed;bool scan_started;
 #endif
  size_t capacity; char root[SESSION_PATH_CAP],config[SESSION_PATH_CAP],selected_nro[PLZ_PATH_CAP];
- PlzScanState scan_state; PlzScanScope scan_scope; PlzScanStats scan_stats; PlzConfigResult load_status;bool recovery,discovery_dirty,background_attempted,checkpoint_requested,library_full;
+ PlzScanState scan_state; PlzScanScope scan_scope; PlzScanStats scan_stats; PlzConfigResult load_status;bool recovery,discovery_dirty,background_attempted,checkpoint_requested,library_full,startup_quick_pending,startup_quick_complete;
  PlzScanDiagnosticSummary diagnostic_summary;size_t diagnostic_next;struct{PlzScanDiagnostic d;char path[PLZ_PATH_CAP];}diagnostics[PLZ_SCAN_DIAGNOSTIC_RECENT];
 };
 static bool copy_path(char*out,const char*value){if(!value||!*value||strlen(value)>=SESSION_PATH_CAP)return false;strcpy(out,value);return true;}
@@ -173,11 +173,12 @@ PlzSession *plz_session_new_mode(const char*sd_root,const char*config_dir,size_t
  /* Corrupt/missing config does not prevent an explicit read-only session.
     The library codec protects an invalid primary on subsequent save. */
  s->load_status=recovery?PLZ_CONFIG_IO:plz_library_load(s->library,s->config);
- (void)plz_session_quick_refresh(s);
+ s->startup_quick_pending=plz_session_quick_refresh(s)&&!recovery;
  return s;
  fail:plz_session_free(s);return NULL;
 }
 PlzSession *plz_session_new(const char*sd_root,const char*config_dir,size_t capacity){return plz_session_new_mode(sd_root,config_dir,capacity,false);}
+static void startup_quick_observe(PlzSession*s){if(s->startup_quick_pending&&s->scan_state!=PLZ_SCAN_ACTIVE){s->startup_quick_complete=s->scan_scope==PLZ_SCAN_SCOPE_QUICK&&s->scan_state==PLZ_SCAN_DONE&&!s->scan_stats.errors&&!s->scan_stats.depth_skipped;s->startup_quick_pending=false;}}
 void plz_session_tick(PlzSession*s,unsigned budget){
  if(!s)return;
 #ifdef PLZ_ASYNC_SCAN
@@ -188,17 +189,18 @@ void plz_session_tick(PlzSession*s,unsigned budget){
    if(!record.diagnostic_only)s->consumed++;
    on_discover(&item,s);
   }
-  worker_status(s->worker,&s->scan_state,&s->scan_stats);s->scan_stats.candidates=s->consumed;if(s->scan_state==PLZ_SCAN_DONE&&s->library_full)s->scan_state=PLZ_SCAN_CAPPED;checkpoint_after_persist(s);return;
+  worker_status(s->worker,&s->scan_state,&s->scan_stats);s->scan_stats.candidates=s->consumed;if(s->scan_state==PLZ_SCAN_DONE&&s->library_full)s->scan_state=PLZ_SCAN_CAPPED;startup_quick_observe(s);checkpoint_after_persist(s);return;
  }
 #endif
  if(!s->scan)return;
  s->scan_state=plz_scan_step(s->scan,budget);s->scan_stats=plz_scan_stats(s->scan);s->scan_stats.directory_stamp_checks=s->checkpoint_probe.directory_stamp_checks;s->scan_stats.checkpoint_index_complete=s->scan_scope==PLZ_SCAN_SCOPE_BACKGROUND&&s->scan_state==PLZ_SCAN_DONE&&s->directory_index&&!s->directory_index->partial&&s->directory_index->root_valid;
- if(s->scan_state!=PLZ_SCAN_ACTIVE){plz_scan_free(s->scan);s->scan=NULL;if(s->scan_state==PLZ_SCAN_DONE&&s->library_full)s->scan_state=PLZ_SCAN_CAPPED;checkpoint_after_persist(s);}
+ if(s->scan_state!=PLZ_SCAN_ACTIVE){plz_scan_free(s->scan);s->scan=NULL;if(s->scan_state==PLZ_SCAN_DONE&&s->library_full)s->scan_state=PLZ_SCAN_CAPPED;startup_quick_observe(s);checkpoint_after_persist(s);}
 }
 PlzLibrary *plz_session_library(PlzSession*s){return s?s->library:NULL;}
 const char *plz_session_sd_root(const PlzSession*s){return s?s->root:NULL;}
 PlzScanState plz_session_scan_state(const PlzSession*s){return s?s->scan_state:PLZ_SCAN_PARTIAL;}
 PlzScanScope plz_session_scan_scope(const PlzSession*s){return s?s->scan_scope:PLZ_SCAN_SCOPE_QUICK;}
+bool plz_session_startup_quick_complete(const PlzSession*s){return s&&s->startup_quick_complete;}
 PlzScanStats plz_session_scan_stats(const PlzSession*s){return s?s->scan_stats:(PlzScanStats){0};}
 PlzConfigResult plz_session_load_status(const PlzSession*s){return s?s->load_status:PLZ_CONFIG_IO;}
 size_t plz_session_import_hbmenu_favourites(PlzSession*s){
@@ -236,6 +238,7 @@ bool plz_session_homebrew_path(PlzSession*s,const char*selected,char*out,size_t 
 }
 static bool refresh_scope(PlzSession*s,PlzScanScope scope){
  if(!s||!s->fresh)return false;
+ s->startup_quick_pending=false;
  if(s->recovery)scope=PLZ_SCAN_SCOPE_RECOVERY;
 #ifdef PLZ_ASYNC_SCAN
  if(s->recovery)plz_session_stop_scan(s);
@@ -277,6 +280,7 @@ bool plz_session_quick_refresh(PlzSession*s){return refresh_scope(s,PLZ_SCAN_SCO
 bool plz_session_background_refresh(PlzSession*s){if(!s||s->recovery||s->background_attempted||s->scan_scope!=PLZ_SCAN_SCOPE_QUICK||s->scan_state!=PLZ_SCAN_DONE)return false;s->background_attempted=true;return refresh_scope(s,PLZ_SCAN_SCOPE_BACKGROUND);}
 void plz_session_stop_scan(PlzSession*s){
  if(!s)return;
+ s->startup_quick_pending=false;
 #ifdef PLZ_ASYNC_SCAN
  if(s->worker){bool active=s->scan_state==PLZ_SCAN_ACTIVE;worker_close(s->worker);s->worker=NULL;if(active)s->scan_state=PLZ_SCAN_CANCELLED;return;}
 #endif

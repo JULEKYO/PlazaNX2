@@ -368,14 +368,14 @@ static void browse_sort(PlzAudioDevice*d,PlzLocalBrowse*b){
  }
 }
 static void browse_project(PlzAudioDevice*d,PlzLocalBrowse*b){
- b->query[sizeof b->query-1]=0;
- if(b->valid&&b->generation==d->catalog_generation&&b->cached_sort==b->sort&&!strcmp(b->cached,b->query))return;
- b->count=0;b->cached_sort=b->sort;strcpy(b->cached,b->query);b->generation=d->catalog_generation;b->valid=true;
+ b->query[sizeof b->query-1]=0;b->group_artist[127]=b->group_album[127]=0;
+ if(b->valid&&b->generation==d->catalog_generation&&b->cached_sort==b->sort&&!strcmp(b->cached,b->query)&&b->group==b->cached_group&&!strcmp(b->cached_artist,b->group_artist)&&!strcmp(b->cached_album,b->group_album))return;
+ b->count=0;b->cached_sort=b->sort;b->cached_group=b->group;strcpy(b->cached_artist,b->group_artist);strcpy(b->cached_album,b->group_album);strcpy(b->cached,b->query);b->generation=d->catalog_generation;b->valid=true;
  for(size_t row=0;row<visible_count(d);row++){
   size_t ci=d->row_catalog[row];
   if(ci!=SIZE_MAX){const PlzLocalTrack*t=&d->catalog[ci];
-   if(plz_local_track_matches(t,b->query))b->index[b->count++]=row;
-  }else if(d->playlist.selected){
+   if(plz_local_track_matches(t,b->query)&&plz_local_group_match(t,b->group,b->group_artist,b->group_album))b->index[b->count++]=row;
+  }else if(d->playlist.selected&&b->group==PLZ_GROUP_NONE){
    PlzLocalTrack missing={0};strcpy(missing.relative,d->playlist.identity[row]);if(plz_local_track_matches(&missing,b->query))b->index[b->count++]=row;
   }
  }
@@ -396,7 +396,7 @@ void plz_audio_device_local_browse(PlzAudioDevice*d,PlzLocalBrowse*b,size_t firs
     for(size_t i=0;i<out->importing.rows;i++)strcpy(out->importing.row[i],d->import_candidate->identity[at+i]);}
   }
  }
- out->filtered=b&&*b->query;out->sorted=b&&b->sort>PLZ_LOCAL_SORT_QUEUE&&b->sort<PLZ_LOCAL_SORT_COUNT;
+ out->filtered=b&&(*b->query||b->group!=PLZ_GROUP_NONE);out->sorted=b&&b->sort>PLZ_LOCAL_SORT_QUEUE&&b->sort<PLZ_LOCAL_SORT_COUNT;
  bool projected=out->filtered||out->sorted;
  if(!d->catalog_busy){
   if(projected)browse_project(d,b);

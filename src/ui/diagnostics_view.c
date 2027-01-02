@@ -3,7 +3,7 @@
 #include <inttypes.h>
 #include <stdio.h>
 #include <string.h>
-static const char*const headings[]={"Library","Recognition and launch routes","Artwork and scanning","Performance and services","Recent errors","Safe recovery","Frame distribution (captured)","Per-core CPU (captured)","GPU and temperatures (captured)"};
+static const char*const headings[]={"Library","Recognition and launch routes","Artwork and scanning","Performance and services","Recent errors","Safe recovery","Frame distribution (captured)","Per-core CPU (captured)","GPU and temperatures (captured)","Startup milestones (this session)"};
 static const char*const recovery_names[]={"Refresh application library","Repair artwork cache","Open theme settings","Open audio settings"};
 static const char*const recovery_desc[]={"Revalidate SD and installed metadata without touching applications or saves.","Rebuild only Plaza-owned cached artwork; original icons are preserved.","Select a built-in theme if a custom theme is missing or invalid.","Check enabled music, sound effects and volume levels."};
 static const PlzDiagAction recovery_actions[]={PLZ_DIAG_ACTION_REFRESH_LIBRARY,PLZ_DIAG_ACTION_REPAIR_ARTWORK,PLZ_DIAG_ACTION_THEME_SETTINGS,PLZ_DIAG_ACTION_AUDIO_SETTINGS};
@@ -14,7 +14,7 @@ void plz_diagnostics_view_init(PlzDiagnosticsView*v){if(v)memset(v,0,sizeof*v);}
 void plz_diagnostics_view_monitor(PlzDiagnosticsView*v){plz_diagnostics_view_init(v);if(v){v->monitor=true;v->page=3;}}
 /* Monitor reads as a standalone app: overview, hardware details, then
  * aggregate library/status pages. Recovery actions are not in its page map. */
-static const unsigned monitor_order[]={3,6,7,8,0,1,2,4};
+static const unsigned monitor_order[]={3,6,7,8,9,0,1,2,4};
 static unsigned monitor_page_index(unsigned page){for(unsigned i=0;i<sizeof monitor_order/sizeof monitor_order[0];i++)if(monitor_order[i]==page)return i;return 0;}
 void plz_diagnostics_view_page(PlzDiagnosticsView*v,int d){if(!v)return;
  if(v->monitor){unsigned i=monitor_page_index(v->page),n=sizeof monitor_order/sizeof monitor_order[0];if(d<0&&i)i--;else if(d>0&&i+1<n)i++;v->page=monitor_order[i];return;}
@@ -127,6 +127,20 @@ void plz_diagnostics_view_paint(const PlzDiagnosticsView*v,const PlzDiagnostics*
   static const char*const temp_names[]={"SoC sensor","PCB sensor","Skin sensor","Battery sensor"};
   for(unsigned i=0;i<PLZ_DIAG_TEMP_COUNT;i++){PlzDiagTemperature t=d->hardware.temperature[i];if(t.known)snprintf(value,sizeof value,"%.3f C",t.milli_celsius/1000.0);else snprintf(value,sizeof value,"N/A");line(p,186+(int)i*54,surface,fg,temp_names[i],value);}
   text(p,(PlzRect){64,460,1152,36},20,fg,PLZ_TEXT_LEFT,"Actual supported sensor and GPU query values only. No GPU temperature estimate.");}
+ else if(page==9){
+  static const struct {PlzDiagMetric metric;const char*label;} row[]={
+   {PLZ_DIAG_STARTUP_CACHED_ROWS,"Cached indexed rows at opening"},
+   {PLZ_DIAG_STARTUP_FIRST_PRESENT_US,"First successful present return"},
+   {PLZ_DIAG_STARTUP_INPUT_CYCLE_US,"First input cycle completed"},
+   {PLZ_DIAG_STARTUP_NONEMPTY_PRESENT_US,"First indexed Home tile presented"},
+   {PLZ_DIAG_STARTUP_BUTTON_DISPATCH_US,"First button dispatched"},
+   {PLZ_DIAG_STARTUP_HOME_ACTION_US,"First observed Home action"},
+   {PLZ_DIAG_STARTUP_QUICK_COMPLETE_US,"Original quick discovery complete"}};
+  for(unsigned i=0;i<sizeof row/sizeof row[0];i++){PlzDiagValue value=plz_diagnostics_get(d,row[i].metric);char formatted[64];if(!value.known)snprintf(formatted,sizeof formatted,"N/A");else if(i==0)snprintf(formatted,sizeof formatted,"%" PRIu64,value.value);else snprintf(formatted,sizeof formatted,"%" PRIu64 ".%03" PRIu64 " ms",value.value/1000,value.value%1000);line(p,128+(int)i*54,surface,fg,row[i].label,formatted);}
+  text(p,(PlzRect){64,511,1152,28},18,fg,PLZ_TEXT_LEFT,"From main entry; present return is not physical panel scanout.");
+  text(p,(PlzRect){64,540,1152,28},18,fg,PLZ_TEXT_LEFT,"Home action: input-associated focus, folder or screen change. Not every valid button.");
+  text(p,(PlzRect){64,569,1152,28},18,fg,PLZ_TEXT_LEFT,"Quick discovery: initial bounded SD roots only; not full SD or installed titles.");
+ }
  char status[96];unsigned pos=v->monitor?monitor_page_index(page):page,total=v->monitor?sizeof monitor_order/sizeof monitor_order[0]:PLZ_DIAGNOSTICS_PAGES;snprintf(status,sizeof status,"Page %u of %u",pos+1,total);button(p,prev,surface,fg,pos?"< Previous":"First page");button(p,next,surface,fg,pos+1<total?"Next >":"Last page");text(p,(PlzRect){240,608,800,24},20,fg,PLZ_TEXT_CENTER,status);if(v->export_attempted)text(p,(PlzRect){240,633,800,24},17,fg,PLZ_TEXT_CENTER,export_text(v->export_status));
  text(p,(PlzRect){44,666,1192,36},20,fg,PLZ_TEXT_CENTER,v->monitor?"X Export report   B Back   L/R Page   | Measured values only":page==5?"A Select recovery action   X Export log   B Back   L/R Page":"A / X Export log   B Back   L/R Page");
 }

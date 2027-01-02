@@ -43,7 +43,7 @@ int main(void){
  PlzSession*s=plz_session_new(sd,config,10);assert(s&&plz_session_load_status(s)==PLZ_CONFIG_MISSING);
  path(cfg,config,"plz-library.v1");path(bak,config,"plz-library.v1.bak");assert(access(cfg,F_OK)<0);
  assert(!plz_session_homebrew_path(s,"sdmc:/switch/Test.nro",out,sizeof out));complete(s);
- assert(plz_session_scan_state(s)==PLZ_SCAN_DONE&&plz_entry_count(plz_session_library(s))==2);
+ assert(plz_session_scan_state(s)==PLZ_SCAN_DONE&&plz_entry_count(plz_session_library(s))==2);assert(plz_session_startup_quick_complete(s));
  assert(plz_entry_find(plz_session_library(s),"sdmc:/switch/Test.nro")->favourite);
  assert(plz_entry_favourite(plz_session_library(s),"sdmc:/switch/Test.nro",false)==PLZ_OK);
  assert(plz_session_rescan(s));complete(s);assert(!plz_entry_find(plz_session_library(s),"sdmc:/switch/Test.nro")->favourite);
@@ -67,6 +67,8 @@ int main(void){
  char backend[1024],backnro[1024],own[1024],ownnro[1024];
  path(backend,sw,"nx2-brerun");path(backnro,backend,"nx2-brerun.nro");path(own,sw,"Plaza-NX2");path(ownnro,own,"Plaza-NX2.nro");
  assert(!mkdir(backend,0700)&&!mkdir(own,0700));file(backnro,b,sizeof b);file(ownnro,b,sizeof b);file(nro,b,sizeof b);
+ s=plz_session_new(sd,config,10);assert(s&&!plz_session_startup_quick_complete(s));assert(plz_session_quick_refresh(s));complete(s);assert(!plz_session_startup_quick_complete(s));plz_session_free(s);
+ s=plz_session_new(sd,config,10);assert(s);plz_session_stop_scan(s);assert(!plz_session_startup_quick_complete(s));plz_session_free(s);
  s=plz_session_new_mode(sd,config,10,true);assert(s&&plz_session_load_status(s)==PLZ_CONFIG_IO);complete(s);
  assert(!plz_entry_find(plz_session_library(s),"sdmc:/switch/Test.nro")->favourite&&plz_session_import_hbmenu_favourites(s)==0);
  assert(plz_entry_count(plz_session_library(s))==1&&plz_session_homebrew_path(s,"sdmc:/switch/Test.nro",out,sizeof out));

@@ -308,6 +308,16 @@ $(BUILD)/bench_search_rebuild: src/core/library.c src/app/library_view.c src/app
 $(BUILD)/test_virtual_folders: src/core/library.c src/app/library_view.c src/app/virtual_apps.c src/app/organization.c tests/test_virtual_folders.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/app -Isrc/discovery src/core/library.c src/app/library_view.c src/app/virtual_apps.c src/app/organization.c tests/test_virtual_folders.c  -o $@
+
+# Synthetic metadata-only Home folder projection performance profile.
+.PHONY: bench-folder-summary
+bench-folder-summary: $(BUILD)/bench_folder_summary
+	./$(BUILD)/bench_folder_summary
+$(BUILD)/bench_folder_summary: src/core/library.c src/ui/menu_view.c src/ui/raster.c tests/bench_folder_summary.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui $^ -o $@
+
+
 $(BUILD)/test_artwork_cache: src/core/library.c src/core/sha256.c src/ui/icon_override.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/artwork_cache.c tests/test_artwork_cache.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Itests src/core/library.c src/core/sha256.c src/ui/icon_override.c src/ui/icon_decode.c src/ui/icon_cache.c src/ui/artwork_cache.c tests/test_artwork_cache.c  -o $@
@@ -462,9 +472,9 @@ $(BUILD)/test_addon_package: src/addons/addon_package.c src/addons/addon_package
 $(BUILD)/test_hpak_catalog: src/addons/hpak_catalog.c src/addons/hpak_catalog.h src/core/sha256.c tests/test_hpak_catalog.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/addons -Isrc/core src/addons/hpak_catalog.c src/core/sha256.c tests/test_hpak_catalog.c -o $@
-$(BUILD)/test_store_view: src/platform/store_worker.c src/platform/store_worker.h src/ui/store_view.c src/ui/store_view.h src/addons/plaza_catalog.h src/addons/addon_package.c src/addons/addon_package.h src/addons/hpak_catalog.c src/addons/hpak_catalog.h src/core/sha256.c src/ui/menu_view.c tests/test_store_view.c tests/background_worker_thread_stub.h
+$(BUILD)/test_store_view: src/platform/store_worker.c src/platform/store_worker.h src/ui/store_view.c src/ui/store_view.h src/addons/plaza_catalog.h src/addons/addon_package.c src/addons/addon_package.h src/addons/hpak_catalog.c src/addons/hpak_catalog.h src/core/sha256.c src/ui/menu_view.c tests/test_store_view.c tests/background_worker_thread_stub.h src/ui/raster.c src/ui/raster.h
 	mkdir -p $(BUILD)
-	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_STORE_TEST -D_POSIX_C_SOURCE=200809L -Itests/native_graphics_stub -Itests -Isrc/addons -Isrc/core -Isrc/platform -Isrc/ui src/platform/store_worker.c src/ui/store_view.c src/addons/addon_package.c src/addons/hpak_catalog.c src/core/sha256.c src/ui/menu_view.c tests/test_store_view.c -o $@
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_STORE_TEST -D_POSIX_C_SOURCE=200809L -Itests/native_graphics_stub -Itests -Isrc/addons -Isrc/core -Isrc/platform -Isrc/ui src/platform/store_worker.c src/ui/store_view.c src/addons/addon_package.c src/addons/hpak_catalog.c src/core/sha256.c src/ui/menu_view.c src/ui/raster.c tests/test_store_view.c -o $@
 
 $(BUILD)/test_rom_catalog: src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c src/core/config_replace.h tests/test_rom_catalog.c
 	@mkdir -p $(BUILD)

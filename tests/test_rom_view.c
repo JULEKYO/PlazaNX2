@@ -31,6 +31,10 @@ int main(void){
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_PREV)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_index(v)==0);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT)==PLZ_ROM_VIEW_CHANGED);CHECK(plz_rom_view_index(v)==7);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE)==PLZ_ROM_VIEW_SAVE_REQUIRED);CHECK(plz_rom_view_index(v)==0);CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 007"));
+    CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_SORT)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_alphabetical(v)&&plz_rom_view_index(v)==7);
+    CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 007"));
+    CHECK(plz_rom_view_touch(v,1130,640)==PLZ_ROM_VIEW_CHANGED&&!plz_rom_view_alphabetical(v)&&plz_rom_view_index(v)==0);
+    CHECK(!strcmp(plz_rom_view_selected(v)->title,"Game 007"));
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_PIN)==PLZ_ROM_VIEW_SAVE_REQUIRED);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_LINK)==PLZ_ROM_VIEW_ASSOCIATE);
     CHECK(plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_ENTRY);

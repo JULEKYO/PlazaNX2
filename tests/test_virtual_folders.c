@@ -30,6 +30,17 @@ int main(void){
  PlzFolderSummary s;assert(plz_folder_summary(l,first,&s)&&s.visible_count==2&&s.hidden_count==1&&s.preview_count==2);
  assert(!strcmp(plz_entry_at(l,s.preview[0])->path,game)&&!strcmp(plz_entry_at(l,s.preview[1])->path,one));
  assert(plz_folder_summary(l,PLZ_FOLDER_AUTO_SWITCH1,&s)&&s.visible_count==1&&s.preview_count==1);
+ /* Legacy/direct folder assignment must not expose protected or internal
+    entries in summary counts, including the hidden count or preview. */
+ const char*internal="sdmc:/switch/retroarch/cores/fixture_libretro.nro";
+ assert(plz_entry_discover(l,internal,"Internal",PLZ_HOME_BREW)==PLZ_OK);
+ assert(plz_entry_folder(l,internal,first)==PLZ_OK&&plz_entry_folder(l,private_file,first)==PLZ_OK);
+ assert(plz_entry_favourite(l,internal,true)==PLZ_OK&&plz_entry_hidden(l,private_file,true)==PLZ_OK);
+ assert(plz_folder_summary(l,first,&s)&&s.visible_count==2&&s.hidden_count==1&&s.preview_count==2);
+ assert(!strcmp(plz_entry_at(l,s.preview[0])->path,game)&&!strcmp(plz_entry_at(l,s.preview[1])->path,one));
+ assert(plz_folder_summary(l,PLZ_FOLDER_AUTO_UNKNOWN,&s)&&s.visible_count==1&&s.preview_count==1);
+ /* Restore previous fixture state for subsequent persistence checks. */
+ assert(plz_entry_folder(l,private_file,0)==PLZ_OK&&plz_entry_hidden(l,private_file,false)==PLZ_OK);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&folder_row(&v,l,first)<folder_row(&v,l,second)&&entry_row(&v,l,one)==SIZE_MAX&&entry_row(&v,l,game)==SIZE_MAX);
  assert(plz_library_view_choose(&v,folder_row(&v,l,first)));plz_org_open(&o,&v,l);action(&o,PLZ_ORG_FOLDER_LATER);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&folder_row(&v,l,second)<folder_row(&v,l,first));
  assert(plz_folder_hidden(l,second,true)==PLZ_OK&&plz_library_view_rebuild(&v,l)&&folder_row(&v,l,second)==SIZE_MAX);

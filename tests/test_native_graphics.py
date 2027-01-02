@@ -56,6 +56,14 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial",0,"begins=14 ends=14 loads=0")
     tutorial=config.parent/"tutorial.v1"
     assert tutorial.read_bytes().startswith(b"PLZTUT01") and tutorial.read_bytes()[8]==1
+    if os.environ.get("PLZ_STORE_COMPAT_ONLY"):
+        store_root=config.parent.parent/"store";store_root.mkdir(exist_ok=True)
+        metadata=store_root/"core.json";metadata.write_text('{"name":"Fixture","packages":[{"name":"sample","version":"1.0","title":"Synthetic metadata","category":"Tools","file":"sample.nro","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","size":3,"direct_url":"https://hpak.ouncebrew.org/core/packages/sample/1.0"}]}')
+        meta=metadata.read_bytes();reset("navigation.v1")
+        run("vapp_shop_library",0,"STORE_COMPAT controller + touch + mouse rendered empty/one result; all restored")
+        reset("navigation.v1");run("vapp_shop_resume",0,"STORE_COMPAT controller + touch + mouse rendered empty/one result; all restored")
+        assert metadata.read_bytes()==meta
+        raise SystemExit(0)
     # Direct account-link helper routes, no account connection. Actual local PCM stays active.
     snapshot=config.parent.parent/"steam-library.tsv";snapshot.write_text("PLZSTEAM1\n2027-01-02T09:00:00Z\n3\n123\tAlpha\n456\tZulu\n789\t日本語\n",encoding="utf-8")
     reset("navigation.v1");run("account_steam_route",0,"ACCOUNT_ROUTE controller, touch, mouse");assert snapshot.is_file();snapshot.unlink()
@@ -65,6 +73,13 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     reset("navigation.v1");reset("plz-library.v1");run("account_music_route",0,"ACCOUNT_ROUTE controller, touch, mouse");track.unlink();track.parent.rmdir()
     reset("navigation.v1");reset("plz-library.v1");reset("local-playlist.v1");reset("audio.v1")
     # This focused mode verifies local navigation and QR links only; it does not authenticate accounts.
+    from music_group_fixture import music_group_fixture
+    music_group_dir=d/"sdmc:/Music"
+    if music_group_fixture(music_group_dir):
+        run("music_group_route",0,"MUSIC_GROUP actual decoded tags")
+        for f in music_group_dir.iterdir():f.unlink()
+        music_group_dir.rmdir()
+        reset("navigation.v1");reset("plz-library.v1");reset("local-playlist.v1");reset("audio.v1")
     if os.environ.get("PLZ_ACCOUNT_ROUTE_ONLY"):raise SystemExit(0)
 
     # Same completed touch release through every actual style, at this renderer's real dimensions.
@@ -164,7 +179,8 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     reset("navigation.v1");run("rom_category_pin",0,"ROM_CATEGORY controller/touch multiselect pins verified")
     assert prefs.read_bytes()[:8]==b"PLZROM03" and prefs.read_bytes()[12]==1 and struct.unpack_from("<I",prefs.read_bytes(),13)[0]==6
     reset("navigation.v1");run("rom_category_resume",0,"ROM_CATEGORY restart and mouse unpin/pin verified")
-    assert prefs.read_bytes()[:8]==b"PLZROM03" and struct.unpack_from("<I",prefs.read_bytes(),13)[0]==6;reset("rom-preferences.bin")
+    assert prefs.read_bytes()[:8]==b"PLZROM03" and struct.unpack_from("<I",prefs.read_bytes(),13)[0]==6
+    reset("navigation.v1");run("rom_sort_browse",0,"ROM_SORT controller/touch/mouse retained selection and category verified");reset("rom-preferences.bin")
     for f in grid_files:assert f.read_bytes()==rom_data;f.unlink()
     assert not prefs.exists();reset("navigation.v1")
     run("rom_missing",0,"loads=0 system=0")
@@ -733,7 +749,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     new_reports=[p for p in config.parent.iterdir() if p.name.startswith("diagnostic") and p.name not in diagnostics_before]
     assert len(new_reports)==4, new_reports
     for report in new_reports:
-        body=report.read_text();assert "Frame history (latest " in body and "oldest to newest" in body and "sdmc:" not in body and "safe-readonly.txt" not in body and "Test local art" not in body
+        body=report.read_text();assert "Frame history (latest " in body and "Startup first successful present (us): " in body and "Startup original quick discovery complete (us): " in body and "Startup first observed Home action (us): " in body and "oldest to newest" in body and "sdmc:" not in body and "safe-readonly.txt" not in body and "Test local art" not in body
     reset("navigation.v1");reset("toolbar.v1");reset("layout.v1");reset("plz-appearance.v1")
     store_root=config.parent.parent/"store";store_root.mkdir(exist_ok=True)
     metadata=store_root/"core.json";metadata.write_text('{"name":"Fixture","packages":[{"name":"sample","version":"1.0","title":"Synthetic metadata","category":"Tools","file":"sample.nro","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","size":3,"direct_url":"https://hpak.ouncebrew.org/core/packages/sample/1.0"}]}')

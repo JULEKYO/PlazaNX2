@@ -72,3 +72,28 @@ or timed out; deterministic parser, size, malformed-data and error tests
 passed. There is no verified live native metadata refresh or executable
 installation in this release candidate. The curated local catalog and
 existing opt-in data-only package workflows remain independent of HPAK.
+
+## Compatibility browser
+
+The built-in Store (read-only catalog) has a compatibility filter independent
+of its category and current text search. Press **+** or select the compatibility
+button by touch/mouse to cycle:
+
+- All compatibility: baseline catalog.
+- Switch 1 listings: the 32 curated Switch 1 source listings, not hardware-tested.
+- Switch 2 upstream listings: KaiPlayer, the recorded upstream claim only.
+- Switch 2 verified (none): explicitly empty; no supported hardware-test evidence.
+- No Switch 2 evidence: the remaining curated entries and raw HPAK snapshots.
+
+Category badges count entries matching compatibility, before text search. On a
+source switch the existing search and category reset while compatibility stays
+selected, so the provenance comparison remains consistent. A local HPAK
+package's inclusion in an index, recorded length or digest is not compatibility
+verification. Details show whether the metadata came from core, community or
+both local snapshots. Missing local data and empty filter results have
+different explanations. The UI does not request network access or packages.
+
+The focused host test uses the real worker, keyboard and mapped pointer hit
+paths, all six theme paint hooks and the real 1280x720 raster to assert
+different visible result/filter states. It does not certify physical Switch 2
+input/display or third-party project compatibility.

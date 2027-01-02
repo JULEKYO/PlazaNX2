@@ -320,7 +320,9 @@ bool plz_folder_summary(const PlzLibrary*l,uint32_t id,PlzFolderSummary*out){
  if(!user){if(id==PLZ_FOLDER_AUTO_SWITCH1)platform=PLZ_PLATFORM_SWITCH1;else if(id==PLZ_FOLDER_AUTO_SWITCH2)platform=PLZ_PLATFORM_SWITCH2;else if(id!=PLZ_FOLDER_AUTO_UNKNOWN)return false;}
  memset(out,0,sizeof *out);
  for(size_t i=0;i<l->count;i++){
-  const PlzEntry*e=&l->entries[i];if(!folder_visible_entry(e)||(user?e->folder!=id:e->kind==PLZ_HOME_BREW||e->kind==PLZ_ROM_SHORTCUT||e->platform!=platform))continue;
+  /* Membership is a cheap metadata check. Only potential members need the
+     unchanged protected/internal path admission check for this summary. */
+  const PlzEntry*e=&l->entries[i];if((user?e->folder!=id:e->kind==PLZ_HOME_BREW||e->kind==PLZ_ROM_SHORTCUT||e->platform!=platform)||!folder_visible_entry(e))continue;
   if(e->hidden){out->hidden_count++;continue;}out->visible_count++;
   /* Stable preview order: favourite first, then explicit manual rank. */
   size_t insert=out->preview_count;for(size_t j=0;j<out->preview_count;j++){const PlzEntry*x=&l->entries[out->preview[j]];if((e->favourite&&!x->favourite)||(e->favourite==x->favourite&&e->manual_order<x->manual_order)){insert=j;break;}}

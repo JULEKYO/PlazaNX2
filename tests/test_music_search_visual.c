@@ -71,6 +71,14 @@ int main(int argc,char**argv){
   uint64_t keyboard=render(&v,&s,(PlzStyle)st);assert(keyboard!=list);if(st==PLZ_SWITCH_2&&argc>2)save(argv[2]);
   assert(plz_local_view_command(&v,&s,0,0,0,false,true).kind==PLZ_PLAYER_NONE&&!v.keyboard);
   PlzLocalDeviceSnapshot none=s;none.catalog.count=none.count=0;assert(render(&v,&none,(PlzStyle)st)!=list);
+  /* Group picker uses the selected row's exact tags, never the active track. */
+  assert(plz_local_group_match(&s.row[0],PLZ_GROUP_ARTIST,"Example artist","")&&!plz_local_group_match(&s.row[0],PLZ_GROUP_ARTIST,"Example","")&&!plz_local_group_match(&s.row[1],PLZ_GROUP_ARTIST,"Example artist",""));
+  assert(plz_local_group_match(&s.row[0],PLZ_GROUP_ALBUM,"Example artist","Test archive")&&!plz_local_group_match(&s.row[0],PLZ_GROUP_ALBUM,"Someone else","Test archive"));
+  v.selected=0;v.controls=false;assert(plz_local_view_command(&v,&s,-1,0,0,false,false).kind==PLZ_PLAYER_NONE);assert(plz_local_view_command(&v,&s,0,0,0,true,false).kind==PLZ_PLAYER_NONE&&v.group_picker);
+  assert(render(&v,&s,(PlzStyle)st)!=list);assert(plz_local_view_command(&v,&s,0,0,0,true,false).kind==PLZ_PLAYER_NONE&&!v.group_picker&&v.browse.group==PLZ_GROUP_ARTIST&&!strcmp(v.browse.group_artist,"Example artist")&&v.browse.anchor_pending&&v.browse.anchor_row==6);
+  assert(plz_local_view_touch(&v,&s,180,680).kind==PLZ_PLAYER_NONE&&v.group_picker);assert(plz_local_view_touch(&v,&s,600,315).kind==PLZ_PLAYER_NONE&&!v.group_picker&&v.browse.group==PLZ_GROUP_ALBUM&&!strcmp(v.browse.group_album,"Test archive"));
+  assert(plz_local_view_touch(&v,&s,180,680).kind==PLZ_PLAYER_NONE&&v.group_picker);assert(plz_local_view_touch(&v,&s,600,420).kind==PLZ_PLAYER_NONE&&!v.group_picker&&v.browse.group==PLZ_GROUP_NONE&&!strcmp(v.browse.query,"LAB"));
+  v.selected=1;v.controls=false;assert(plz_local_view_touch(&v,&s,180,680).kind==PLZ_PLAYER_NONE&&v.group_picker);assert(plz_local_view_touch(&v,&s,600,215).kind==PLZ_PLAYER_NONE&&v.group_picker&&v.browse.group==PLZ_GROUP_NONE);assert(plz_local_view_command(&v,&s,0,0,0,false,true).kind==PLZ_PLAYER_NONE&&!v.group_picker);v.selected=0;v.controls=false;
   assert(plz_local_view_touch(&v,&s,60,195).kind==PLZ_PLAYER_NONE&&v.selected==1);
   PlzPlayerAction a=plz_local_view_touch(&v,&s,60,195);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.index==9&&a.command.catalog_generation==12);
   assert(s.current==3&&!strcmp(s.current_relative,"Music/current.wav"));

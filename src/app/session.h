@@ -23,6 +23,9 @@ PlzLibrary *plz_session_library(PlzSession *session);
 const char *plz_session_sd_root(const PlzSession *session);
 PlzScanState plz_session_scan_state(const PlzSession *session);
 PlzScanScope plz_session_scan_scope(const PlzSession*session);
+/* True only after the original quick discovery has drained and completed.
+ * A cancelled/replaced/partial/capped startup scan never reports success. */
+bool plz_session_startup_quick_complete(const PlzSession*);
 PlzScanStats plz_session_scan_stats(const PlzSession *session);
 PlzConfigResult plz_session_load_status(const PlzSession *session);
 bool plz_session_index_fresh(const PlzSession*s,size_t index);

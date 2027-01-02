@@ -97,7 +97,7 @@ static void paint_center(const PlzRuntimeView*v,const PlzPaint*p,uint32_t bg,uin
    }else t(p,(PlzRect){80,361,1120,44},21,fg,PLZ_TEXT_LEFT,"No review or launch offered for this profile.");
    t(p,(PlzRect){80,530,1120,38},19,muted,PLZ_TEXT_LEFT,"Evidence is not Switch 2 hardware compatibility or FPS.");
   }else if(i==CENTER_ACCOUNT_HELP){
-   t(p,(PlzRect){80,245,1120,38},22,fg,PLZ_TEXT_CENTER,"Scan with your phone camera. These are website links, not account pairing codes.");
+   t(p,(PlzRect){80,245,1120,38},22,fg,PLZ_TEXT_CENTER,"Scan with your phone camera. Website links, not account pairing codes; no account data received.");
    t(p,(PlzRect){80,285,540,36},23,fg,PLZ_TEXT_CENTER,"Steam Support sign-in");
    t(p,(PlzRect){660,285,540,36},23,fg,PLZ_TEXT_CENTER,"Spotify account sign-in");
    t(p,(PlzRect){80,321,540,30},18,fg,PLZ_TEXT_CENTER,PLZ_LOGIN_QR_STEAM_URL);
@@ -105,7 +105,7 @@ static void paint_center(const PlzRuntimeView*v,const PlzPaint*p,uint32_t bg,uin
    plz_login_qr_paint(p,239,357,6,plz_login_steam_rows);
    plz_login_qr_paint(p,819,357,6,plz_login_spotify_rows);
    t(p,(PlzRect){80,596,1120,29},18,fg,PLZ_TEXT_CENTER,"Verify the exact domain before signing in. The Steam QR shown here is NOT a Steam Guard challenge.");
-   t(p,(PlzRect){80,627,1120,29},18,fg,PLZ_TEXT_CENTER,"Sign-in stays on the provider website. Plaza receives no account data and remains unlinked.");
+   t(p,(PlzRect){80,627,1120,29},18,fg,PLZ_TEXT_CENTER,"Plaza never reads your password. Sign-in is handled by the official provider.");
   }else{
    const char*lines[4];
    if(i==CENTER_STREAM){lines[0]="Separate optional Super Moonlight NX2 client with compatible PC host.";lines[1]="No client, pairing, credentials, connection or stream is started here.";lines[2]="Host renders the game; console receiving performance is unverified.";lines[3]="Not native PC execution or official Steam Remote Play on Switch 2.";}

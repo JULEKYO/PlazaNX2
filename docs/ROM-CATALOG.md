@@ -147,3 +147,20 @@ and Mesa GLES recording routes pin two real categories with controller/touch,
 verify persistence after restart, toggle with actual mouse input, and open the
 same synthetic local NES library without a system or next-load request.
 Physical Switch 2 validation remains pending.
+
+## Sort a console collection
+
+For an open console library, ROM search or another filtered collection, click
+the right stick or tap/click **R stick: Sort**. The header always identifies the
+active order, **Favorites first** (the default) or **A-Z**. Both use the local
+title and stable ID as deterministic tie-breaker; A-Z does not move favorites
+ahead of other ROMs. The selected ROM retains its exact identity when the order
+changes, even if its visible page moves. The choice remains active when moving
+between categories or changing Grid/List during the current launcher session;
+it is not written to game saves or preference files and resets to the default
+after process restart.
+
+Sorting only reorders the current in-memory filtered rows, never reads or
+rescans the SD card, and does not change favorites, pins, artwork, console
+library preferences, runtime links or launch compatibility. No recent-played
+timestamps are invented.

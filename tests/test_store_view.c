@@ -4,6 +4,7 @@
 #include "store_view.h"
 #include "plaza_catalog.h"
 #include "sha256.h"
+#include "raster.h"
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +23,14 @@ static void pack(const char*p,const char*version,const char*data){
 static void wait_view(PlzStoreView*v){for(size_t i=0;i<3000;i++){plz_store_view_tick(v);if(!v->busy)return;sleep_ns(1000000);}assert(!"worker timeout");}
 static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)radius;(void)color;unsigned*n=ctx;(*n)++;assert(r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);}
 static void text(void*ctx,PlzRect r,int size,uint32_t c,PlzTextAlign a,const char*s){(void)c;(void)a;assert(s&&size>0);rect(ctx,r,0,0);}
+static uint64_t raster_hash(const PlzStoreView*v){
+ const size_t size=1280u*720u*4u;
+ uint8_t*pixels=malloc(size);assert(pixels);memset(pixels,0x55,size);
+ PlzRaster r;assert(plz_raster_init(&r,pixels,1280u*4u,1280,720));
+ PlzPaint p=plz_raster_paint(&r);plz_store_view_paint(v,&p,PLZ_SWITCH_2,NULL);
+ uint64_t h=UINT64_C(14695981039346656037);for(size_t i=0;i<size;i++){h^=pixels[i];h*=UINT64_C(1099511628211);}
+ free(pixels);return h;
+}
 static void paint(const PlzStoreView*v){unsigned n=0;PlzPaint p={rect,text,&n,NULL};for(int st=0;st<PLZ_STYLE_COUNT;st++)plz_store_view_paint(v,&p,(PlzStyle)st,NULL);assert(n>30);}
 int main(void){
  char root[]="/tmp/plz-store-view-XXXXXX";assert(mkdtemp(root));char config[768],sd[768],addons[768],inbox[768],store[768],package[768],save[768],p[768];
@@ -59,9 +68,24 @@ int main(void){
  plz_store_view_touch(&readonly,320,99);assert(readonly.keyboard);plz_store_view_touch(&readonly,350,380);assert(!strcmp(readonly.query,"A"));paint(&readonly);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);assert(!readonly.keyboard);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_NEXT);assert(readonly.tab==PLZ_STORE_CATALOG&&readonly.count==1);paint(&readonly);
- plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);assert(readonly.catalog_detail&&!readonly.confirm&&!readonly.preview&&!readonly.handoff[0]&&!readonly.busy&&access(addons,F_OK)!=0);paint(&readonly);
+ /* Compatibility filters compose with category/search, and never imply verification. */
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);assert(readonly.compat==PLZ_COMPAT_SWITCH1_LISTED&&!readonly.count);paint(&readonly);
+ plz_store_view_touch(&readonly,1000,100);assert(readonly.compat==PLZ_COMPAT_SWITCH2_LISTED&&!readonly.count);paint(&readonly);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);assert(readonly.compat==PLZ_COMPAT_SWITCH2_VERIFIED&&!readonly.count);paint(&readonly);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);assert(readonly.compat==PLZ_COMPAT_SWITCH2_UNKNOWN&&readonly.count==1);paint(&readonly);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);assert(readonly.compat==PLZ_COMPAT_ALL&&readonly.count==1);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);assert(readonly.catalog_detail&&!readonly.confirm&&!readonly.preview&&!readonly.handoff[0]&&!readonly.busy&&access(addons,F_OK)!=0);paint(&readonly);
  plz_store_view_touch(&readonly,1170,680);assert(!readonly.catalog_detail&&readonly.active);
  plz_store_view_touch(&readonly,150,540);assert(readonly.tab==PLZ_STORE_INDEPENDENT);
+ size_t n2=0;for(size_t i=0;i<PLZ_PLAZA_COUNT;i++)n2+=plz_plaza_catalog[i].switch2_documented;uint64_t all_pixels=raster_hash(&readonly);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);assert(readonly.compat==PLZ_COMPAT_SWITCH1_LISTED&&readonly.count==PLZ_PLAZA_COUNT-n2&&readonly.category_sizes[0]==readonly.count);paint(&readonly);
+ plz_store_view_touch(&readonly,1000,100);assert(readonly.compat==PLZ_COMPAT_SWITCH2_LISTED&&readonly.count==n2);paint(&readonly);uint64_t listed_pixels=raster_hash(&readonly);assert(listed_pixels!=all_pixels);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_Y);const char*name="KAIPLAYER";for(;*name;name++){readonly.key=(size_t)(*name-'A');plz_store_view_command(&readonly,PLZ_STORE_CMD_ACCEPT);}
+ assert(readonly.count==1&&!strcmp(plz_plaza_catalog[readonly.filtered[0]].title,"KaiPlayer"));
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);assert(readonly.compat==PLZ_COMPAT_SWITCH2_VERIFIED&&!readonly.count&&!readonly.catalog_detail);paint(&readonly);uint64_t verified_pixels=raster_hash(&readonly);assert(verified_pixels!=listed_pixels&&verified_pixels!=all_pixels);
+ plz_store_view_command(&readonly,PLZ_STORE_CMD_PLUS);assert(!readonly.count);paint(&readonly);
+ plz_store_view_touch(&readonly,1000,100);assert(readonly.compat==PLZ_COMPAT_ALL&&readonly.count==1);
  plz_store_view_touch(&readonly,150,583);assert(readonly.tab==PLZ_STORE_CATALOG);plz_store_view_touch(&readonly,450,200);assert(readonly.catalog_detail&&!readonly.confirm&&!readonly.handoff[0]);
  plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);plz_store_view_command(&readonly,PLZ_STORE_CMD_BACK);assert(!readonly.active&&!readonly.worker&&access(addons,F_OK)!=0);
  PlzStoreView v={0};assert(plz_store_view_open(&v,config,addons,sd));assert(v.tab==PLZ_STORE_INDEPENDENT&&v.count==PLZ_PLAZA_COUNT);paint(&v);wait_view(&v);

@@ -250,7 +250,7 @@ PlzRomScreenResult plz_rom_screen_command(PlzRomScreen*s,PlzRomScreenCommand c){
     if((c==PLZ_ROM_SCREEN_Y||c==PLZ_ROM_SCREEN_ZR)&&!s->prefs_loaded){notice(s,"Loading saved preferences...");return PLZ_ROM_SCREEN_STAY;}
     PlzRomViewCommand cmd;
     switch(c){case PLZ_ROM_SCREEN_UP:cmd=PLZ_ROM_VIEW_UP;break;case PLZ_ROM_SCREEN_DOWN:cmd=PLZ_ROM_VIEW_DOWN;break;
-    case PLZ_ROM_SCREEN_LEFT:cmd=PLZ_ROM_VIEW_LEFT;break;case PLZ_ROM_SCREEN_RIGHT:cmd=PLZ_ROM_VIEW_RIGHT;break;case PLZ_ROM_SCREEN_ZL:cmd=PLZ_ROM_VIEW_LAYOUT;break;
+    case PLZ_ROM_SCREEN_LEFT:cmd=PLZ_ROM_VIEW_LEFT;break;case PLZ_ROM_SCREEN_RIGHT:cmd=PLZ_ROM_VIEW_RIGHT;break;case PLZ_ROM_SCREEN_ZL:cmd=PLZ_ROM_VIEW_LAYOUT;break;case PLZ_ROM_SCREEN_STICK_R:cmd=PLZ_ROM_VIEW_SORT;break;
     case PLZ_ROM_SCREEN_L:cmd=PLZ_ROM_VIEW_PAGE_PREV;break;case PLZ_ROM_SCREEN_R:cmd=PLZ_ROM_VIEW_PAGE_NEXT;break;
     case PLZ_ROM_SCREEN_A:cmd=PLZ_ROM_VIEW_OPEN;break;case PLZ_ROM_SCREEN_B:cmd=PLZ_ROM_VIEW_CANCEL;break;case PLZ_ROM_SCREEN_X:cmd=PLZ_ROM_VIEW_FIND;break;
     case PLZ_ROM_SCREEN_Y:cmd=PLZ_ROM_VIEW_FAVOURITE;break;case PLZ_ROM_SCREEN_ZR:cmd=PLZ_ROM_VIEW_PIN;break;

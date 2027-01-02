@@ -43,6 +43,7 @@ static inline void plz_login_page_paint(const PlzPaint*p,bool steam,PlzStyle st,
  p->text(p->ctx,(PlzRect){490,454,708,42},21,fg,PLZ_TEXT_LEFT,"Signing in stays on that website; Plaza receives no data.");
  p->text(p->ctx,(PlzRect){490,511,708,42},19,fg,PLZ_TEXT_LEFT,steam?"Your imported library and selection are unchanged.":"Local music and playlist playback continue unchanged.");
  p->text(p->ctx,(PlzRect){490,562,708,42},18,fg,PLZ_TEXT_LEFT,"No account, credentials, or pairing are requested by Plaza.");
+ p->text(p->ctx,(PlzRect){48,650,930,54},17,fg,PLZ_TEXT_LEFT,"Plaza never reads your password. Sign-in is handled by the official provider.");
  PlzRect q=plz_login_page_back();p->rect(p->ctx,q,9,surface);p->text(p->ctx,q,22,fg,PLZ_TEXT_CENTER,"B Back");
 }
 #endif
