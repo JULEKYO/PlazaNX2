@@ -10,7 +10,7 @@
 
 Plaza-NX2 aims to make your homebrew library feel like your own console dashboard: familiar layouts, personal themes, organized applications and a unified library of supported games.
 
-<img src="docs/media/r44-six-styles.jpg" alt="Six current Plaza-NX2 desktop source-rendered styles with customizable toolbar defaults" width="100%">
+<img src="docs/media/r52-six-styles-first-page.jpg" alt="Six distinct Plaza-NX2 styles rendered by the desktop test harness" width="100%">
 
 *Actual desktop software-raster output with 500 synthetic entries; not physical Switch 2 screenshots.*
 
@@ -37,7 +37,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 | Host PC streaming | Verified installed Super Moonlight NX2 ordinary NRO route with explicit consent; actual stream pending |
 | Local PC runtimes | Guarded ordinary NRO handoff to user-installed Butterscotch; other runtime candidates are informational |
 | Developer metrics | Adjustable noninteractive overlay, system idle counters and optional GPU timer queries; native hardware observation pending |
-| In-menu Update Center | Menu, release parser and direct kaiHEN 1.0.0 Hot Reload, confirmed plugin actions and ordinary BreRun NRO handoff host-tested; local CPU update staging and offline apply/rollback tested; native HTTPS pending |
+| In-menu Update Center | Release metadata parser, local CPU update staging and offline apply/rollback host-tested; native network operation and platform-specific integrations not part of the current acceptance gate |
 | Offline project history | Verified chronology in the Time Capsule (Settings > About) |
 | Optional read-only FTP transfer | Separate diagnostic build; loopback/native recording tests, real hardware pending |
 | System time, battery/charging and storage | Native adapter exercised against host doubles; console verification pending |
@@ -48,7 +48,7 @@ Plaza-NX2 aims to make your homebrew library feel like your own console dashboar
 
 The launcher does not include commercial games, firmware, keys or proprietary music. Startup uses a cached library and known-root Quick Scan, including /roms. A worker then checks nonstandard safe directories; the persisted directory-stamp index avoids unnecessary listings. Full Refresh remains explicit in Advanced. Discovery audit explains accepted, hidden, protected, malformed and other outcomes. Title catalog matches are advisory and never confer launch eligibility. Game and save compatibility depends on the existing supported backend. Plaza does not install game archives, change their contents or migrate existing saves.
 
-For a custom cover, open Library tools → Information / custom icon. Copy your PNG/JPEG to `switch/Plaza-NX2/icons/<displayed key>.png` (maximum 256 KiB and 1024 × 1024); refresh the library. Invalid or removed files restore the embedded cover or generic application/game icon. No source game or NRO is changed.
+For a custom cover, open Library tools → Information / custom icon. Copy your own PNG/JPEG to the exact displayed filename under `switch/Plaza-NX2/icons/` (maximum 256 KiB and 1024 × 1024); choose **Reload selected artwork** to recheck only that entry. Existing files are not changed by the validation worker. Invalid or removed files restore the embedded cover or generic application/game icon. No source game or NRO is changed.
 
 Use the library context menu to rename an entry’s display label (without renaming its file), restore the original label, or change a virtual folder color and icon from eight original symbols. Folder presentation selects classic handheld folders or rounded plaza panels independently of the six menu styles. Select manual order and use Move earlier/later in Library tools to reorder entries or folders. Home displays virtual folder tiles alongside ungrouped homebrew (favourites first, then alphabetically). Games are kept in automatically generated Switch, Switch 2 or Unknown folders; a game can be pinned explicitly from Library tools. Game folders use system play history where available, with accepted launch requests as a separately tracked fallback. NUP discovery checks documented library locations and split first pieces, without modifying packages or saves.
 
@@ -56,14 +56,15 @@ Hold L+R while opening Plaza to enter a read-only recovery session: default visu
 
 Existing compatible HBMenu `.filename.nro.star` files are imported for newly discovered ordinary NROs. Library → Import HBMenu favourites explicitly imports existing markers into Plaza. Removing a Plaza favourite does not remove a marker from HBMenu, and a normal rescan respects Plaza’s choice. See the [upstream marker convention](https://github.com/switchbrew/nx-hbmenu/blob/master/common/menu-entry.c#L574-L581).
 
-Audio → Music source supports Default / theme and Homebrew Channel. Add your own `menu.opus` or `music.wav` and optional `homebrew-channel.opus` or `homebrew-channel.wav` to `switch/Plaza-NX2/`. Optional original Quiet Orbit ambience is included separately in diagnostic archives; copy into `switch/Plaza-NX2/builtin/quiet-orbit.opus` only if absent. It is the last fallback in Default / theme, never a replacement for your files or the separate Homebrew Channel option.
+Audio → Music source supports Default / theme and Homebrew Channel. Add your own `menu.opus` or `music.wav` and optional `homebrew-channel.opus` or `homebrew-channel.wav` to `switch/Plaza-NX2/`. The clean SD-ready candidate includes the original Quiet Orbit ambience and click in its reserved `builtin/` directory. Back up existing files before copying; custom audio takes priority. It is the last fallback in Default / theme, never a replacement for your files or the separate Homebrew Channel option.
 
-Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. The central settings sidebar includes kaiHEN, Toolbar and Diagnostics, with the selected category’s actual options in the adjacent pane; X opens a confirmed, scoped default reset for Appearance, Themes, Layout, Audio, Accessibility or Controls. The appearance picker previews the actual layout geometry (cover images omitted) before applying it. Developer performance overlay reports measured CPU paint, scan/NS and present intervals, not a purported GPU timer. The separate experimental GLES3 NRO has compiled with the pinned Switch 2 SDK; physical acceleration and frame pacing are not yet verified.
+Search across the entire indexed library using the configured Search button (default MINUS). L/R now navigate pages or scroll, never switch styles. Change styles in Settings → Appearance. Home shows folders alongside apps, supports multiple selection and virtual-only moves, and allows explicit game pins. Accessibility and Controls have their own persistent settings screens. The central settings sidebar includes Toolbar and Diagnostics, with the selected category’s actual options in the adjacent pane; X opens a confirmed, scoped default reset for Appearance, Themes, Layout, Audio, Accessibility or Controls. The appearance picker previews the actual layout geometry (cover images omitted) before applying it. Developer performance overlay reports measured paint, scan and present intervals, and GPU timer-query duration only when the supported extension is available. The separate experimental GLES3 NRO has compiled with the pinned Switch 2 SDK; physical acceleration and frame pacing are not yet verified.
 
 ## Project status
 
-**The current main branch is an active, clean rewrite. It is not a production-ready release.** The new implementation has passing host tests and a [successful native diagnostic compilation](https://github.com/JULEKYO/PlazaNX2/actions/runs/53180808570). Physical acceptance and production packaging are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.
+**The current main branch is an active, clean rewrite. It is not a production-ready release.** R54 has 158 host recording scenarios, 64 real desktop GLES flows and two matched synthetic-rendering benchmarks. R55 fixes a host test fixture without changing production code; [native CPU CI passed](https://github.com/JULEKYO/PlazaNX2/actions/runs/53226717080), and its NRO is byte-identical to the CPU binary in the [R54 native GPU diagnostic workflow](https://github.com/JULEKYO/PlazaNX2/actions/runs/53223504991). Physical acceptance and production packaging are still required. Do not replace your working `hbmenu.nro` with a diagnostic build.
 
+- [Current test candidate and safety-first acceptance checklist](docs/TEST-CANDIDATE.md)
 - [Development status and roadmap](docs/STATUS.md)
 - [Releases](https://github.com/JULEKYO/PlazaNX2/releases)
 - [Report an issue](https://github.com/JULEKYO/PlazaNX2/issues)
@@ -95,7 +96,7 @@ python3 tools/render_menu_preview.py
 
 ### Switch 2 diagnostic build
 
-Use the official [ounce-devkit](https://github.com/ouncebrew/ounce-devkit) with the reviewed libounce version. Do not substitute Switch 1 libnx.
+Use the upstream community [ounce-devkit](https://github.com/ouncebrew/ounce-devkit) with the reviewed libounce version. Do not substitute Switch 1 libnx.
 
 ```sh
 export DEVKITPRO=/opt/devkitpro
@@ -104,7 +105,7 @@ make -f Makefile.graphics-switch2
 
 Expected output: `build/switch2-graphics/PlazaNX2-graphics-smoke.nro`. See [toolchain and smoke testing](docs/SWITCH2-SMOKE.md) and [graphics diagnostic controls](docs/GRAPHICS-SMOKE.md).
 
-If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. R34 was positively received for its updated visuals; R35 corrected several device regressions. R37 adds persistent per-style manual/hybrid home layouts, individual artwork retry, diagnostics, a read-only file browser and a verified-source cartridge guard. Physical acceptance of the full UX, playback, NS services and discovery path is still required.
+If you produce a diagnostic build, install it only as a **separate homebrew application** under a new folder in `switch/` on the SD card. Keep your existing launcher, loader and backups intact. Physical acceptance of the full UX, playback, system services and discovery path is still required. See the [current candidate checklist](docs/TEST-CANDIDATE.md) before testing.
 
 ## Documentation
 
