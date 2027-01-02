@@ -14,8 +14,10 @@ typedef struct {uint32_t appid;char title[PLZ_STEAM_TITLE_BYTES+1];} PlzSteamRec
 typedef struct {size_t count;char exported_utc[21];PlzSteamRecord record[PLZ_STEAM_MAX_RECORDS];} PlzSteamSnapshot;
 bool plz_steam_snapshot_parse(const unsigned char*,size_t,PlzSteamSnapshot*);
 PlzSteamResult plz_steam_snapshot_load(const char*,PlzSteamSnapshot*);
+typedef struct PlzSteamArt PlzSteamArt;
 typedef struct PlzSteamWorker PlzSteamWorker;
 typedef struct {
+ PlzSteamArt*art;bool art_unavailable;
  bool active,keyboard,detail,cancelled,official_help;
  char root[1024],query[80];
  PlzSteamResult result;PlzSteamWorker*worker;PlzSteamSnapshot*snapshot;

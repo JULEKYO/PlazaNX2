@@ -18,7 +18,7 @@ static size_t room_count(unsigned room){
     size_t n=0;for(size_t i=0;i<plz_history_count();i++)if(room_for(plz_history_at(i))==room)n++;
     return n;
 }
-static PlzRect room_rect(unsigned i){return (PlzRect){62+(int)i*294,277,278,275};}
+static PlzRect room_rect(unsigned i){return (PlzRect){62+(int)i*294,397,278,191};}
 const PlzHistoryEntry*plz_history_view_selected(const PlzHistoryView*v){return v&&v->active&&v->selected<v->results.count?plz_history_at(v->results.index[v->selected]):NULL;}
 static bool refresh(PlzHistoryView*v,bool preserve){
     const PlzHistoryEntry*e=preserve?plz_history_view_selected(v):NULL;
@@ -137,9 +137,9 @@ PlzHistoryViewResult plz_history_view_touch(PlzHistoryView*v,int x,int y){
         return PLZ_HVIEW_STAY;
     }
     if(v->entrance){
-        if(hit((PlzRect){945,615,307,50},x,y))return plz_history_view_command(v,PLZ_HVIEW_BACK);
-        if(hit((PlzRect){28,615,455,50},x,y))return plz_history_view_command(v,PLZ_HVIEW_ACCEPT);
-        if(hit((PlzRect){493,615,435,50},x,y))return plz_history_view_command(v,PLZ_HVIEW_ORDER_TOGGLE);
+        if(hit((PlzRect){945,615,307,70},x,y))return plz_history_view_command(v,PLZ_HVIEW_BACK);
+        if(hit((PlzRect){28,615,455,70},x,y))return plz_history_view_command(v,PLZ_HVIEW_ACCEPT);
+        if(hit((PlzRect){493,615,435,70},x,y))return plz_history_view_command(v,PLZ_HVIEW_ORDER_TOGGLE);
         for(unsigned i=0;i<PLZ_HISTORY_ROOMS;i++)if(hit(room_rect(i),x,y)){enter_room(v,i);return PLZ_HVIEW_STAY;}
         return PLZ_HVIEW_STAY;
     }
@@ -253,10 +253,68 @@ static void timeline_paint(const PlzHistoryView*v,const PlzPaint*p,uint32_t bg,u
     button(p,prev,surface,fg,v->selected?"L Previous":"First exhibit");button(p,next,surface,fg,v->selected+1<n?"R Next":"Last exhibit");button(p,details,surface,fg,"A Open exhibit");button(p,back,surface,fg,"B Back");
     p->text(p->ctx,(PlzRect){28,676,1224,32},17,muted,PLZ_TEXT_CENTER,"Left / Right Exhibit | L/R Jump 5 | A Read / Gallery | Y Citation | X List | B Back");
 }
+#include "showcase/paint.h"
+#include "showcase/archive.inc"
+#include "../../third_party/stb/stb_image.h"
+static void lobby(const PlzHistoryView*v,const PlzPaint*p){
+    static const char*const names[]={"The beginnings","Early ecosystem","Growing community","Recent history"};
+    static const char*const dates[]={"2019 - SEP 2026","OCT - NOV 2026","DEC 2026","JAN 2027"};
+    static const char*const story[]={
+        "From SmileBASIC to the first days of Switch 2.",
+        "The first public tools take shape.",
+        "A community starts shipping its own apps.",
+        "The latest releases in the Plaza archive."
+    };
+    const unsigned amber=0xffac66, paper=0xfff3da, ink=0x0e1018, grey=0xb9b7c4;
+    unsigned f=v->entrance_focus%PLZ_HISTORY_ROOMS;
+    char line[96];
+    /* The only photo is a fixed, bundled 896 x 322 JPEG. Decode once on
+       the UI thread, retain at most 1.11 MiB for subsequent visits. */
+    static unsigned char *photo;
+    static bool attempted;
+    fill(p,0,0,1280,720,0,ink);
+    if(p->image&&!attempted){
+        int w,h,n;
+        attempted=true;
+        photo=stbi_load_from_memory(archive_photo,sizeof archive_photo,&w,&h,&n,4);
+        if(photo&&(w!=896||h!=322)){stbi_image_free(photo);photo=NULL;}
+    }
+    if(p->image&&photo)p->image(p->ctx,(PlzRect){0,0,1280,460},0,photo,896,322);
+    for(int k=0;k<4;k++)fill(p,62+k*9,40,6,23,0,shade(amber,0xf44436,k*72));
+    type(p,114,32,590,40,18,paper,"P L A Z A    /    DIGITAL MUSEUM");
+    fill(p,994,17,234,45,22,ink);
+    center(p,(PlzRect){994,17,234,45},19,paper,"+    Explore timeline");
+    type(p,56,107,577,99,87,paper,"Time Capsule");
+    snprintf(line,sizeof line,"CHAPTER   0%u    /    %zu EXHIBITS",f+1,room_count(f));
+    type(p,63,240,600,29,18,amber,line);
+    type(p,60,271,572,61,44,paper,names[f]);
+    type(p,63,337,571,42,21,grey,story[f]);
+    for(int i=0;i<117;i++)fill(p,62+i*10,447-(i%5==0?11:4),1,i%5==0?11:4,0,0x58515a);
+    fill(p,62,449,1157,2,0,0x575361);
+    fill(p,62,449,21+294*f,2,0,amber);
+    for(unsigned i=0;i<PLZ_HISTORY_ROOMS;i++){
+        int x=room_rect(i).x;
+        bool focused=i==f,seen=(v->visited_rooms&(1u<<i))!=0;
+        fill(p,x+9,438,24,24,12,ink);
+        fill(p,x+12,441,18,18,9,focused?amber:grey);
+        if(!seen)fill(p,x+16,445,10,10,5,ink);
+        if(focused)fill(p,x+18,447,6,6,3,amber);
+        type(p,x+9,479,264,31,18,focused?amber:grey,dates[i]);
+        type(p,x+9,514,269,41,23,focused?paper:grey,names[i]);
+        if(focused)fill(p,x+9,571,250,4,0,amber);
+    }
+    fill(p,61,607,1158,1,0,0x36333d);
+    cue(p,65,638,232,"A","Enter chapter",amber,ink,paper);
+    cue(p,537,638,257,"X","All exhibits",paper,ink,paper);
+    cue(p,1110,638,125,"B","Back",paper,ink,paper);
+}
+
 void plz_history_view_paint(const PlzHistoryView*v,const PlzPaint*p,PlzStyle style,const PlzCustomColors*pal){
     if(!v||!v->active||!p||!p->text||!p->rect)return;
     if(v->media.active){plz_museum_media_paint(&v->media,p,style,pal);return;}
+    if(v->entrance&&!v->timeline){lobby(v,p);return;}
     uint32_t bg=plz_theme_color(style,pal,PLZ_BG),surface=plz_theme_color(style,pal,PLZ_SURFACE),fg=plz_theme_color(style,pal,PLZ_TEXT),accent=plz_theme_color(style,pal,PLZ_ACCENT),muted=plz_theme_color(style,pal,PLZ_MUTED);
+    if(!pal||!pal->mask){bg=0x0e1018;surface=0x21232f;fg=0xfff3da;accent=0xffac66;muted=0xb9b7c4;}
     char month[32],line[120];
     p->rect(p->ctx,(PlzRect){0,0,VIEW_WIDTH,720},0,bg);
     monument(p,28,12,accent,surface);
@@ -264,39 +322,6 @@ void plz_history_view_paint(const PlzHistoryView*v,const PlzPaint*p,PlzStyle sty
     label(p,(PlzRect){103,49,600,26},17,muted,"THE DIGITAL MUSEUM  /  THE SWITCH 2 COMMUNITY");
     button(p,timeline_toggle,surface,fg,v->timeline?"R Stick   Return to list":v->entrance?"+   Explore timeline":"R Stick   Timeline");
     if(v->timeline){timeline_paint(v,p,bg,surface,fg,accent,muted);return;}
-    if(v->entrance){
-        /* An original museum interior rendered with bounded solid geometry. */
-        static const char *names[]={"The beginnings","Early ecosystem","Growing community","Recent history"};
-        p->rect(p->ctx,(PlzRect){28,91,1224,498},20,surface);
-        p->rect(p->ctx,(PlzRect){45,108,1190,9},4,accent);
-        p->rect(p->ctx,(PlzRect){48,133,1184,125},18,bg);
-        static const char*const chapter[]={"The beginnings: before the breakthrough","Early ecosystem: visible discoveries","Growing community: shared projects","Recent history: a living archive"};
-        static const char*const context[]={"From early discussion and launch-day experiments to documented research.","Explore early public records, NS2JB and the emerging developer scene.","See how public tools and applications became a wider ecosystem.","Read recent releases with their limitations and documented evidence."};
-        unsigned opened=0;for(unsigned i=0;i<PLZ_HISTORY_ROOMS;i++)if(v->visited_rooms&(1u<<i))opened++;
-        unsigned focus=v->entrance_focus<PLZ_HISTORY_ROOMS?v->entrance_focus:0;
-        label(p,(PlzRect){75,148,940,50},36,fg,chapter[focus]);
-        label(p,(PlzRect){76,206,1130,34},22,muted,context[focus]);
-        snprintf(line,sizeof line,"%u / 4 rooms opened",opened);
-        p->text(p->ctx,(PlzRect){1016,153,190,32},18,accent,PLZ_TEXT_RIGHT,line);
-        for(unsigned i=0;i<PLZ_HISTORY_ROOMS;i++){
-            PlzRect r=room_rect(i);int x=r.x;
-            bool focused=v->entrance_focus==i;
-            p->rect(p->ctx,r,14,focused?accent:bg);
-            if(focused)p->rect(p->ctx,(PlzRect){r.x+4,r.y+4,r.w-8,r.h-8},12,bg);
-            p->rect(p->ctx,(PlzRect){x+17,295,244,143},19,surface);
-            /* Distinct conceptual art; not historical photography. */
-            era_art(p,x+24,313,i,accent,surface,bg,muted);
-            snprintf(line,sizeof line,"ERA %02u  |  %zu exhibits",i+1,room_count(i));
-            label(p,(PlzRect){x+16,450,246,30},18,accent,line);
-            lines(p,names[i],x+16,480,246,25,22,fg,21,2,true);
-            label(p,(PlzRect){x+16,527,246,20},16,focused?accent:muted,focused?"SELECTED":((v->visited_rooms&(1u<<i))?"Opened":"Not opened"));
-        }
-        button(p,(PlzRect){28,615,455,50},surface,fg,"A   Enter selected room");
-        button(p,(PlzRect){493,615,435,50},surface,fg,"X   Browse all exhibits");
-        button(p,(PlzRect){945,615,307,50},surface,fg,"B   Back");
-        p->text(p->ctx,(PlzRect){28,676,1224,32},17,muted,PLZ_TEXT_CENTER,"D-pad / Stick Select room | L/R Select | A Enter | X All | B Back");
-        return;
-    }
     (void)plz_history_month_label(v->filter.month,month,sizeof month);
     snprintf(line,sizeof line,"%s  [X]",v->filter.oldest_first?"Chronological":"Newest first");button(p,filters[0],surface,fg,line);
     snprintf(line,sizeof line,"%s  [+ / -]",month);button(p,filters[1],surface,fg,line);

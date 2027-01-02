@@ -803,7 +803,7 @@ $(BUILD)/test_music_search_visual: src/ui/local_player_view.c src/ui/menu_view.c
 test: test-steam-library-view
 test-steam-library-view: $(BUILD)/test_steam_library_view
 	./$(BUILD)/test_steam_library_view
-$(BUILD)/test_steam_library_view: src/ui/steam_library_view.c src/ui/menu_view.c tests/test_steam_library_view.c
+$(BUILD)/test_steam_library_view: src/ui/steam_library_view.c src/ui/menu_view.c src/ui/icon_decode.c tests/test_steam_library_view.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -pthread -D_POSIX_C_SOURCE=200809L -Itests/native_graphics_stub -Itests -Isrc/ui -Isrc/core $^ -o $@
 
