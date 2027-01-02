@@ -37,6 +37,7 @@ bool plz_navigation_valid(const PlzNavigationState*s){
  if(!s||(unsigned)s->kind>=PLZ_VIEW_COUNT||(unsigned)s->sort>=PLZ_SORT_COUNT||(unsigned)s->restore_sort>=PLZ_SORT_COUNT||
     s->fallback>=PLZ_VIEW_MAX||(unsigned)s->filter>=PLZ_SEARCH_FILTER_COUNT||!valid_identity(s->identity)||
     !safe_text(s->query,sizeof s->query)||(s->identity[0]&&s->selected_folder))return false;
+ if(s->selected_virtual&&(!plz_virtual_app_find(s->selected_virtual)||s->identity[0]||s->selected_folder||(s->kind!=PLZ_VIEW_HOME&&s->kind!=PLZ_VIEW_ALL&&s->kind!=PLZ_VIEW_SEARCH)))return false;
  if(s->kind==PLZ_VIEW_FOLDER){if(!s->folder||plz_library_view_is_auto_folder(s->folder)||s->generated_folder)return false;}
  else if(s->generated_folder){if(!auto_id(s->kind)||s->folder!=auto_id(s->kind))return false;}
  else if(s->folder||s->home_origin)return false;
@@ -53,15 +54,15 @@ bool plz_navigation_capture(const PlzLibraryView*v,const PlzLibrary*l,PlzNavigat
  if(v->count&&v->selected<v->count){
   const PlzEntry*e=plz_library_view_entry(v,l,v->selected);const PlzFolder*f=plz_library_view_folder(v,l,v->selected);
   if(e){if(length(e->path,sizeof e->path)>=sizeof e->path)return false;strcpy(s.identity,e->path);}
-  else if(f)s.selected_folder=f->id;
+  else if(f)s.selected_folder=f->id;else{const PlzVirtualApp*app=plz_library_view_virtual(v,v->selected);if(app)s.selected_virtual=app->id;}
  }
  if(!plz_navigation_valid(&s))return false;
  *out=s;return true;
 }
 static const PlzFolder*actual_folder(const PlzLibrary*l,uint32_t id){for(size_t i=0;i<plz_folder_count(l);i++){const PlzFolder*f=plz_folder_at(l,i);if(f&&f->id==id)return f;}return NULL;}
-PlzNavigationRestore plz_navigation_restore(const PlzNavigationState*s,const PlzLibrary*l,PlzLibraryView*v){
+PlzNavigationRestore plz_navigation_restore_virtual(const PlzNavigationState*s,const PlzLibrary*l,PlzLibraryView*v,bool enabled,unsigned home_mask){
  if(!l||!v)return PLZ_NAV_HOME_FALLBACK;
- plz_library_view_init(v);
+ plz_library_view_init(v);v->virtual_enabled=enabled;v->virtual_home=home_mask;
  if(!plz_navigation_valid(s)){(void)plz_library_view_select(v,l,PLZ_VIEW_HOME,0);return PLZ_NAV_HOME_FALLBACK;}
  v->sort=s->restore_sort;
  bool ok=false,home_fallback=false;
@@ -75,19 +76,20 @@ PlzNavigationRestore plz_navigation_restore(const PlzNavigationState*s,const Plz
  else if(v->kind!=PLZ_VIEW_HOME&&v->kind!=PLZ_VIEW_SEARCH)(void)plz_library_view_sort(v,l,s->sort);
  for(size_t i=0;i<v->count;i++){
   const PlzEntry*e=plz_library_view_entry(v,l,i);const PlzFolder*f=plz_library_view_folder(v,l,i);
-  if((e&&s->identity[0]&&!strcmp(e->path,s->identity))||(f&&s->selected_folder&&f->id==s->selected_folder)){
+  const PlzVirtualApp*app=plz_library_view_virtual(v,i);if((e&&s->identity[0]&&!strcmp(e->path,s->identity))||(f&&s->selected_folder&&f->id==s->selected_folder)||(app&&s->selected_virtual==app->id)){
    (void)plz_library_view_choose(v,i);return home_fallback?PLZ_NAV_HOME_FALLBACK:PLZ_NAV_EXACT;
   }
  }
  if(v->count)(void)plz_library_view_choose(v,s->fallback<v->count?s->fallback:v->count-1);
  return home_fallback?PLZ_NAV_HOME_FALLBACK:PLZ_NAV_ROW_FALLBACK;
 }
+PlzNavigationRestore plz_navigation_restore(const PlzNavigationState*s,const PlzLibrary*l,PlzLibraryView*v){return plz_navigation_restore_virtual(s,l,v,false,0);}
 static void put32(unsigned char*b,uint32_t x){for(unsigned i=0;i<4;i++)b[i]=(unsigned char)(x>>(i*8));}
 static uint32_t get32(const unsigned char*b){return(uint32_t)b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24);}
 static uint32_t crc(const unsigned char*b,size_t n){uint32_t c=UINT32_MAX;for(size_t i=0;i<n;i++){c^=b[i];for(unsigned j=0;j<8;j++)c=(c>>1)^((0u-(c&1u))&0xedb88320u);}return c^UINT32_MAX;}
 static void encode(const PlzNavigationState*s,unsigned char*b){
- memset(b,0,NAV_SIZE);memcpy(b,"PLZNAV01",8);
- put32(b+8,(uint32_t)s->kind);put32(b+12,(uint32_t)s->sort);put32(b+16,(uint32_t)s->restore_sort);put32(b+20,s->folder);put32(b+24,s->selected_folder);put32(b+28,s->fallback);put32(b+32,(uint32_t)s->filter);put32(b+36,(s->generated_folder?1u:0u)|(s->home_origin?2u:0u));
+ memset(b,0,NAV_SIZE);memcpy(b,s->selected_virtual?"PLZNAV02":"PLZNAV01",8);
+ put32(b+8,(uint32_t)s->kind);put32(b+12,(uint32_t)s->sort);put32(b+16,(uint32_t)s->restore_sort);put32(b+20,s->folder);put32(b+24,s->selected_virtual?s->selected_virtual:s->selected_folder);put32(b+28,s->fallback);put32(b+32,(uint32_t)s->filter);put32(b+36,(s->generated_folder?1u:0u)|(s->home_origin?2u:0u));
  memcpy(b+NAV_HEADER,s->identity,strlen(s->identity));memcpy(b+NAV_HEADER+PLZ_PATH_CAP,s->query,strlen(s->query));put32(b+NAV_SIZE-4,crc(b,NAV_SIZE-4));
 }
 static bool read_string(const unsigned char*b,size_t cap,char*out){
@@ -97,9 +99,9 @@ static bool read_string(const unsigned char*b,size_t cap,char*out){
  memcpy(out,b,n+1);return true;
 }
 static bool decode(const unsigned char*b,PlzNavigationState*out){
- if(memcmp(b,"PLZNAV01",8)||get32(b+NAV_SIZE-4)!=crc(b,NAV_SIZE-4))return false;
+ bool virtual_id=!memcmp(b,"PLZNAV02",8);if((!virtual_id&&memcmp(b,"PLZNAV01",8))||get32(b+NAV_SIZE-4)!=crc(b,NAV_SIZE-4))return false;
  uint32_t flags=get32(b+36);if(flags&~3u)return false;
- PlzNavigationState s={0};s.kind=(PlzViewKind)get32(b+8);s.sort=(PlzSortMode)get32(b+12);s.restore_sort=(PlzSortMode)get32(b+16);s.folder=get32(b+20);s.selected_folder=get32(b+24);s.fallback=get32(b+28);s.filter=(PlzSearchFilter)get32(b+32);s.generated_folder=(flags&1u)!=0;s.home_origin=(flags&2u)!=0;
+ PlzNavigationState s={0};s.kind=(PlzViewKind)get32(b+8);s.sort=(PlzSortMode)get32(b+12);s.restore_sort=(PlzSortMode)get32(b+16);s.folder=get32(b+20);if(virtual_id){s.selected_virtual=get32(b+24);if(!s.selected_virtual)return false;}else s.selected_folder=get32(b+24);s.fallback=get32(b+28);s.filter=(PlzSearchFilter)get32(b+32);s.generated_folder=(flags&1u)!=0;s.home_origin=(flags&2u)!=0;
  if(!read_string(b+NAV_HEADER,PLZ_PATH_CAP,s.identity)||!read_string(b+NAV_HEADER+PLZ_PATH_CAP,PLZ_SEARCH_QUERY_CAP,s.query)||!plz_navigation_valid(&s))return false;
  *out=s;return true;
 }

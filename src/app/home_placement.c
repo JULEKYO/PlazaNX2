@@ -9,17 +9,17 @@
 #define HASH_CAP 16384u
 #define PATH_MAX_FILE 2048u
 #define FILE_MAX (64u*1024u*1024u)
-typedef enum {REC_EMPTY,REC_APP,REC_FOLDER} RecKind;
+typedef enum {REC_EMPTY,REC_APP,REC_FOLDER,REC_VIRTUAL} RecKind;
 typedef struct {size_t slot;RecKind kind;uint32_t folder;char*path;} Record;
 typedef struct {PlzHomeMode mode;Record*records;size_t n,cap;} StyleMap;
 struct PlzHomePlacement {StyleMap maps[PLZ_STYLE_COUNT],undo[PLZ_STYLE_COUNT];bool undo_valid[PLZ_STYLE_COUNT];};
 typedef struct {RecKind kind;uint32_t folder;const char*path;} Identity;
 static bool style_ok(PlzStyle s){return(unsigned)s<PLZ_STYLE_COUNT;}
 static bool home_ok(const PlzLibraryView*v,const PlzLibrary*l){return v&&l&&v->kind==PLZ_VIEW_HOME&&v->count<=PLZ_VIEW_MAX&&v->count<=PLZ_HOME_SLOT_MAX;}
-static Identity identity(const PlzLibraryView*v,const PlzLibrary*l,size_t row){const PlzFolder*f=plz_library_view_folder(v,l,row);const PlzEntry*e=plz_library_view_entry(v,l,row);return f?(Identity){REC_FOLDER,f->id,NULL}:e?(Identity){REC_APP,0,e->path}:(Identity){0};}
+static Identity identity(const PlzLibraryView*v,const PlzLibrary*l,size_t row){const PlzFolder*f=plz_library_view_folder(v,l,row);const PlzEntry*e=plz_library_view_entry(v,l,row);const PlzVirtualApp*app=plz_library_view_virtual(v,row);return app?(Identity){REC_VIRTUAL,app->id,NULL}:f?(Identity){REC_FOLDER,f->id,NULL}:e?(Identity){REC_APP,0,e->path}:(Identity){0};}
 static Identity record_id(const Record*r){return(Identity){r->kind,r->folder,r->path};}
-static bool id_equal(Identity a,Identity b){return a.kind==b.kind&&(a.kind==REC_EMPTY||(a.kind==REC_FOLDER?a.folder==b.folder:a.path&&b.path&&!strcmp(a.path,b.path)));}
-static uint64_t id_hash(Identity a){uint64_t h=UINT64_C(1469598103934665603);h=(h^(unsigned)a.kind)*UINT64_C(1099511628211);if(a.kind==REC_FOLDER){for(unsigned i=0;i<4;i++)h=(h^(a.folder>>(8*i)&255u))*UINT64_C(1099511628211);}else if(a.kind==REC_APP&&a.path){for(const unsigned char*p=(const unsigned char*)a.path;*p;p++)h=(h^*p)*UINT64_C(1099511628211);}return h;}
+static bool id_equal(Identity a,Identity b){return a.kind==b.kind&&(a.kind==REC_EMPTY||((a.kind==REC_FOLDER||a.kind==REC_VIRTUAL)?a.folder==b.folder:a.path&&b.path&&!strcmp(a.path,b.path)));}
+static uint64_t id_hash(Identity a){uint64_t h=UINT64_C(1469598103934665603);h=(h^(unsigned)a.kind)*UINT64_C(1099511628211);if(a.kind==REC_FOLDER||a.kind==REC_VIRTUAL){for(unsigned i=0;i<4;i++)h=(h^(a.folder>>(8*i)&255u))*UINT64_C(1099511628211);}else if(a.kind==REC_APP&&a.path){for(const unsigned char*p=(const unsigned char*)a.path;*p;p++)h=(h^*p)*UINT64_C(1099511628211);}return h;}
 static void record_free(Record*r){free(r->path);memset(r,0,sizeof*r);}
 static void map_free(StyleMap*m){for(size_t i=0;i<m->n;i++)record_free(&m->records[i]);free(m->records);memset(m,0,sizeof*m);}
 static bool reserve(StyleMap*m,size_t n){if(n<=m->cap)return true;if(n>PLZ_HOME_SLOT_MAX)return false;size_t cap=m->cap?m->cap*2:16;if(cap<n)cap=n;if(cap>PLZ_HOME_SLOT_MAX)cap=PLZ_HOME_SLOT_MAX;Record*r=realloc(m->records,cap*sizeof*r);if(!r)return false;m->records=r;m->cap=cap;return true;}
@@ -116,17 +116,17 @@ static void transfer(Codec*c,void*p,size_t n,bool write){if(!c->ok)return;if((wr
 static void put32(Codec*c,uint32_t v){unsigned char b[4];for(unsigned i=0;i<4;i++)b[i]=(unsigned char)(v>>(i*8));transfer(c,b,4,true);}
 static uint32_t get32(Codec*c){unsigned char b[4]={0};transfer(c,b,4,false);return(uint32_t)b[0]|((uint32_t)b[1]<<8)|((uint32_t)b[2]<<16)|((uint32_t)b[3]<<24);}
 static bool valid_path_id(const char*s,size_t n){if(!n||n>=PLZ_PATH_CAP||memchr(s,0,n))return false;for(size_t i=0;i<n;i++)if((unsigned char)s[i]<32||(unsigned char)s[i]==127)return false;return true;}
-static bool write_codec(FILE*f,const PlzHomePlacement*p){Codec c={f,UINT32_MAX,true};char magic[]="PLZHOM01";transfer(&c,magic,8,true);put32(&c,1);put32(&c,PLZ_STYLE_COUNT);for(unsigned s=0;s<PLZ_STYLE_COUNT;s++){const StyleMap*m=&p->maps[s];put32(&c,m->mode);put32(&c,(uint32_t)m->n);for(size_t i=0;i<m->n;i++){const Record*r=&m->records[i];put32(&c,(uint32_t)r->slot);put32(&c,r->kind);put32(&c,r->folder);uint32_t n=r->path?(uint32_t)strlen(r->path):0;put32(&c,n);if(n)transfer(&c,r->path,n,true);}}uint32_t crc=~c.crc;unsigned char b[4];for(unsigned i=0;i<4;i++)b[i]=(unsigned char)(crc>>(i*8));return c.ok&&fwrite(b,1,4,f)==4;}
+static bool write_codec(FILE*f,const PlzHomePlacement*p){Codec c={f,UINT32_MAX,true};uint32_t version=1;for(unsigned x=0;x<PLZ_STYLE_COUNT;x++)for(size_t j=0;j<p->maps[x].n;j++)if(p->maps[x].records[j].kind==REC_VIRTUAL)version=2;char magic[]="PLZHOM01";if(version==2)magic[7]='2';transfer(&c,magic,8,true);put32(&c,version);put32(&c,PLZ_STYLE_COUNT);for(unsigned s=0;s<PLZ_STYLE_COUNT;s++){const StyleMap*m=&p->maps[s];put32(&c,m->mode);put32(&c,(uint32_t)m->n);for(size_t i=0;i<m->n;i++){const Record*r=&m->records[i];put32(&c,(uint32_t)r->slot);put32(&c,r->kind);put32(&c,r->folder);uint32_t n=r->path?(uint32_t)strlen(r->path):0;put32(&c,n);if(n)transfer(&c,r->path,n,true);}}uint32_t crc=~c.crc;unsigned char b[4];for(unsigned i=0;i<4;i++)b[i]=(unsigned char)(crc>>(i*8));return c.ok&&fwrite(b,1,4,f)==4;}
 static PlzConfigResult decode_file(const char*path,PlzHomePlacement*out){
  struct stat st;if(plz_config_stat(path,&st))return errno==ENOENT?PLZ_CONFIG_MISSING:PLZ_CONFIG_IO;if(!S_ISREG(st.st_mode)||st.st_size<16||st.st_size>FILE_MAX)return PLZ_CONFIG_INVALID;
  FILE*f=fopen(path,"rb");if(!f)return PLZ_CONFIG_IO;Codec c={f,UINT32_MAX,true};char magic[8];transfer(&c,magic,8,false);PlzConfigResult result=PLZ_CONFIG_INVALID;
- if(!c.ok||memcmp(magic,"PLZHOM01",8)||get32(&c)!=1||get32(&c)!=PLZ_STYLE_COUNT)goto done;
+ uint32_t version=get32(&c);if(!c.ok||(version!=1&&version!=2)||memcmp(magic,version==1?"PLZHOM01":"PLZHOM02",8)||get32(&c)!=PLZ_STYLE_COUNT)goto done;
  for(unsigned s=0;s<PLZ_STYLE_COUNT;s++){
   StyleMap*m=&out->maps[s];uint32_t mode=get32(&c),n=get32(&c);if(!c.ok||mode>=PLZ_HOME_MODE_COUNT||n>PLZ_HOME_SLOT_MAX)goto done;m->mode=(PlzHomeMode)mode;
   if(!reserve(m,n)){result=PLZ_CONFIG_NO_MEMORY;goto done;}
   bool slots[PLZ_HOME_SLOT_MAX]={0};size_t*table=malloc(HASH_CAP*sizeof*table);if(!table){result=PLZ_CONFIG_NO_MEMORY;goto done;}for(size_t j=0;j<HASH_CAP;j++)table[j]=SIZE_MAX;
   bool valid=true;for(uint32_t i=0;i<n;i++){uint32_t slot=get32(&c),kind=get32(&c),folder=get32(&c),len=get32(&c);char text[PLZ_PATH_CAP];
-   if(!c.ok||slot>=PLZ_HOME_SLOT_MAX||slots[slot]||kind>REC_FOLDER||len>=PLZ_PATH_CAP||(kind==REC_APP?(!len||folder!=0):(len!=0||(kind==REC_FOLDER?!folder:folder!=0)))){valid=false;break;}
+   if(!c.ok||slot>=PLZ_HOME_SLOT_MAX||slots[slot]||kind>(version==1?REC_FOLDER:REC_VIRTUAL)||len>=PLZ_PATH_CAP||(kind==REC_APP?(!len||folder!=0):(len!=0||(kind==REC_FOLDER?!folder:kind==REC_VIRTUAL?!plz_virtual_app_find(folder):folder!=0)))){valid=false;break;}
    transfer(&c,text,len,false);if(!c.ok||(len&&!valid_path_id(text,len))){valid=false;break;}text[len]=0;
    Identity id={(RecKind)kind,folder,len?text:NULL};if(kind!=REC_EMPTY){size_t at=(size_t)id_hash(id)&(HASH_CAP-1u);while(table[at]!=SIZE_MAX&&!id_equal(id,record_id(&m->records[table[at]])))at=(at+1)&(HASH_CAP-1u);if(table[at]!=SIZE_MAX){valid=false;break;}table[at]=m->n;}
    if(!append(m,slot,id)){result=PLZ_CONFIG_NO_MEMORY;valid=false;break;}slots[slot]=true;

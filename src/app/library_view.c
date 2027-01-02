@@ -53,6 +53,10 @@ static bool folder_exists(const PlzLibrary*l,uint32_t id){for(size_t i=0;i<plz_f
 #define AUTO_EMULATORS PLZ_FOLDER_AUTO_EMULATORS
 #define AUTO_INDEX_EMULATORS ((size_t)PLZ_FOLDER_MAX+3u)
 #define HOME_FOLDER_BASE ((size_t)PLZ_LIBRARY_MAX)
+#define VAPP_BASE (HOME_FOLDER_BASE+PLZ_FOLDER_MAX+4u)
+static const PlzVirtualApp*virtual_at_index(size_t i){return i>=VAPP_BASE?plz_virtual_app_at(i-VAPP_BASE):NULL;}
+const PlzVirtualApp*plz_library_view_virtual(const PlzLibraryView*v,size_t row){return v&&row<v->count?virtual_at_index(v->index[row]):NULL;}
+
 static const PlzFolder automatic1={.id=AUTO_SW1,.name="Switch games",.color=0xc43b3b,.manual_order=0,.icon=1};
 static const PlzFolder automatic2={.id=AUTO_SW2,.name="Switch 2 games",.color=0x488ba8,.manual_order=0,.icon=1};
 static const PlzFolder automatic_unknown={.id=AUTO_UNKNOWN,.name="Unknown games",.color=0x6a757e,.manual_order=0,.icon=1};
@@ -81,7 +85,7 @@ static bool include(const PlzLibraryView*v,const PlzEntry*e){
 }
 void plz_library_view_init(PlzLibraryView*v){if(v){memset(v,0,sizeof*v);v->kind=PLZ_VIEW_ALL;v->sort=PLZ_SORT_NAME_ASC;}}
 const PlzEntry *plz_library_view_entry(const PlzLibraryView*v,const PlzLibrary*l,size_t row){return v&&l&&v->kind!=PLZ_VIEW_FOLDERS&&row<v->count&&v->index[row]<PLZ_LIBRARY_MAX?plz_entry_at(l,v->index[row]):NULL;}
-const PlzFolder *plz_library_view_folder(const PlzLibraryView*v,const PlzLibrary*l,size_t row){if(!v||!l||row>=v->count)return NULL;
+const PlzFolder *plz_library_view_folder(const PlzLibraryView*v,const PlzLibrary*l,size_t row){if(!v||!l||row>=v->count||virtual_at_index(v->index[row]))return NULL;
  if(v->kind==PLZ_VIEW_FOLDERS)return folder_at_index(l,v->index[row]);
  return (v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_SEARCH||v->kind==PLZ_VIEW_HIDDEN)&&v->index[row]>=HOME_FOLDER_BASE?folder_at_index(l,v->index[row]-HOME_FOLDER_BASE):NULL;}
 static bool search_entry_visible(const PlzEntry*e,PlzSearchFilter f){
@@ -93,7 +97,7 @@ static bool search_entry_visible(const PlzEntry*e,PlzSearchFilter f){
  switch(f){case PLZ_SEARCH_ALL:case PLZ_SEARCH_ADDED:return true;case PLZ_SEARCH_HOMEBREW:return e->kind==PLZ_HOME_BREW;case PLZ_SEARCH_GAMES:return (e->kind!=PLZ_HOME_BREW&&e->kind!=PLZ_ROM_SHORTCUT);case PLZ_SEARCH_FAVOURITES:return e->favourite;case PLZ_SEARCH_RECENT:return e->play_age_known||e->last_used!=0;default:return false;}
 }
 static bool search_has_folders(PlzSearchFilter f){return f==PLZ_SEARCH_ALL||f==PLZ_SEARCH_FOLDERS||f==PLZ_SEARCH_HIDDEN;}
-static const char*search_name(const PlzLibrary*l,size_t i){if(i>=HOME_FOLDER_BASE){const PlzFolder*f=folder_at_index(l,i-HOME_FOLDER_BASE);return f?f->name:"";}const PlzEntry*e=plz_entry_at(l,i);return e?plz_entry_display_name(e):"";}
+static const char*search_name(const PlzLibrary*l,size_t i){const PlzVirtualApp*app=virtual_at_index(i);if(app)return app->title;if(i>=HOME_FOLDER_BASE){const PlzFolder*f=folder_at_index(l,i-HOME_FOLDER_BASE);return f?f->name:"";}const PlzEntry*e=plz_entry_at(l,i);return e?plz_entry_display_name(e):"";}
 static int compare_search(const PlzLibraryView*v,const PlzLibrary*l,size_t a,size_t b){
  if(v->search_filter==PLZ_SEARCH_ADDED)return (a<b)-(a>b); /* immutable append/index order, not file timestamp */
  if(v->search_filter==PLZ_SEARCH_RECENT){const PlzEntry*pa=plz_entry_at(l,a),*pb=plz_entry_at(l,b);
@@ -106,6 +110,15 @@ static int compare_search(const PlzLibraryView*v,const PlzLibrary*l,size_t a,siz
 static int compare(const PlzLibraryView*v,const PlzLibrary*l,size_t a,size_t b){
  int order;
  if(v->kind==PLZ_VIEW_SEARCH)return compare_search(v,l,a,b);
+ const PlzVirtualApp*ap=virtual_at_index(a),*bp=virtual_at_index(b);
+ if(ap||bp){
+  if(ap&&bp)return folded_compare(ap->title,bp->title);
+  if(v->kind==PLZ_VIEW_HOME){size_t other=ap?b:a;const PlzEntry*e=other<HOME_FOLDER_BASE?plz_entry_at(l,other):NULL;bool ahead=other>=HOME_FOLDER_BASE||(e&&e->favourite);return ap?(ahead?1:-1):(ahead?-1:1);}
+  /* In the universal app list preserve ordinary application ordering;
+     the two first-party apps form a final distinct, stable group. */
+  return ap?1:-1;
+ }
+
  if(v->kind==PLZ_VIEW_HOME||v->kind==PLZ_VIEW_HIDDEN){
   bool af=a>=HOME_FOLDER_BASE,bf=b>=HOME_FOLDER_BASE;
   if(v->kind==PLZ_VIEW_HOME){
@@ -190,6 +203,10 @@ bool plz_library_view_rebuild(PlzLibraryView*v,const PlzLibrary*l){
  }
  if(v->kind==PLZ_VIEW_HIDDEN)for(size_t i=0;i<plz_folder_count(l);i++)if(plz_folder_at(l,i)->hidden)v->index[v->count++]=HOME_FOLDER_BASE+i;
  if(v->kind!=PLZ_VIEW_FOLDERS&&v->kind!=PLZ_VIEW_SEARCH)for(size_t i=0;i<plz_entry_count(l);i++)if(include(v,plz_entry_at(l,i)))v->index[v->count++]=i;
+ if(v->virtual_enabled)for(size_t i=0;i<plz_virtual_app_count();i++){const PlzVirtualApp*app=plz_virtual_app_at(i);
+  if(v->kind==PLZ_VIEW_ALL||(v->kind==PLZ_VIEW_HOME&&(v->virtual_home&plz_virtual_app_home_bit(app->id))))v->index[v->count++]=VAPP_BASE+i;
+  else if(v->kind==PLZ_VIEW_SEARCH&&v->search_filter==PLZ_SEARCH_ALL){v->search_total++;if(plz_search_matches(app->title,v->query)){v->index[v->count++]=VAPP_BASE+i;v->search_apps++;}}
+ }
  {size_t temp[PLZ_VIEW_MAX];merge_sort(v,l,0,v->count,temp);}
  v->selected=v->count?(prior<v->count?prior:v->count-1):0;
  for(size_t i=0;i<v->count;i++)if(v->index[i]==prior_index){v->selected=i;break;}
@@ -225,7 +242,7 @@ bool plz_library_view_search(PlzLibraryView*v,const PlzLibrary*l,const char*quer
 bool plz_library_view_jump(PlzLibraryView*v,const PlzLibrary*l,char letter){
  if(!v||!l||!v->count)return false;
  unsigned char x=(unsigned char)letter;if(x>='A'&&x<='Z')x=(unsigned char)(x+32);if(x!='#'&&(x<'a'||x>'z'))return false;
- for(size_t i=0;i<v->count;i++){const char*n=v->kind==PLZ_VIEW_SEARCH?search_name(l,v->index[i]):plz_library_view_entry(v,l,i)?plz_entry_display_name(plz_library_view_entry(v,l,i)):plz_library_view_folder(v,l,i)?plz_library_view_folder(v,l,i)->name:"";const unsigned char*p=(const unsigned char*)n;uint32_t ch=next_fold(&p);if((x=='#'&&(ch<'a'||ch>'z'))||ch==x){v->selected=i;return true;}}
+ for(size_t i=0;i<v->count;i++){const PlzVirtualApp*app=plz_library_view_virtual(v,i);const char*n=app?app->title:v->kind==PLZ_VIEW_SEARCH?search_name(l,v->index[i]):plz_library_view_entry(v,l,i)?plz_entry_display_name(plz_library_view_entry(v,l,i)):plz_library_view_folder(v,l,i)?plz_library_view_folder(v,l,i)->name:"";const unsigned char*p=(const unsigned char*)n;uint32_t ch=next_fold(&p);if((x=='#'&&(ch<'a'||ch>'z'))||ch==x){v->selected=i;return true;}}
  return false;
 }
 bool plz_library_view_choose(PlzLibraryView*v,size_t row){if(!v||row>=v->count)return false;v->selected=row;return true;}
@@ -234,7 +251,7 @@ PlzResult plz_library_view_reorder(PlzLibraryView*v,PlzLibrary*l,int d){
  size_t a=v->selected;if((d<0&&!a)||(d>0&&a+1>=v->count))return PLZ_INVALID;
  size_t b=d<0?a-1:a+1;PlzResult r;
  if(v->kind==PLZ_VIEW_FOLDERS){if(v->index[a]>=AUTO_INDEX1||v->index[b]>=AUTO_INDEX1)return PLZ_INVALID;r=plz_folder_swap_order(l,plz_library_view_folder(v,l,a)->id,plz_library_view_folder(v,l,b)->id);}
- else r=plz_entry_swap_order(l,plz_library_view_entry(v,l,a)->path,plz_library_view_entry(v,l,b)->path);
+ else{const PlzEntry*ea=plz_library_view_entry(v,l,a),*eb=plz_library_view_entry(v,l,b);if(!ea||!eb)return PLZ_INVALID;r=plz_entry_swap_order(l,ea->path,eb->path);}
  if(r==PLZ_OK)plz_library_view_rebuild(v,l);
  return r;
 }

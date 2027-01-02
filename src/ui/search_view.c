@@ -79,10 +79,10 @@ void plz_search_panel_paint(const PlzSearchPanel*s,const PlzLibraryView*v,const 
  for(size_t i=0;i<27;i++){char k[]={jump_letter(i),0};button(p,jump_rect(i),s->focus==PLZ_SEARCH_FOCUS_JUMP&&s->jump==i,surface,fg,accent,k,18);}
  if(!v->count){p->rect(p->ctx,(PlzRect){650,175,586,400},12,surface);text(p,(PlzRect){670,260,546,60},26,fg,PLZ_TEXT_CENTER,v->search_total?"No matching results":"Nothing indexed in this category");text(p,(PlzRect){670,330,546,80},18,fg,PLZ_TEXT_CENTER,v->search_total?"Try a shorter name or clear the query.":"Select another category or refresh the library.");}
  size_t start=(v->selected/PLZ_SEARCH_PAGE_ROWS)*PLZ_SEARCH_PAGE_ROWS;
- for(size_t i=0;i<PLZ_SEARCH_PAGE_ROWS&&start+i<v->count;i++){size_t row=start+i;const PlzEntry*e=plz_library_view_entry(v,l,row);const PlzFolder*f=plz_library_view_folder(v,l,row);PlzRect r=result_rect(i);bool active=s->focus==PLZ_SEARCH_FOCUS_RESULTS&&v->selected==row;
+ for(size_t i=0;i<PLZ_SEARCH_PAGE_ROWS&&start+i<v->count;i++){size_t row=start+i;const PlzEntry*e=plz_library_view_entry(v,l,row);const PlzFolder*f=plz_library_view_folder(v,l,row);const PlzVirtualApp*app=plz_library_view_virtual(v,row);PlzRect r=result_rect(i);bool active=s->focus==PLZ_SEARCH_FOCUS_RESULTS&&v->selected==row;
   p->rect(p->ctx,r,8,active?accent:surface);if(active)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},6,surface);
-  text(p,(PlzRect){r.x+12,r.y+2,r.w-24,28},20,fg,PLZ_TEXT_LEFT,e?plz_entry_display_name(e):f?f->name:"Unknown");
-  const char*kind=f?"Folder":e&&e->kind==PLZ_HOME_BREW?"Homebrew":e&&e->kind==PLZ_INSTALLED_TITLE?"Installed game":"Game inventory";
+  text(p,(PlzRect){r.x+12,r.y+2,r.w-24,28},20,fg,PLZ_TEXT_LEFT,app?app->title:e?plz_entry_display_name(e):f?f->name:"Unknown");
+  const char*kind=app?"Plaza application":f?"Folder":e&&e->kind==PLZ_HOME_BREW?"Homebrew":e&&e->kind==PLZ_INSTALLED_TITLE?"Installed game":"Game inventory";
   char detail[100];snprintf(detail,sizeof detail,"%s%s%s",active?"> ":"",kind,e&&e->favourite?" | Favourite":"");text(p,(PlzRect){r.x+12,r.y+29,r.w-24,21},15,fg,PLZ_TEXT_LEFT,detail);
  }
  snprintf(stat,sizeof stat,"Page %zu of %zu",v->count?start/PLZ_SEARCH_PAGE_ROWS+1:0,(v->count+PLZ_SEARCH_PAGE_ROWS-1)/PLZ_SEARCH_PAGE_ROWS);text(p,(PlzRect){650,588,586,28},20,fg,PLZ_TEXT_CENTER,stat);

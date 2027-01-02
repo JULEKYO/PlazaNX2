@@ -12,8 +12,10 @@ typedef enum { PLZ_BG,PLZ_SURFACE,PLZ_TEXT,PLZ_ACCENT,PLZ_MUTED,PLZ_COLOR_COUNT 
 typedef struct { uint32_t color[PLZ_COLOR_COUNT]; uint32_t mask; } PlzCustomColors;
 typedef struct { int x,y,w,h; } PlzRect;
 typedef struct {bool enabled;unsigned cols,rows,gap,icon_scale,title_px,corner,border,ds3_cols,ds3_rows;PlzRect grid,info,status,actions;unsigned ds_cols,ds_rows;} PlzLayoutSpec;
-typedef enum {PLZ_DOCK_LIBRARY,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_SETTINGS,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_TOOLS,PLZ_DOCK_SEARCH,PLZ_DOCK_KAIHEN,PLZ_DOCK_PLAYER,PLZ_DOCK_EMULATORS} PlzDockAction;
-typedef enum {PLZ_SYS_LIBRARY,PLZ_SYS_FOLDER,PLZ_SYS_THEME,PLZ_SYS_AUDIO,PLZ_SYS_SETTINGS,PLZ_SYS_GAMES,PLZ_SYS_FAVOURITE,PLZ_SYS_OPTIONS,PLZ_SYS_SEARCH,PLZ_SYS_NEW_FOLDER,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_HIDDEN,PLZ_SYS_SHOW,PLZ_SYS_REFRESH,PLZ_SYS_SORT,PLZ_SYS_FILTER,PLZ_SYS_STORAGE,PLZ_SYS_PREVIOUS,PLZ_SYS_NEXT,PLZ_SYS_HELP,PLZ_SYS_EXIT,PLZ_SYS_FOLDER_OPEN,PLZ_SYS_OPEN,PLZ_SYS_STAR,PLZ_SYS_LAYOUT,PLZ_SYS_CONTROL,PLZ_SYS_CANCEL,PLZ_SYS_ICON_COUNT} PlzSystemIcon;
+typedef enum {PLZ_DOCK_LIBRARY,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_SETTINGS,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_TOOLS,PLZ_DOCK_SEARCH,PLZ_DOCK_KAIHEN,PLZ_DOCK_PLAYER,PLZ_DOCK_EMULATORS,PLZ_DOCK_HISTORY} PlzDockAction;
+typedef enum {PLZ_SYS_LIBRARY,PLZ_SYS_FOLDER,PLZ_SYS_THEME,PLZ_SYS_AUDIO,PLZ_SYS_SETTINGS,PLZ_SYS_GAMES,PLZ_SYS_FAVOURITE,PLZ_SYS_OPTIONS,PLZ_SYS_SEARCH,PLZ_SYS_NEW_FOLDER,PLZ_SYS_ACCESSIBILITY,PLZ_SYS_HIDDEN,PLZ_SYS_SHOW,PLZ_SYS_REFRESH,PLZ_SYS_SORT,PLZ_SYS_FILTER,PLZ_SYS_STORAGE,PLZ_SYS_PREVIOUS,PLZ_SYS_NEXT,PLZ_SYS_HELP,PLZ_SYS_EXIT,PLZ_SYS_FOLDER_OPEN,PLZ_SYS_OPEN,PLZ_SYS_STAR,PLZ_SYS_LAYOUT,PLZ_SYS_CONTROL,PLZ_SYS_CANCEL,PLZ_SYS_ICON_COUNT,PLZ_SYS_MUSEUM} PlzSystemIcon;
+/* Museum is presentation-only; the existing serialized automatic-icon sentinel
+ * PLZ_SYS_ICON_COUNT retains its value and all old custom icon IDs. */
 #define PLZ_TOOLBAR_MAX 8u
 #define PLZ_TOOLBAR_LABEL_CAP 96u
 typedef struct {PlzRect rect;PlzSystemIcon icon;char label[PLZ_TOOLBAR_LABEL_CAP];bool available;} PlzToolbarVisual;
@@ -35,6 +37,7 @@ typedef struct { const char *name; const char *kind; uint32_t icon_color; const 
 typedef enum { PLZ_TEXT_LEFT,PLZ_TEXT_CENTER,PLZ_TEXT_RIGHT } PlzTextAlign;
 typedef struct {void (*rect)(void *ctx,PlzRect r,int radius,uint32_t color);void (*text)(void *ctx,PlzRect r,int font_px,uint32_t color,PlzTextAlign alignment,const char *label);void *ctx;void (*image)(void *ctx,PlzRect r,int radius,const uint8_t *rgba,unsigned w,unsigned h);} PlzPaint;
 typedef enum { PLZ_CARD_BADGE_NONE,PLZ_CARD_BADGE_PRESENT,PLZ_CARD_BADGE_MISSING,PLZ_CARD_BADGE_UNKNOWN } PlzCardBadge;
+void plz_folder_grid_paint(const PlzPaint*,PlzRect,uint32_t color,const char*name);
 void plz_card_badge_paint(const PlzPaint*,PlzRect,PlzCardBadge);
 void plz_system_icon_paint(const PlzPaint*p,PlzSystemIcon icon,PlzRect r,uint32_t color,uint32_t surface,PlzSystemIconState state);
 const char *plz_style_name(PlzStyle style);

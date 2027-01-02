@@ -8,8 +8,8 @@
 #define EDGE_REPEAT 600u
 static PlzDirectDragAction action(PlzDirectDragActionKind kind,size_t slot,int page){return(PlzDirectDragAction){kind,slot,page};}
 static uint64_t after(uint64_t t,uint64_t d){return UINT64_MAX-t<d?UINT64_MAX:t+d;}
-static bool empty(PlzDirectIdentity a){return !a.folder&&!a.path[0];}
-static bool eq(PlzDirectIdentity a,PlzDirectIdentity b){return a.folder==b.folder&&!strcmp(a.path,b.path);}
+static bool empty(PlzDirectIdentity a){return !a.folder&&!a.virtual_id&&!a.path[0];}
+static bool eq(PlzDirectIdentity a,PlzDirectIdentity b){return a.folder==b.folder&&a.virtual_id==b.virtual_id&&!strcmp(a.path,b.path);}
 static const PlzFolder*custom_folder(const PlzLibrary*,uint32_t);
 bool plz_direct_drag_scope(const PlzLibraryView*v,const PlzLibrary*l){return v&&l&&(v->kind==PLZ_VIEW_HOME||(v->kind==PLZ_VIEW_FOLDER&&!v->generated_folder&&custom_folder(l,v->folder)));}
 bool plz_direct_drag_home_hit(const PlzDirectDrag*d,int x,int y){return d&&d->stage==PLZ_DRAG_HELD&&d->scope_folder&&x>=850&&x<1260&&y>=642&&y<715;}
@@ -19,7 +19,7 @@ static bool get(const PlzLibraryView*v,const PlzLibrary*l,const size_t*rows,size
  if(slot>=count||rows[slot]==PLZ_HOME_EMPTY)return true;
  if(rows[slot]>=v->count)return false;
  const PlzFolder*f=plz_library_view_folder(v,l,rows[slot]);const PlzEntry*e=plz_library_view_entry(v,l,rows[slot]);
- if(f){if(v->kind!=PLZ_VIEW_HOME)return false;out->folder=f->id;return out->folder!=0;}
+ const PlzVirtualApp*app=plz_library_view_virtual(v,rows[slot]);if(app){if(v->kind!=PLZ_VIEW_HOME)return false;out->virtual_id=app->id;return true;}if(f){if(v->kind!=PLZ_VIEW_HOME)return false;out->folder=f->id;return out->folder!=0;}
  if(!e||!e->path[0]||e->hidden||e->content_only||(v->kind==PLZ_VIEW_FOLDER&&e->folder!=v->folder))return false;
  memcpy(out->path,e->path,strlen(e->path)+1);return true;
 }

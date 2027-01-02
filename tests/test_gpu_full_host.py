@@ -15,12 +15,20 @@ incs=[patched/'src/ui',lab/'src/ui',lab/'src/platform',*[root/p for p in ['tests
 incs.extend(Path(x) for x in os.environ.get('PLZ_GL_HEADERS','').split(':') if x)
 with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  d=Path(tmp);exe=d/'graphics'
- stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
- subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_refresh_selected_nro','-Wl,--wrap=plz_icon_override_read_report','-Wl,--wrap=plz_org_paint_artwork','-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,--wrap=plz_store_view_tick','-Wl,--wrap=plz_addon_list','-Wl,--wrap=plz_addon_inspect','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-lm','-o',str(exe)],check=True)
+ stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n__attribute__((destructor)) static void report_virtual(void){if(mode("vapp_library")||mode("vapp_resume")){assert(virtual_music_frames&&virtual_history_frames&&history_opens==1&&!loads&&!system_launches);printf("VAPPS real Music frames=%u History frames=%u\\n",virtual_music_frames,virtual_history_frames);}if(mode("vapp_toolbar_open")){assert(virtual_history_frames&&history_opens==1&&!loads&&!system_launches);puts("VAPP toolbar history opened");}if(mode("vapp_music_toolbar_open")){assert(virtual_music_frames&&!loads&&!system_launches);puts("VAPP toolbar music opened");}}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
+ subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_PROGRESS_TRACE','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_refresh_selected_nro','-Wl,--wrap=plz_icon_override_read_report','-Wl,--wrap=plz_org_paint_artwork','-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_menu_paint_status','-Wl,--wrap=plz_rom_view_paint','-Wl,--wrap=plz_local_view_paint_art','-Wl,--wrap=plz_history_view_paint','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,--wrap=plz_store_view_tick','-Wl,--wrap=plz_addon_list','-Wl,--wrap=plz_addon_inspect','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-lm','-o',str(exe)],check=True)
  (d/'sdmc:/switch').mkdir(parents=True)
- nro=d/'sdmc:/switch/test.nro';data=bytearray(128);data[16:20]=b'NRO0';struct.pack_into('<I',data,24,len(data));nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
+ nro=d/'sdmc:/switch/test.nro';data=bytearray(128);data[16:20]=b'NRO0';struct.pack_into('<I',data,24,len(data));# Share the CPU recorder's real synthetic identity metadata: its controller
+ # steers by the displayed filename/title rather than a fixed grid position.
+ fixture=(root/'tests/icon_fixtures.h').read_text()
+ jpeg=bytes(map(int,re.search(r"jpeg\[\]=\{([^}]+)\}",fixture).group(1).split(",")))
+ asset=bytearray(56);asset[:4]=b"ASET"
+ struct.pack_into("<QQQQ",asset,8,56,len(jpeg),56+len(jpeg),0x4000)
+ nacp=bytearray(0x4000);nacp[:14]=b"Test local art"
+ data+=asset+jpeg+nacp
+ nro.write_bytes(data);expected=hashlib.sha256(data).hexdigest()
  cfg=d/'sdmc:/switch/Plaza-NX2/config'
- def run(mode,loads=None):
+ def run(mode,loads=None,needle=None):
   out=subprocess.run([exe],cwd=d,env={**os.environ,'PLZ_GRAPHICS_TEST':mode,'EGL_PLATFORM':'surfaceless'},capture_output=True,text=True,timeout=40)
   assert out.returncode==0,(mode,out.returncode,out.stdout,out.stderr)
   trace=re.search(r'HOST_GPU_CLOSE frames=(\d+) changed=(\d+) nonflat=(\d+) hash=([0-9a-f]+) loads=(\d+)',out.stdout)
@@ -28,6 +36,7 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
   if loads is not None:assert int(trace[5])==loads,(mode,out.stdout)
   assert hashlib.sha256(nro.read_bytes()).hexdigest()==expected
   if mode=="store_ui":assert "STORE_UI settled install/remove/rollback; delayed calls=" in out.stdout
+  if needle:assert needle in out.stdout,(mode,out.stdout)
   print(mode,out.stdout.strip(),flush=True)
  def reset(name):
   for suffix in ('','.bak','.tmp','.corrupt','.bak.tmp'):(cfg/(name+suffix)).unlink(missing_ok=True)
@@ -136,7 +145,10 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run('normal',0);reset('plz-appearance.v1');reset('layout.v1')
  run('library',0);lib=cfg/'plz-library.v1';assert lib.exists()
  run('org',0);assert struct.unpack_from('<I',lib.read_bytes(),12)[0]==1
- for n in ('z01.nro','z02.nro'):(nro.parent/n).write_bytes(nro.read_bytes())
+ for i,n in enumerate(('z01.nro','z02.nro'),1):
+  content=bytearray(nro.read_bytes());at=128+56+len(jpeg)
+  content[at:at+32]=f"Z{i:02d} fixture".encode().ljust(32,b"\0")
+  (nro.parent/n).write_bytes(content)
  run('warm',0);run('multi_move',0)
  content=lib.read_bytes();version,nfolders,nentries=struct.unpack_from('<III',content,8);pos=24+(4 if version>=4 else 0)+(4 if version>=5 else 0);ids=[]
  for _ in range(nfolders):
@@ -167,4 +179,18 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  playlist=(cfg/"local-playlist.v1").read_bytes()
  assert playlist[:8]==b"PLZLST01" and struct.unpack_from("<III",playlist,8)==(1,1,1) and b"Music/Local test.wav" in playlist
  assert zlib.crc32(playlist[:-4])==struct.unpack_from("<I",playlist,len(playlist)-4)[0]
+ for name in ("plz-library.v1","navigation.v1","home-placement.v1","virtual-apps.v1","toolbar.v1","plz-appearance.v1","layout.v1"):reset(name)
+ run("vapp_library",0,"VAPPS real Music")
+ pin=(cfg/"virtual-apps.v1").read_bytes()
+ assert pin[:8]==b"PLZVAPP1" and struct.unpack_from("<I",pin,8)[0]==3
+ reset("navigation.v1");run("vapp_resume",0,"VAPPS real Music")
+ assert (cfg/"virtual-apps.v1").read_bytes()==pin
+ reset("navigation.v1");reset("toolbar.v1")
+ run("vapp_toolbar_assign",0)
+ record=12+5*(4+8*(3+1024))+4;toolbar=cfg/"toolbar.v1"
+ assert toolbar.read_bytes().startswith(b"PLZTBR02") and toolbar.read_bytes()[record:record+3]==bytes([0,12,27])
+ run("vapp_toolbar_open",0,"VAPP toolbar history opened")
+ run("vapp_music_toolbar_assign",0)
+ assert toolbar.read_bytes().startswith(b"PLZTBR01") and toolbar.read_bytes()[record:record+3]==bytes([0,10,27])
+ run("vapp_music_toolbar_open",0,"VAPP toolbar music opened")
  print('Full launcher GPU host pbuffer lifecycle: scripted flows PASS, real pixels and ordinary NRO loader recording')

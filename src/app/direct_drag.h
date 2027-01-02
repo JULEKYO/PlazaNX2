@@ -7,7 +7,7 @@ typedef enum {PLZ_DRAG_IDLE,PLZ_DRAG_PRESSED,PLZ_DRAG_HELD,PLZ_DRAG_CONFIRM} Plz
 typedef enum {PLZ_DRAG_IGNORE,PLZ_DRAG_CONSUME,PLZ_DRAG_SELECT,PLZ_DRAG_TAP,PLZ_DRAG_PICKUP,PLZ_DRAG_PAGE,PLZ_DRAG_DROP,PLZ_DRAG_CANCEL,PLZ_DRAG_SWIPE} PlzDirectDragActionKind;
 #define PLZ_DRAG_HOME_ZONE (SIZE_MAX-1u)
 typedef enum {PLZ_DROP_SWAP_OR_MOVE,PLZ_DROP_IN_FOLDER,PLZ_DROP_TO_HOME} PlzDirectDropKind;
-typedef struct {uint32_t folder;char path[PLZ_PATH_CAP];} PlzDirectIdentity;
+typedef struct {uint32_t folder,virtual_id;char path[PLZ_PATH_CAP];} PlzDirectIdentity;
 typedef struct {PlzDirectDragSource source;bool pressed,down,released,cancelled;size_t slot;int x,y;int edge;bool page_pressed;uint64_t time_ms;} PlzDirectDragInput;
 typedef struct {PlzDirectDragActionKind kind;size_t slot;int page;} PlzDirectDragAction;
 typedef struct {

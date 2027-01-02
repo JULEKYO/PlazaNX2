@@ -15,7 +15,7 @@ static const Geometry geometry[PLZ_STYLE_COUNT]={
  {6,1,{42,190,1196,205},{70,115,1140,52},{240,484,800,125}}
 };
 unsigned plz_dock_count(PlzStyle s){static const unsigned n[]={4,4,4,6,6,8};return (unsigned)s<PLZ_STYLE_COUNT?n[s]:0;}
-const char*plz_dock_name(PlzDockAction a){static const char*n[]={"Library","Folders","Themes","Audio","Settings","Games","Favourites","Options","Search","Kaihena","Music Player","Emulators"};return (unsigned)a<sizeof n/sizeof n[0]?n[a]:"";}
+const char*plz_dock_name(PlzDockAction a){static const char*n[]={"Library","Folders","Themes","Audio","Settings","Games","Favourites","Options","Search","Kaihena","Music Player","Emulators","Time Capsule"};return (unsigned)a<sizeof n/sizeof n[0]?n[a]:"";}
 bool plz_dock_item(PlzStyle s,unsigned i,PlzRect*r,PlzDockAction*a){
  if(!r||!a||i>=plz_dock_count(s))return false;
  if(s==PLZ_SWITCH_2){static const PlzDockAction v[]={PLZ_DOCK_LIBRARY,PLZ_DOCK_SEARCH,PLZ_DOCK_FOLDERS,PLZ_DOCK_THEMES,PLZ_DOCK_AUDIO,PLZ_DOCK_GAMES,PLZ_DOCK_FAVOURITES,PLZ_DOCK_SETTINGS};*a=v[i];*r=(PlzRect){200+(int)i*110,486,110,124};}
@@ -398,16 +398,25 @@ static void dock_glyph(const PlzPaint*p,PlzDockAction a,PlzRect r,uint32_t color
  case PLZ_DOCK_GAMES:R(p,x,y+h/4,w,h/2,h/4,color);R(p,x+w/5,y+h/3,w/9,h/3,2,card);R(p,x+w/8,y+h*4/9,w/3,h/8,2,card);R(p,x+w*2/3,y+h/3,w/8,h/8,w/16,card);R(p,x+w*4/5,y+h/2,w/8,h/8,w/16,card);break;
  case PLZ_DOCK_FAVOURITES:R(p,x+w/3,y,w/3,h,3,color);R(p,x,y+h/3,w,h/3,3,color);R(p,x+w/5,y+h/5,w*3/5,h*3/5,w/5,color);break;
  case PLZ_DOCK_SEARCH:R(p,x+w/5,y+h/8,w/2,h/2,w/4,color);R(p,x+w/5+3,y+h/8+3,w/2-6,h/2-6,w/5,card);R(p,x+w/2,y+h/2,w/6,h/3,2,color);break;
- case PLZ_DOCK_EMULATORS:case PLZ_DOCK_KAIHEN:R(p,x+w/5,y+h/5,w*3/5,h*3/5,w/5,color);R(p,x+w/3,y+h/3,w/3,h/3,w/8,card);break;
+ case PLZ_DOCK_HISTORY:case PLZ_DOCK_EMULATORS:case PLZ_DOCK_KAIHEN:R(p,x+w/5,y+h/5,w*3/5,h*3/5,w/5,color);R(p,x+w/3,y+h/3,w/3,h/3,w/8,card);break;
  case PLZ_DOCK_TOOLS:for(int i=0;i<3;i++){R(p,x,y+i*h/3+4,w,h/7,2,color);R(p,x+(i==1?w/4:w*2/3),y+i*h/3,w/6,h/3,2,color);}break;
  }
 }
+/* Original architectural museum glyph; primitive geometry, no texture decode. */
+static void museum_glyph(const PlzPaint*p,PlzRect r,uint32_t color){
+ int x=r.x,y=r.y,w=r.w,h=r.h;
+ R(p,x+w/6,y+h/8,w*2/3,h/8,2,color);
+ R(p,x+w/10,y+h/4,w*4/5,h/9,2,color);
+ for(int i=0;i<3;i++)R(p,x+w*(2+3*i)/12,y+h*3/8,w/9,h*7/16,1,color);
+ R(p,x+w/10,y+h*7/8,w*4/5,h/10,2,color);
+}
 void plz_system_icon_paint(const PlzPaint*p,PlzSystemIcon icon,PlzRect r,uint32_t color,uint32_t surface,PlzSystemIconState state){
- if(!p||!p->rect||(unsigned)icon>=PLZ_SYS_ICON_COUNT||r.w<4||r.h<4)return;
+ if(!p||!p->rect||((unsigned)icon>=PLZ_SYS_ICON_COUNT&&icon!=PLZ_SYS_MUSEUM)||r.w<4||r.h<4)return;
  if(state==PLZ_SYS_DISABLED)color=blend(color,surface,170);
  if(state==PLZ_SYS_FOCUSED){R(p,r.x,r.y,r.w,r.h,7,color);R(p,r.x+2,r.y+2,r.w-4,r.h-4,5,surface);r.x+=4;r.y+=4;r.w-=8;r.h-=8;}
  else if(state==PLZ_SYS_PRESSED){R(p,r.x,r.y,r.w,r.h,7,blend(color,surface,100));r.x+=3;r.y+=3;r.w-=6;r.h-=6;}
  if(r.w<4||r.h<4)return;
+ if(icon==PLZ_SYS_MUSEUM){museum_glyph(p,r,color);return;}
  if(p->image){dock_glyph(p,(PlzDockAction)icon,r,color,surface);return;}
  /* No-font fallback when a recording painter cannot draw alpha masks. */
  if(icon<=PLZ_SYS_SEARCH)dock_glyph(p,(PlzDockAction)icon,r,color,surface);
@@ -447,7 +456,7 @@ static void custom_dock(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uin
 /* Original no-art category marks. No title-specific cover, platform logo,
  * image load or texture allocation. Exact tags originate from the library
  * kind/freshness, not a title substring or guessed launchability. */
-typedef enum {FALLBACK_UNKNOWN,FALLBACK_NRO,FALLBACK_TITLE,FALLBACK_NUP,FALLBACK_DATA,FALLBACK_ROM,FALLBACK_CACHED,FALLBACK_ARCH,FALLBACK_COUNT} FallbackKind;
+typedef enum {FALLBACK_UNKNOWN,FALLBACK_NRO,FALLBACK_TITLE,FALLBACK_NUP,FALLBACK_DATA,FALLBACK_ROM,FALLBACK_CACHED,FALLBACK_ARCH,FALLBACK_MUSIC,FALLBACK_HISTORY,FALLBACK_COUNT} FallbackKind;
 static FallbackKind fallback_kind(const PlzVisualEntry*e){
  const char*s=e?e->symbol:NULL;if(!s)return FALLBACK_UNKNOWN;
  if(!strcmp(s,"HB"))return FALLBACK_NRO;
@@ -457,6 +466,8 @@ static FallbackKind fallback_kind(const PlzVisualEntry*e){
  if(!strcmp(s,"ROM"))return FALLBACK_ROM;
  if(!strcmp(s,"CACHED"))return FALLBACK_CACHED;
  if(!strcmp(s,"ARCH"))return FALLBACK_ARCH;
+ if(!strcmp(s,"MUSIC"))return FALLBACK_MUSIC;
+ if(!strcmp(s,"HISTORY"))return FALLBACK_HISTORY;
  return FALLBACK_UNKNOWN;
 }
 static void fallback_rect(const PlzPaint*p,PlzRect g,int x,int y,int w,int h,int radius,uint32_t c){
@@ -482,6 +493,10 @@ static void fallback_glyph(const PlzPaint*p,PlzRect g,FallbackKind k,uint32_t in
  case FALLBACK_CACHED: /* Stored record / clock indicates not live-verified. */
   F(5,7,29,35,3,ink);F(8,10,23,29,1,base);F(12,15,15,3,0,ink);F(12,21,10,3,0,ink);
   F(24,23,21,21,10,ink);F(27,26,15,15,7,base);F(33,28,3,8,1,ink);F(33,33,7,3,1,ink);break;
+ case FALLBACK_MUSIC: /* Original musical note pictogram. */
+  F(25,6,6,27,2,ink);F(26,6,16,6,2,ink);F(12,26,17,13,6,ink);break;
+ case FALLBACK_HISTORY: /* Same recognizable museum mark as toolbar. */
+  museum_glyph(p,g,ink);break;
  case FALLBACK_ARCH: /* Closed archive box, not a playable game claim. */
   F(5,9,38,10,3,ink);F(8,20,32,22,3,ink);F(11,23,26,16,1,base);F(19,26,10,4,1,ink);break;
  default: /* Unclassified record with honest question mark. */
@@ -490,15 +505,16 @@ static void fallback_glyph(const PlzPaint*p,PlzRect g,FallbackKind k,uint32_t in
  #undef F
 }
 static void missing_art(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius){
- static const uint32_t palette[FALLBACK_COUNT]={0x455462,0x315e89,0x225d5e,0x69543b,0x665342,0x604c80,0x53545b,0x42545f};
- static const char*const labels[FALLBACK_COUNT]={"UNKNOWN","NRO","TITLE","NUP","NUP DATA","ROM","CACHED","ARCHIVE"};
+ static const uint32_t palette[FALLBACK_COUNT]={0x455462,0x315e89,0x225d5e,0x69543b,0x665342,0x604c80,0x53545b,0x42545f,0x4666a7,0x8e6e45};
+ static const char*const labels[FALLBACK_COUNT]={"UNKNOWN","NRO","TITLE","NUP","NUP DATA","ROM","CACHED","ARCHIVE","MUSIC","TIME CAPSULE"};
  FallbackKind k=fallback_kind(e);uint32_t base=palette[k],ink=0xf5f8fc;int side=r.w<r.h?r.w:r.h;
  R(p,r.x,r.y,r.w,r.h,radius,base);if(side<24)return;
- bool named=side>=56,large=side>=132;int title_h=named?side/5:0;if(named&&title_h<12)title_h=12;
+ bool built_in=k==FALLBACK_MUSIC||k==FALLBACK_HISTORY;
+ bool named=side>=56,large=side>=132&&!built_in;int title_h=named?side/5:0;if(named&&title_h<12)title_h=12;
  int noart_h=large?side/8:0,caption=named?title_h+noart_h+(large?4:3):0;
  int area_h=r.h-caption,d=side*(named?55:68)/100;if(d>area_h-4)d=area_h-4;
  if(d>=8)fallback_glyph(p,(PlzRect){r.x+(r.w-d)/2,r.y+(area_h-d)/2,d,d},k,ink,base);
- if(named){const char*name=k==FALLBACK_DATA&&side<90?"DATA":labels[k];T(p,r.x+3,r.y+area_h,r.w-6,title_h,side<84?12:16,ink,PLZ_TEXT_CENTER,name);}
+ if(named){const char*name=k==FALLBACK_DATA&&side<90?"DATA":k==FALLBACK_HISTORY&&side<100?"MUSEUM":labels[k];T(p,r.x+3,r.y+area_h,r.w-6,title_h,side<84?12:16,ink,PLZ_TEXT_CENTER,name);}
  if(large)T(p,r.x+4,r.y+r.h-noart_h-2,r.w-8,noart_h,12,ink,PLZ_TEXT_CENTER,"NO ART");
 }
 /* Original high-contrast card status badge; no asset or colour-only
@@ -525,9 +541,40 @@ void plz_card_badge_paint(const PlzPaint*p,PlzRect r,PlzCardBadge state){
  }
  #undef B
 }
+/* Original 3x3 folder identity: nine equal rounded colored modules,
+ * centered name, and a softly raised frame. No external icon assets. */
+void plz_folder_grid_paint(const PlzPaint*p,PlzRect r,uint32_t color,const char*name){
+ if(!p||!p->rect||!p->text)return;
+ int d=r.w<r.h?r.w:r.h;if(d<24)return;
+ int pad=d/14;if(pad<2)pad=2;
+ int g=d/46;if(g<2)g=2;
+ int side=(d-2*pad-2*g)/3;if(side<4)return;
+ int span=3*side+2*g;
+ int x=r.x+(r.w-span)/2,y=r.y+(r.h-span)/2;
+ int rx=side/5;if(rx<2)rx=2;
+ int frame=pad/2;if(frame<1)frame=1;
+ uint32_t back=blend(color,0xf4f6fb,213);
+ uint32_t edge=blend(color,0x293345,86);
+ uint32_t top=blend(color,0xffffff,25);
+ R(p,x-frame,y-frame,span+2*frame,span+2*frame,rx+frame,back);
+ for(int i=0;i<9;i++){
+  int cx=x+(i%3)*(side+g),cy=y+(i/3)*(side+g);
+  R(p,cx,cy,side,side,rx,edge);
+  R(p,cx+1,cy+1,side-2,side-2,rx>2?rx-1:1,top);
+ }
+ /* Center the label as on a library grid. A compact shadow gives a
+  * readable outline on yellow, white or saturated custom colors;
+  * the central row remains clearly three separate blocks. */
+ int fs=d/7;if(fs<10)fs=10;if(fs>24)fs=24;
+ int h=fs+4;if(h>side+4)h=side+4;
+ int ly=y+(span-h)/2;
+ T(p,x+2,ly+1,span-4,h,fs,0x18202d,PLZ_TEXT_CENTER,name);
+ T(p,x+2,ly,span-4,h,fs,0xffffff,PLZ_TEXT_CENTER,name);
+}
 static void draw_icon(const PlzPaint*p,PlzRect r,const PlzVisualEntry*e,int radius,uint32_t muted){
  uint32_t base=e?e->icon_color:muted;
  if(e&&e->icon_rgba&&e->icon_w&&e->icon_h&&p->image){R(p,r.x,r.y,r.w,r.h,radius,base);p->image(p->ctx,r,radius,e->icon_rgba,e->icon_w,e->icon_h);return;}
+ if(e&&e->folder_shape==1){plz_folder_grid_paint(p,r,base,e->name);return;}
  if(e&&e->folder_shape){
   /* Original roomy console-style folder: distinct silhouette against the
    * tile, raised tab, paper lip, shaped front and short cast shadow. */
@@ -655,6 +702,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   else if(s==PLZ_DS&&l->ds_asymmetric){int max=r.h-20;int d=scaled_icon(l,(r.h-26),max);draw_icon(p,(PlzRect){r.x+12,r.y+(r.h-d)/2,d,d},en,0,muted);T(p,r.x+d+24,r.y+10,r.w-d-36,r.h-20,20,txt,PLZ_TEXT_LEFT,en->name);}
   else if(s==PLZ_DS){int label=26,d=r.h-label-12;if(d>r.w-16)d=r.w-16;if(d>240)d=240;int max=d;d=scaled_icon(l,d*90/100,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-label-d)/2,d,d},en,0,muted);T(p,r.x+5,r.y+r.h-label,r.w-10,label,r.w<130?15:19,txt,PLZ_TEXT_CENTER,en->name);}
   else if(s==PLZ_SWITCH||s==PLZ_SWITCH_2){int d=r.w-2*b-10;if(d>r.h-2*b-10)d=r.h-2*b-10;int max=r.w-2*b-4;if(max>r.h-2*b-4)max=r.h-2*b-4;d=scaled_icon(l,d,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},en,s==PLZ_SWITCH_2?15:0,muted);}
+  else if(s==PLZ_WII_U&&en->folder_shape==1){int max=r.h-16;if(max>r.w-16)max=r.w-16;int d=scaled_icon(l,max,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d},en,12,muted);}
   else {int label=s==PLZ_SWITCH_2?35:25;int d=r.h-label-17;if(d>r.w-18)d=r.w-18;int max=r.h-label-11;if(max>r.w-12)max=r.w-12;d=scaled_icon(l,d,max);draw_icon(p,(PlzRect){r.x+(r.w-d)/2,r.y+7,d,d},en,s==PLZ_DS?0:s==PLZ_SWITCH_2?14:12,muted);T(p,r.x+6,r.y+r.h-label-2,r.w-12,label, s==PLZ_SWITCH_2?18:16,txt,PLZ_TEXT_CENTER,en->name);}
   if(en->favourite)favourite_badge(p,r,b+5);
  }

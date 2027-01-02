@@ -3,7 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)color;(void)radius;assert(r.w>0&&r.h>0&&r.x>=0&&r.y>=0&&r.x+r.w<=1280&&r.y+r.h<=720);(*(unsigned*)ctx)++;}
-static void text(void*ctx,PlzRect r,int font,uint32_t c,PlzTextAlign a,const char*t){(void)c;(void)a;assert(font>0&&t);assert(strcmp(t,"Wii")&&strcmp(t,"Nintendo DS")&&strcmp(t,"Nintendo 3DS")&&strcmp(t,"Wii U")&&strcmp(t,"Nintendo Switch")&&strcmp(t,"Nintendo Switch 2"));rect(ctx,r,0,c);}
+static unsigned no_art_text;
+static void text(void*ctx,PlzRect r,int font,uint32_t c,PlzTextAlign a,const char*t){(void)c;(void)a;assert(font>0&&t);if(!strcmp(t,"NO ART"))no_art_text++;assert(strcmp(t,"Wii")&&strcmp(t,"Nintendo DS")&&strcmp(t,"Nintendo 3DS")&&strcmp(t,"Wii U")&&strcmp(t,"Nintendo Switch")&&strcmp(t,"Nintendo Switch 2"));rect(ctx,r,0,c);}
 int main(void){
  const unsigned caps[]={12,4,18,15,5,6};
  PlzCustomColors color={0};
@@ -29,6 +30,11 @@ int main(void){
   PlzVisualEntry e[24];for(unsigned i=0;i<24;i++)e[i]=(PlzVisualEntry){"Test app","Homebrew",0x2288bb,"T",i==1,NULL,0,0,i%3};
   PlzMenuLayout l;assert(plz_menu_layout((PlzStyle)s,24,1,&l));unsigned cmds=0;
   PlzPaint p={rect,text,&cmds,NULL};plz_menu_paint(&l,&color,e,24,&p);assert(cmds>20);
+ }
+ for(unsigned s=0;s<PLZ_STYLE_COUNT;s++){
+  PlzVisualEntry apps[]={{"Plaza Music","Plaza App",0x4666a7,"MUSIC",false,NULL,0,0,0},{"Time Capsule","Plaza App",0x8e6e45,"HISTORY",false,NULL,0,0,0}};
+  PlzMenuLayout l;assert(plz_menu_layout((PlzStyle)s,2,0,&l));unsigned cmds=0;
+  PlzPaint p={rect,text,&cmds,NULL};no_art_text=0;plz_menu_paint(&l,&color,apps,2,&p);assert(cmds>20&&!no_art_text);
  }
  plz_custom_color_clear(&color,PLZ_BG);assert(plz_theme_color(PLZ_WII,&color,PLZ_BG)!=0x123456);
  assert(plz_menu_move(PLZ_DS,24,5,1,0,0)==6);assert(plz_menu_move(PLZ_DS,24,5,0,1,0)==7);

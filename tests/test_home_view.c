@@ -61,9 +61,9 @@ static void max_home(void){
  for(unsigned i=0;i<3;i++){char id[32];snprintf(id,sizeof id,"title:%016x",i+1);assert(plz_entry_discover_installed(l,i+1,"Game",(PlzGamePlatform)i)==PLZ_OK&&plz_entry_on_home(l,id,true)==PLZ_OK);}
  for(unsigned i=3;i<PLZ_LIBRARY_MAX;i++){char p[64],name[32];snprintf(p,sizeof p,"sdmc:/switch/%04u.nro",i);snprintf(name,sizeof name,"App %04u",i);assert(plz_entry_discover(l,p,name,PLZ_HOME_BREW)==PLZ_OK);}
  for(unsigned i=0;i<PLZ_FOLDER_MAX;i++){char name[32];uint32_t id;snprintf(name,sizeof name,"Folder %03u",i);assert(plz_folder_create(l,name,0,&id)==PLZ_OK);}
- v->home_emulators=true;assert(plz_library_view_select(v,l,PLZ_VIEW_HOME,0)&&v->count==PLZ_VIEW_MAX);
+ v->home_emulators=true;v->virtual_enabled=true;v->virtual_home=PLZ_VAPP_HOME_ALL;assert(plz_library_view_select(v,l,PLZ_VIEW_HOME,0)&&v->count==PLZ_VIEW_MAX);
  assert(folder_for(v,l,"Emulators")==PLZ_FOLDER_AUTO_EMULATORS);
- for(size_t i=0;i<v->count;i++)assert((plz_library_view_entry(v,l,i)!=NULL)!=(plz_library_view_folder(v,l,i)!=NULL));
+ for(size_t i=0;i<v->count;i++)assert((plz_library_view_entry(v,l,i)!=NULL)+(plz_library_view_folder(v,l,i)!=NULL)+(plz_library_view_virtual(v,i)!=NULL)==1);
  assert(!plz_library_view_entry(v,l,v->count)&&!plz_library_view_folder(v,l,v->count));
  free(v);plz_library_free(l);
 }
