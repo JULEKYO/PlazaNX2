@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: ISC
+# Separate network hardware test for src/net. Nothing runs until the user presses A.
+.DEFAULT_GOAL := all
+ifeq ($(strip $(DEVKITPRO)),)
+$(error Set DEVKITPRO to an official ounce-devkit installation)
+endif
+ifeq ($(wildcard $(DEVKITPRO)/libounce/switch2_rules),)
+$(error Missing official Switch 2 libounce SDK)
+endif
+include $(DEVKITPRO)/libounce/switch2_rules
+CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
+BUILD := build/net-diagnostic
+TARGET := $(BUILD)/PlazaNX2-network-test
+ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
+SRC := src/net/http_response.c src/net/https_engine.c src/net/https_client_switch2.c src/core/sha256.c extras/net-diagnostic/net_diagnostic.c
+OBJECTS := $(addprefix $(BUILD)/,$(SRC:.c=.o))
+CPPFLAGS += -I$(DEVKITPRO)/libounce/include
+CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -Werror -O2 -ffunction-sections -fdata-sections -MMD -MP
+LDFLAGS += $(ARCH) -specs=$(DEVKITPRO)/libounce/switch.specs -Wl,--gc-sections,-Map,$(BUILD)/link.map
+LIBS := -L$(DEVKITPRO)/libounce/lib -lounce
+.PHONY: all clean
+all: $(TARGET).nro
+$(BUILD)/%.o: %.c
+	mkdir -p $(@D)
+	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(TARGET).elf: $(OBJECTS)
+	$(CROSS)gcc $(LDFLAGS) $^ $(LIBS) -o $@
+$(TARGET).nacp:
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/nacptool --create "Plaza Network Test" "Plaza-NX2" "0.1.0" $@
+$(TARGET).nro: $(TARGET).elf $(TARGET).nacp
+	$(DEVKITPRO)/tools/bin/elf2nro $(TARGET).elf $@ --nacp=$(TARGET).nacp
+clean:
+	rm -rf $(BUILD)
+-include $(OBJECTS:.o=.d)

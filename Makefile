@@ -844,3 +844,13 @@ $(BUILD)/test_service_view: src/ui/service_view.h src/ui/official_login_qr.h src
 .PHONY: test-frontend-v2-native
 test-frontend-v2-native:
 	PLZ_FRONTEND_V2_ONLY=1 python3 tests/test_native_graphics.py
+
+# HTTPS client (src/net): request engine and console worker, no network used.
+.PHONY: test-net
+test-net:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) src/net/http_response.c src/net/https_engine.c src/core/sha256.c tests/test_https_engine.c -o $(BUILD)/test_https_engine
+	$(BUILD)/test_https_engine
+	$(CC) $(CFLAGS) $(WARN) -std=gnu11 -pthread -Itests/net_stub -Iextras/native-https-lab/direct/stub -include tests/net_stub/plz_fd.h src/net/https_client_switch2.c src/net/http_response.c src/net/https_engine.c src/core/sha256.c tests/test_https_client.c -o $(BUILD)/test_https_client
+	$(BUILD)/test_https_client
+test: test-net
