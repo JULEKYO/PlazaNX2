@@ -64,6 +64,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
         w.setparams((1,2,48000,0,"NONE","not compressed"));w.writeframes(struct.pack("<h",2222)*48000*45)
     reset("navigation.v1");reset("plz-library.v1");run("account_music_route",0,"ACCOUNT_ROUTE controller, touch, mouse");track.unlink();track.parent.rmdir()
     reset("navigation.v1");reset("plz-library.v1");reset("local-playlist.v1");reset("audio.v1")
+    # This focused mode verifies local navigation and QR links only; it does not authenticate accounts.
     if os.environ.get("PLZ_ACCOUNT_ROUTE_ONLY"):raise SystemExit(0)
 
     # Same completed touch release through every actual style, at this renderer's real dimensions.
