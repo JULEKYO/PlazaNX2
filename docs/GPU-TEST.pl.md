@@ -53,3 +53,16 @@ workera. Niczego nie pobiera jako aktualizację, nie instaluje i nie zmienia
 konfiguracji. Nie uruchamiaj testu sieciowego na konsoli pozostającej offline;
 nie jest on wymagany do zaliczenia podstawowego launchera. Test natywnego
 połączenia oraz faktycznej dostępności systemowej usługi nadal oczekuje.
+
+R54: w opcjach wybranej aplikacji wybierz Information / custom icon.
+Ekran pokazuje dokładną nazwę lokalnego override (hash + rozszerzenie),
+status po faktycznej weryfikacji JPEG/PNG przez istniejący worker, rozmiar i
+wymiary obrazu, oraz stan cache. X / Reload selected artwork ponownie
+weryfikuje źródło i unieważnia wyłącznie cache tej pozycji; po powrocie
+do menu normalny loader ponownie ładuje własny obraz albo dostępny oryginał.
+Nie pobiera nic z internetu, nie nadpisuje i nie usuwa plików. Aby dodać
+własny legalnie posiadany obraz, skopiuj go samodzielnie do
+`/switch/Plaza-NX2/icons/` pod podaną nazwą (.png/.jpg/.jpeg, maks. 256 KiB,
+1024×1024 px), nie nadpisując istniejącego bez własnej decyzji. Nie ma jeszcze
+automatycznego importu z przeglądarki; status to wynik sprawdzenia lokalnego
+pliku w danym momencie, nie potwierdzenie praw autorskich ani pracy sprzętu.

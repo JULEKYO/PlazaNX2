@@ -380,3 +380,28 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
   Actual output test distinguishes existing user custom click (1500
   mixed PCM) from builtin fallback (1800); user custom files retain
   priority, zero synthetic underruns during separate event-burst test.
+
+### R54 custom assets and theme diagnostics
+
+- Selected-entry artwork information uses the actual bounded worker to
+  resolve exact local per-identity override filename, source choice,
+  dimensions/bytes/invalid result and cache state. X/touch rechecks only
+  that entry, no broad scan or automatic file copying. Valid and corrupt
+  local JPEG host UI paths verified, original bytes unchanged.
+- Theme status/preview shows active actual worker-supplied wallpaper
+  aspect-fit, palette, local music lookup and geometry/fallback. Corrupt
+  existing image is INVALID, absent is MISSING, valid lower-priority
+  fallback is identified rather than mislabeled. Reload clears invalid
+  preview, no SD rescan; inactive styles are unchecked until applied.
+- Synthetic benchmark now shares exact 500-entry fixture, six styles
+  and deterministic selection/page sequence across existing GPU lab and
+  separate serial CPU comparison candidate. 120 warm-up + 120 measured
+  per style, 720 measured intervals, p50/p95/p99/1% low and slow counts.
+  Explicit Start/Cancel, no score on cancellation, no SD/network writes.
+  Host full real render and math tests pass; CPU memory and Mesa pbuffer
+  timing are not physical Switch 2 FPS. Compare the native apps at stock
+  clocks only once compiled and on hardware.
+- Store UI recording regression now waits for actual worker settlement
+  rather than fixed eight-frame gaps; 180ms artificially delayed real
+  worker operations verify the exact install/remove/rollback files with
+  zero retries, no production behavior change.

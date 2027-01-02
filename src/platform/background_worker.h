@@ -5,7 +5,9 @@
 #define PLZ_BACKGROUND_CACHE_SLOTS 2u
 #define PLZ_BACKGROUND_CACHE_BYTES (16u*1024u*1024u)
 typedef enum {PLZ_BG_WORKER_IDLE,PLZ_BG_WORKER_LOADING,PLZ_BG_WORKER_READY,PLZ_BG_WORKER_MISSING,PLZ_BG_WORKER_INVALID} PlzBackgroundWorkerState;
+typedef enum {PLZ_BG_SOURCE_NONE,PLZ_BG_SOURCE_EXPLICIT,PLZ_BG_SOURCE_CUSTOM,PLZ_BG_SOURCE_STYLE,PLZ_BG_SOURCE_GLOBAL,PLZ_BG_SOURCE_LEGACY} PlzBackgroundSource;
 typedef struct {
+ PlzBackgroundSource source;bool rejected_candidate;
  PlzBackgroundWorkerState state;uint64_t generation;bool cache_hit;
  unsigned cached_count;size_t cached_bytes;uint64_t decodes,discarded;
 } PlzBackgroundWorkerStatus;

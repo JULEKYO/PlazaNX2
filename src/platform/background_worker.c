@@ -7,16 +7,18 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <errno.h>
 #define PATH_CAP 512u
 #define CUSTOM_CAP 256u
 #define MAX_DIM 2048u
 #define NO_SLOT (-1)
 typedef struct {PlzStyle style;bool custom;unsigned width,height;char relative[CUSTOM_CAP];} Key;
-typedef struct {Key key;PlzBackground bg;uint64_t used;bool valid;} Slot;
+typedef struct {Key key;PlzBackground bg;uint64_t used;bool valid;PlzBackgroundSource source;bool rejected;} Slot;
 struct PlzBackgroundWorker {
  Thread thread;Mutex lock;PlzWorkerSignal wake;bool stop,pending;Key desired;
  uint64_t generation,stamp;int bound;
- PlzBackgroundWorkerState state;bool hit;
+ PlzBackgroundWorkerState state;bool hit,rejected;PlzBackgroundSource source;
  uint64_t decodes,discarded;char root[PATH_CAP],legacy[PATH_CAP];
  Slot slots[PLZ_BACKGROUND_CACHE_SLOTS];
 };
@@ -43,23 +45,29 @@ static int victim(PlzBackgroundWorker*w){
 }
 static void next_generation(PlzBackgroundWorker*w){if(++w->generation==0)++w->generation;}
 static bool stale(PlzBackgroundWorker*w,uint64_t gen){mutexLock(&w->lock);bool yes=w->stop||w->generation!=gen;mutexUnlock(&w->lock);return yes;}
-static bool load_relative(PlzBackgroundWorker*w,PlzBackground*b,Key key,const char*relative){
- char path[PATH_CAP+CUSTOM_CAP+2];int n=snprintf(path,sizeof path,"%s/%s",w->root,relative);return n>0&&(size_t)n<sizeof path&&plz_background_load(b,path,key.width,key.height);
+static bool checked_load(PlzBackground*b,const char*path,Key key,bool*rejected){
+ if(plz_background_load(b,path,key.width,key.height))return true;
+ struct stat st;if(stat(path,&st)==0||(errno!=ENOENT&&errno!=ENOTDIR))*rejected=true;
+ return false;
 }
-static bool decode(PlzBackgroundWorker*w,PlzBackground*b,Key key,uint64_t gen){
+static bool load_relative(PlzBackgroundWorker*w,PlzBackground*b,Key key,const char*relative,bool*rejected){
+ char path[PATH_CAP+CUSTOM_CAP+2];int n=snprintf(path,sizeof path,"%s/%s",w->root,relative);return n>0&&(size_t)n<sizeof path&&checked_load(b,path,key,rejected);
+}
+static bool decode(PlzBackgroundWorker*w,PlzBackground*b,Key key,uint64_t gen,PlzBackgroundSource*source,bool*rejected){
  static const char*styles[]={"Wii","DS","3DS","WiiU","Switch","Switch2"};
  static const char*exts[]={"png","jpg","jpeg"};
  const char*roots[3]={key.custom?"Custom":NULL,styles[key.style],NULL};
- if(*key.relative&&!stale(w,gen)&&load_relative(w,b,key,key.relative))return true;
+ if(*key.relative&&!stale(w,gen)&&load_relative(w,b,key,key.relative,rejected)){*source=PLZ_BG_SOURCE_EXPLICIT;return true;}
  for(unsigned i=0;i<3;i++){
   if(i==0&&!roots[i])continue;
   for(unsigned j=0;j<3;j++){
    if(stale(w,gen))return false;
    char relative[80];int n=roots[i]?snprintf(relative,sizeof relative,"themes/%s/background.%s",roots[i],exts[j]):snprintf(relative,sizeof relative,"background.%s",exts[j]);
-   if(n>0&&(size_t)n<sizeof relative&&load_relative(w,b,key,relative))return true;
+   if(n>0&&(size_t)n<sizeof relative&&load_relative(w,b,key,relative,rejected)){*source=i==0?PLZ_BG_SOURCE_CUSTOM:i==1?PLZ_BG_SOURCE_STYLE:PLZ_BG_SOURCE_GLOBAL;return true;}
   }
  }
- return key.custom&&*w->legacy&&!stale(w,gen)&&plz_background_load(b,w->legacy,key.width,key.height);
+ if(key.custom&&*w->legacy&&!stale(w,gen)&&checked_load(b,w->legacy,key,rejected)){*source=PLZ_BG_SOURCE_LEGACY;return true;}
+ return false;
 }
 static void worker_main(void*arg){
  PlzBackgroundWorker*w=arg;
@@ -67,7 +75,7 @@ static void worker_main(void*arg){
   mutexLock(&w->lock);while(!w->stop&&!w->pending)plz_worker_signal_wait(&w->wake,&w->lock);bool stop=w->stop,pending=w->pending;Key key=w->desired;uint64_t generation=w->generation;if(pending)w->pending=false;mutexUnlock(&w->lock);
   if(stop)break;
   if(!pending)continue;
-  PlzBackground candidate={0};bool loaded=decode(w,&candidate,key,generation);
+  PlzBackground candidate={0};PlzBackgroundSource source=PLZ_BG_SOURCE_NONE;bool rejected=false;bool loaded=decode(w,&candidate,key,generation,&source,&rejected);
   mutexLock(&w->lock);
   if(w->stop||w->generation!=generation){++w->discarded;mutexUnlock(&w->lock);plz_background_free(&candidate);continue;}
   PlzBackground retired[PLZ_BACKGROUND_CACHE_SLOTS]={0};unsigned count=0;
@@ -78,10 +86,11 @@ static void worker_main(void*arg){
     if(cache_bytes(w)+bytes(&candidate)>PLZ_BACKGROUND_CACHE_BYTES){
      for(unsigned i=0;i<PLZ_BACKGROUND_CACHE_SLOTS;i++)if((int)i!=slot&&(int)i!=w->bound&&w->slots[i].bg.rgba){retired[count++]=detach_slot(&w->slots[i]);break;}
     }
-    if(cache_bytes(w)+bytes(&candidate)<=PLZ_BACKGROUND_CACHE_BYTES){w->slots[slot]=(Slot){key,candidate,++w->stamp,true};candidate=(PlzBackground){0};w->bound=slot;w->state=PLZ_BG_WORKER_READY;++w->decodes;}
+    if(cache_bytes(w)+bytes(&candidate)<=PLZ_BACKGROUND_CACHE_BYTES){w->slots[slot]=(Slot){key,candidate,++w->stamp,true,source,rejected};w->source=source;candidate=(PlzBackground){0};w->bound=slot;w->state=PLZ_BG_WORKER_READY;++w->decodes;}
     else w->state=PLZ_BG_WORKER_MISSING;
    }else w->state=PLZ_BG_WORKER_MISSING;
-  }else w->state=PLZ_BG_WORKER_MISSING;
+  }else w->state=rejected?PLZ_BG_WORKER_INVALID:PLZ_BG_WORKER_MISSING;
+  w->rejected=rejected;
   mutexUnlock(&w->lock);for(unsigned i=0;i<count;i++)plz_background_free(&retired[i]);plz_background_free(&candidate);
  }
 }
@@ -98,13 +107,13 @@ bool plz_background_worker_request(PlzBackgroundWorker*w,PlzStyle style,bool cus
  bool valid=(unsigned)style<PLZ_STYLE_COUNT&&width&&height&&width<=MAX_DIM&&height<=MAX_DIM&&(!relative||(custom&&relative_ok(relative)));
  if(valid&&relative)strcpy(k.relative,relative);
  mutexLock(&w->lock);
- if(!valid){next_generation(w);w->pending=false;w->bound=NO_SLOT;w->hit=false;w->state=PLZ_BG_WORKER_INVALID;mutexUnlock(&w->lock);return false;}
+ if(!valid){next_generation(w);w->pending=false;w->bound=NO_SLOT;w->hit=false;w->source=PLZ_BG_SOURCE_NONE;w->rejected=false;w->state=PLZ_BG_WORKER_INVALID;mutexUnlock(&w->lock);return false;}
  if(!force&&w->state!=PLZ_BG_WORKER_IDLE&&w->state!=PLZ_BG_WORKER_INVALID&&equal(k,w->desired)){mutexUnlock(&w->lock);return true;}
- next_generation(w);w->desired=k;w->pending=false;w->bound=NO_SLOT;w->hit=false;
+ next_generation(w);w->desired=k;w->pending=false;w->bound=NO_SLOT;w->hit=false;w->source=PLZ_BG_SOURCE_NONE;w->rejected=false;
  /* Theme roots can fall back to a shared global/legacy file. Explicit
     reload invalidates all decoded keys, not only the current style. */
  int cached=NO_SLOT;if(force){for(unsigned i=0;i<PLZ_BACKGROUND_CACHE_SLOTS;i++)w->slots[i].valid=false;}else cached=find(w,k);
- if(cached>=0){w->bound=cached;w->slots[cached].used=++w->stamp;w->state=PLZ_BG_WORKER_READY;w->hit=true;}
+ if(cached>=0){w->bound=cached;w->slots[cached].used=++w->stamp;w->state=PLZ_BG_WORKER_READY;w->hit=true;w->source=w->slots[cached].source;w->rejected=w->slots[cached].rejected;}
  else{w->state=PLZ_BG_WORKER_LOADING;w->pending=true;plz_worker_signal_notify(&w->wake);}
  mutexUnlock(&w->lock);return true;
 }
@@ -114,7 +123,7 @@ PlzBackground plz_background_worker_get(PlzBackgroundWorker*w){
 }
 PlzBackgroundWorkerStatus plz_background_worker_status(PlzBackgroundWorker*w){
  if(!w)return(PlzBackgroundWorkerStatus){0};
- mutexLock(&w->lock);PlzBackgroundWorkerStatus s={.state=w->state,.generation=w->generation,.cache_hit=w->hit,.cached_bytes=cache_bytes(w),.decodes=w->decodes,.discarded=w->discarded};
+ mutexLock(&w->lock);PlzBackgroundWorkerStatus s={.source=w->source,.rejected_candidate=w->rejected,.state=w->state,.generation=w->generation,.cache_hit=w->hit,.cached_bytes=cache_bytes(w),.decodes=w->decodes,.discarded=w->discarded};
  for(unsigned i=0;i<PLZ_BACKGROUND_CACHE_SLOTS;i++)if(w->slots[i].valid)++s.cached_count;
  mutexUnlock(&w->lock);return s;
 }

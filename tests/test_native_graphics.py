@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -66,7 +66,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     digest=hashlib.sha256(content).hexdigest()
     archive=(f"PLZADDON1\nid sample\nversion 1.0\nname Sample\ndescription Synthetic test\ntarget nx2\nfile {len(content)} {digest} assets/data.txt\nend\n").encode()+content
     (inbox/"sample.plzaddon").write_bytes(archive)
-    run("store_ui",0)
+    run("store_ui",0,"STORE_UI settled install/remove/rollback; delayed calls=")
     active=config.parent.parent/"addons/sample/active"
     assert active.is_file(), "native UI install did not write state"
     sha=hashlib.sha256(archive).hexdigest()
@@ -280,6 +280,9 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     bg=theme/"background.png"
     bg.write_bytes(bytes(map(int,re.search(r"png\[\]=\{([^}]+)\}",fixture).group(1).split(","))))
     original_bg=bg.read_bytes()
+    run("theme_assets_touch",0,"THEME_ASSETS actual preview ready and cleared after corrupt reload")
+    assert bg.read_bytes()==b"BAD"
+    bg.write_bytes(original_bg)
     run("background",0,"begins=14 ends=14 loads=0")
     assert bg.read_bytes()==original_bg and style()==0
     bg.unlink();reset("plz-appearance.v1");reset("layout.v1")
@@ -296,6 +299,11 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     custom.write_bytes(magenta)
     run("customicon",0,"begins=14 ends=14 loads=0")
     assert custom.read_bytes()==magenta
+    run("artwork_info",0,"ARTWORK_INFO worker audits=")
+    assert custom.read_bytes()==magenta
+    custom.write_bytes(b"synthetic corrupt artwork")
+    run("artwork_corrupt",0,"ARTWORK_INFO worker audits=")
+    assert custom.read_bytes()==b"synthetic corrupt artwork"
     custom.unlink()
     run("access",0,"begins=14 ends=14 loads=0")
     access=config.parent/"accessibility.v1"

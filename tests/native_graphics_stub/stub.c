@@ -4,16 +4,31 @@
 #include "kaihen.h"
 #include "session.h"
 #include "file_browser.h"
+#include "organization_view.h"
+#include <pthread.h>
 #include "pc_runtime.h"
 #include "time_capsule_view.h"
+#include "store_view.h"
 #include <stdatomic.h>
 #include "plugins_switch2.h"
 #include <time.h>
+#include <errno.h>
 #include <assert.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 static NWindow win;
+static pthread_t artwork_render_thread;
+static atomic_uint artwork_audits;
+static unsigned artwork_decoded_frames,artwork_corrupt_frames;
+bool __real_plz_icon_override_read_report(const char*,const PlzEntry*,unsigned char*,size_t,size_t*,PlzArtworkReport*);
+bool __wrap_plz_icon_override_read_report(const char*r,const PlzEntry*e,unsigned char*d,size_t c,size_t*n,PlzArtworkReport*out){if(out){assert(!pthread_equal(pthread_self(),artwork_render_thread));atomic_fetch_add(&artwork_audits,1);}return __real_plz_icon_override_read_report(r,e,d,c,n,out);}
+void __real_plz_org_paint_artwork(const PlzOrganization*,const PlzLibrary*,const PlzPaint*,PlzStyle,const PlzCustomColors*,const PlzArtworkReport*,const char*,bool);
+void __wrap_plz_org_paint_artwork(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,PlzStyle s,const PlzCustomColors*c,const PlzArtworkReport*r,const char*cache,bool reload){
+ if(o->stage==PLZ_ORG_INFO&&reload&&r&&r->filename[0]){if(r->state==PLZ_ARTWORK_DECODED)artwork_decoded_frames++;if(r->state==PLZ_ARTWORK_CORRUPT)artwork_corrupt_frames++;}
+ __real_plz_org_paint_artwork(o,l,p,s,c,r,cache,reload);
+}
+
 #ifdef PLZ_PROGRESS_TRACE
 #include "menu_view.h"
 static unsigned progress_frames,progress_art_frames,progress_scan_frames;static unsigned fallback_nro,fallback_title,fallback_rom,fallback_nup;
@@ -61,10 +76,48 @@ bool __wrap_plz_file_browser_back(PlzFileBrowser*b){browser_backs++;return __rea
 static unsigned card_queries,card_dialog_frames;
 static unsigned controller_queries,controller_power_queries;
 static bool album_red,album_green,album_green_playing,album_exit_clear;
+static bool theme_preview_ready,theme_preview_cleared;
 static bool custom_icon_drawn,background_drawn,background_changed,icon_drawn,audio_started,audio_stopped,audio_nonzero,audio_local;
 static unsigned audio_submitted,audio_count;static AudioOutBuffer*audio_queue[6];
 static unsigned standalone_mode_queries;
 static int mode(const char*s){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strcmp(p,s);}
+/* Host-only observation: do not advance inputs until the actual UI has
+ * published its worker reply. Inject a real worker delay > old 8-frame gap.
+ * Never mutate the view or synthesize success. */
+static const PlzStoreView*store_view_observed;
+static unsigned store_step;
+static atomic_uint store_delayed_calls;
+void __real_plz_store_view_tick(PlzStoreView*);
+void __wrap_plz_store_view_tick(PlzStoreView*v){__real_plz_store_view_tick(v);if(mode("store_ui"))store_view_observed=v;}
+static void store_test_delay(void){if(mode("store_ui")){struct timespec t={0,180000000};while(nanosleep(&t,&t)!=0)assert(errno==EINTR);atomic_fetch_add(&store_delayed_calls,1);}}
+PlzAddonResult __real_plz_addon_list(const char*,PlzAddonListing*,size_t,size_t*);
+PlzAddonResult __wrap_plz_addon_list(const char*r,PlzAddonListing*out,size_t cap,size_t*n){store_test_delay();return __real_plz_addon_list(r,out,cap,n);}
+PlzAddonResult __real_plz_addon_inspect(const char*,PlzAddonInfo*);
+PlzAddonResult __wrap_plz_addon_inspect(const char*p,PlzAddonInfo*out){store_test_delay();return __real_plz_addon_inspect(p,out);}
+static u64 store_test_input(void){
+ const PlzStoreView*v=store_view_observed;
+ if(!v||v->busy)return 0;
+ if(store_step>=9){assert(!v->active);if(store_step==9){store_step++;return HidNpadButton_Down;}if(store_step==10){store_step++;printf("STORE_UI settled install/remove/rollback; delayed calls=%u\n",atomic_load(&store_delayed_calls));assert(atomic_load(&store_delayed_calls)>=5);return HidNpadButton_A;}return 0;}
+ assert(v->active&&v->snapshot);
+ const PlzStoreSnapshot*s=v->snapshot;
+ assert(s->inbox_result==PLZ_ADDON_OK&&s->installed_result==PLZ_ADDON_OK);
+ assert(s->inbox_count==1&&!strcmp(s->inbox[0].filename,"sample.plzaddon"));
+ const PlzAddonListing*e=s->installed_count?&s->installed[0]:NULL;
+ if(e)assert(s->installed_count==1&&!strcmp(e->id,"sample")&&e->status==PLZ_ADDON_OK);
+ switch(store_step++){
+ case 0:assert(v->tab==PLZ_STORE_CATALOG&&!e);return HidNpadButton_R;
+ case 1:assert(v->tab==PLZ_STORE_INBOX&&!e&&!v->preview);return HidNpadButton_A;
+ case 2:assert(v->tab==PLZ_STORE_INBOX&&v->preview&&v->preview->status==PLZ_ADDON_OK&&v->preview->preview_absent);return HidNpadButton_A;
+ case 3:assert(v->tab==PLZ_STORE_INBOX&&!v->preview&&e&&e->state.enabled&&*e->state.current&&!*e->state.previous);return HidNpadButton_R;
+ case 4:assert(v->tab==PLZ_STORE_INSTALLED&&e&&e->state.enabled);return HidNpadButton_Y;
+ case 5:assert(v->confirm&&v->pending.op==PLZ_STORE_REMOVE);return HidNpadButton_A;
+ case 6:assert(!v->confirm&&e&&!e->state.enabled&&!*e->state.current&&*e->state.previous);return HidNpadButton_Plus;
+ case 7:assert(v->confirm&&v->pending.op==PLZ_STORE_ROLLBACK);return HidNpadButton_A;
+ case 8:assert(!v->confirm&&e&&e->state.enabled&&*e->state.current&&!*e->state.previous);return HidNpadButton_B;
+ default:assert(0);return 0;
+ }
+}
+
 bool __real_plz_session_rescan(PlzSession*);
 bool __wrap_plz_session_rescan(PlzSession*s){rescan_requests++;return __real_plz_session_rescan(s);}
 static bool local_update_mode(void){const char*p=getenv("PLZ_GRAPHICS_TEST");return p&&!strncmp(p,"local_update_",13);}
@@ -105,8 +158,14 @@ void framebufferEnd(Framebuffer*f){
  assert(f->in_frame);f->in_frame=false;ends++;
  unsigned char*p=f->pixels;
  /* Optional synthetic-only framebuffer captures from this test driver. */
- const char*out=getenv("PLZ_PREVIEW_DIR");const char*shot=mode("themegrid")&&ends==1?"settings":mode("themegrid")&&ends==3?"style-preview":mode("preview_demo")&&ends==13?"style-preview-library":mode("access_reset_cancel")&&ends==7?"category-reset":NULL;
+ const char*out=getenv("PLZ_PREVIEW_DIR");const char*shot=mode("theme_assets_touch")&&ends==7?"theme-assets-ready":mode("theme_assets_touch")&&ends==13?"theme-assets-invalid":mode("themegrid")&&ends==1?"settings":mode("themegrid")&&ends==3?"style-preview":mode("preview_demo")&&ends==13?"style-preview-library":mode("access_reset_cancel")&&ends==7?"category-reset":NULL;
  if(out&&*out&&shot){char path[1024];int n=snprintf(path,sizeof path,"%s/%s.ppm",out,shot);assert(n>0&&n<(int)sizeof path);FILE*file=fopen(path,"wb");assert(file);fprintf(file,"P6\n%u %u\n255\n",f->width,f->height);for(u32 yy=0;yy<f->height;yy++)for(u32 xx=0;xx<f->width;xx++)assert(fwrite(p+(size_t)yy*f->stride+(size_t)xx*4,1,3,file)==3);assert(!fclose(file));}
+ if(mode("theme_assets_touch")){
+  unsigned char*q=p+(size_t)(220*f->height/720)*f->stride+(size_t)(1030*f->width/1280)*4;
+  bool blue=q[2]>200&&q[0]<90&&q[1]>75&&q[1]<180;
+  if(ends>=4&&ends<=7&&blue)theme_preview_ready=true;
+  if(ends>=11&&!blue)theme_preview_cleared=true;
+ }
  if(mode("album_player")){
   unsigned char*q=p+(size_t)(198*f->height/720)*f->stride+(size_t)(723*f->width/1280)*4;
   bool red=q[0]>230&&q[1]<40&&q[2]>230,green=q[0]<40&&q[1]>220&&q[2]<40;
@@ -188,8 +247,10 @@ void framebufferClose(Framebuffer*f){
  }
  if(mode("icon"))assert(icon_drawn);
  if(mode("background"))assert(background_drawn&&background_changed);
+ if(mode("theme_assets_touch")){assert(theme_preview_ready&&theme_preview_cleared&&!rescan_requests&&!loads);puts("THEME_ASSETS actual preview ready and cleared after corrupt reload");}
  if(mode("background")||mode("themegrid")||mode("theme_custom")||mode("lr_pages")||mode("updates"))assert(rescan_requests==0);
  if(mode("customicon"))assert(custom_icon_drawn);
+ if(mode("artwork_info")||mode("artwork_corrupt")){assert(atomic_load(&artwork_audits)>=2&&!loads&&!system_launches);if(mode("artwork_info"))assert(artwork_decoded_frames);else assert(artwork_corrupt_frames);printf("ARTWORK_INFO worker audits=%u valid=%u corrupt=%u\n",atomic_load(&artwork_audits),artwork_decoded_frames,artwork_corrupt_frames);}
  free(f->pixels);f->ready=false;
 }
 void padConfigureInput(unsigned n,unsigned styles){assert(n==1&&styles==HidNpadStyleSet_NpadStandard);}
@@ -246,16 +307,18 @@ static const char*script(void){
  if(mode("tutorial_reopen"))return "PUAAX";
  if(mode("preview_demo"))return "..........PAD";
  if(mode("theme_ds_restore"))return "PADDDAB";
+ if(mode("theme_assets_touch"))return "PDA...........";
  if(mode("themegrid"))return "PADAB";
  if(mode("theme_custom"))return "PAUAB";
  if(local_update_mode())return mode("local_update_cancel")?"PUUAAAA..........B..........":mode("local_update_probe_cancel")?"PUUAAAAB....................":"PUUAAAA..........A..........";
- if(mode("store_ui"))return "PUUAUUUA........>A........A........>YA........PA........BDA";
+ if(mode("store_ui"))return "PUUAUUUA";
  if(mode("cancel"))return "PAXrBBBP UUAUA";
  if(mode("background"))return "......PADDAB";
  if(mode("normal"))return "PAXrABBP UUAUA";
  if(mode("updates"))return "PADDDABPUUAADXB UA";
  if(mode("library"))return "......X";
  if(mode("org"))return "......YAA+YDA DA";
+ if(mode("artwork_info")||mode("artwork_corrupt"))return "......YDDDDDA........X........B";
  if(mode("folder_back"))return "......ABAA";
  if(mode("multi_move"))return "......DYUAArAYDA";
  if(mode("launch")||mode("launch_rejected")||mode("folder_resume")||mode("search_resume")||mode("nav_resume")||mode("installed_resume"))return ".......A";
@@ -306,6 +369,7 @@ static u64 key(char k){
 }
 static u64 script_key(const char*s,unsigned frame){for(;*s;s++){if(*s==' ')continue;if(!--frame)return key(*s);}return 0;}
 u64 padGetButtonsDown(PadState*p){
+ if(mode("store_ui")&&p->frame>8)return store_test_input();
  if(mode("local_update_changed")&&p->frame==15){FILE*f=fopen("sdmc:/switch/Plaza-NX2/update-inbox/switch/Plaza-NX2/Plaza-NX2.nro","r+b");assert(f&&fputc(77,f)!=EOF&&!fclose(f));}
  if(mode("rom_gc_content_changed")&&p->frame==24){FILE*f=fopen("sdmc:/roms/A Synthetic GC.gcm","wb");assert(f&&fwrite("BAD",1,3,f)==3&&fclose(f)==0);}
  if(mode("rom_psp_content_changed")&&p->frame==24){FILE*f=fopen("sdmc:/roms/A Synthetic PSP.iso","wb");assert(f&&fwrite("BAD",1,3,f)==3&&fclose(f)==0);}
@@ -323,12 +387,19 @@ u64 padGetButtonsDown(PadState*p){
  return script_key(script(),p->frame);
 }
 bool appletMainLoop(void){
+ if(mode("store_ui")){
+  if(store_step==11)return false;
+  /* A slow or broken worker fails the scenario, never skips assertions. */
+  assert(loops<600);svcSleepThread(8000000);++loops;return true;
+ }
+ if(!loops)artwork_render_thread=pthread_self();
  if(mode("progress_status"))svcSleepThread(8000000);
+ if(mode("theme_assets_touch")){svcSleepThread(12000000);if(loops==7){FILE*f=fopen("sdmc:/switch/Plaza-NX2/themes/Switch2/background.png","wb");assert(f&&fwrite("BAD",1,3,f)==3&&!fclose(f));}}
  if(mode("idle_artwork"))svcSleepThread(8000000);
  if(mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")){svcSleepThread(15000000);if(mode("runtime_doom_changed")&&loops==23){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/doom/default.cfg","ab");assert(f&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
- if(local_update_mode()||rom_mode()||mode("store_ui")||stream_mode()||mode("local_player")||mode("local_playlist")||mode("album_player")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(mode("browser_selected")?25u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ if(local_update_mode()||rom_mode()||stream_mode()||mode("local_player")||mode("local_playlist")||mode("album_player")||mode("audio")||mode("icon")||mode("customicon")||mode("artwork_info")||mode("artwork_corrupt")||mode("background")||hot_mode())svcSleepThread(8000000);
+ return ++loops<=(mode("artwork_info")||mode("artwork_corrupt")?38u:mode("browser_selected")?25u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
 bool envHasNextLoad(void){return mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")||mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
@@ -436,9 +507,9 @@ u32 padPointerGetButtonsDown(const PadPointer*p){return p->buttons_cur&~p->butto
 void padPointerExit(PadPointer*p){(void)p;assert(mode("joymouse"));}
 void hidInitializeMouse(void){assert(!mode("recovery"));}
 size_t hidGetMouseStates(HidMouseState*m,size_t count){assert(count==1);if(!mode("mouse")||loops<3)return 0;memset(m,0,sizeof*m);m->attributes=HidMouseAttribute_IsConnected;m->sampling_number=loops;if(loops==3){m->delta_x=450;m->delta_y=-225;}if(loops==5||loops==7)m->buttons=1;return 1;}
-Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert((w==1920&&h==1080)||(w==1280&&h==720));return mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")?0:1;}
-void hidInitializeTouchScreen(void){assert(mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch"));}
-size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&(mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")));memset(t,0,sizeof*t);t->sampling_number=loops;if(mode("rom_touch_guard")||mode("rom_touch_launch")){if(loops==24){t->count=1;t->touches[0].x=mode("rom_touch_guard")?30:525;t->touches[0].y=750;}}else if(mode("toolbar_custom_touch")){if(loops==8){t->count=1;t->touches[0].x=225;t->touches[0].y=967;}}else if(loops==4||loops==6){t->count=1;t->touches[0].x=1410;t->touches[0].y=315;}return 1;}
+Result hidSetTouchScreenOutputRanges(s32 w,s32 h){assert((w==1920&&h==1080)||(w==1280&&h==720));return mode("theme_assets_touch")||mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")?0:1;}
+void hidInitializeTouchScreen(void){assert(mode("theme_assets_touch")||mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch"));}
+size_t hidGetTouchScreenStates(HidTouchScreenState*t,size_t count){assert(count==1&&(mode("theme_assets_touch")||mode("touch")||mode("toolbar_custom_touch")||mode("rom_touch_guard")||mode("rom_touch_launch")));memset(t,0,sizeof*t);t->sampling_number=loops;if(mode("rom_touch_guard")||mode("rom_touch_launch")){if(loops==24){t->count=1;t->touches[0].x=mode("rom_touch_guard")?30:525;t->touches[0].y=750;}}else if(mode("theme_assets_touch")){if(loops==9){t->count=1;t->touches[0].x=750;t->touches[0].y=324;}}else if(mode("toolbar_custom_touch")){if(loops==8){t->count=1;t->touches[0].x=225;t->touches[0].y=967;}}else if(loops==4||loops==6){t->count=1;t->touches[0].x=1410;t->touches[0].y=315;}return 1;}
 
 /* Recording-only stubs. Dedicated plugin adapter test exercises supported API. */
 Result henGetRunningPluginName(Service*h,u32 i,HenPluginName*n){(void)h;(void)i;(void)n;return 1;}

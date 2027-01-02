@@ -1,0 +1,23 @@
+PASS exact percentile/1%-low/threshold math, 720 complete samples only, warm-up exclusion, invalid/cancel, bounds and final entry across all six styles
+Host GLES: llvmpipe (LLVM 19.1.7, 256 bits) | OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1
+PASS real both painters style 0 first/last page distinct
+PASS real both painters style 1 first/last page distinct
+PASS real both painters style 2 first/last page distinct
+PASS real both painters style 3 first/last page distinct
+PASS real both painters style 4 first/last page distinct
+PASS real both painters style 5 first/last page distinct
+HOST CPU raster memory (no display) style 0 n=120 fps=189.128 1%low=106.691 p50=5.076 p95=6.784 p99=9.243 ms slow60/30=0/0
+HOST CPU raster memory (no display) style 1 n=120 fps=204.432 1%low=138.440 p50=4.761 p95=5.581 p99=7.078 ms slow60/30=0/0
+HOST CPU raster memory (no display) style 2 n=120 fps=190.086 1%low=161.274 p50=5.203 p95=5.688 p99=6.199 ms slow60/30=0/0
+HOST CPU raster memory (no display) style 3 n=120 fps=196.583 1%low=119.155 p50=4.921 p95=6.163 p99=8.019 ms slow60/30=0/0
+HOST CPU raster memory (no display) style 4 n=120 fps=186.180 1%low=126.394 p50=5.101 p95=7.277 p99=7.679 ms slow60/30=0/0
+HOST CPU raster memory (no display) style 5 n=120 fps=195.947 1%low=110.846 p50=4.958 p95=5.519 p99=8.548 ms slow60/30=0/0
+HOST CPU raster memory (no display) style 6 n=720 fps=193.540 1%low=112.866 p50=5.017 p95=6.199 p99=8.104 ms slow60/30=0/0
+HOST GLES pbuffer + glFinish style 0 n=120 fps=285.913 1%low=128.289 p50=3.169 p95=6.021 p99=7.595 ms slow60/30=0/0
+HOST GLES pbuffer + glFinish style 1 n=120 fps=304.566 1%low=154.136 p50=2.899 p95=5.950 p99=6.425 ms slow60/30=0/0
+HOST GLES pbuffer + glFinish style 2 n=120 fps=283.364 1%low=148.334 p50=3.170 p95=6.176 p99=6.654 ms slow60/30=0/0
+HOST GLES pbuffer + glFinish style 3 n=120 fps=275.630 1%low=71.611 p50=2.974 p95=6.531 p99=8.038 ms slow60/30=1/0
+HOST GLES pbuffer + glFinish style 4 n=120 fps=365.059 1%low=138.358 p50=2.504 p95=4.452 p99=6.863 ms slow60/30=0/0
+HOST GLES pbuffer + glFinish style 5 n=120 fps=449.451 1%low=389.840 p50=2.236 p95=2.403 p99=2.561 ms slow60/30=0/0
+HOST GLES pbuffer + glFinish style 6 n=720 fps=317.423 1%low=109.820 p50=2.902 p95=6.051 p99=6.964 ms slow60/30=1/0
+PASS full 1,440-frame per backend deterministic workload, actual host measurements only

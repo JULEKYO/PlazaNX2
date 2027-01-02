@@ -49,7 +49,7 @@ int main(void){
  assert(plz_library_view_choose(&v,0));plz_org_open(&o,&v,l);select(&o,PLZ_ORG_LATER);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CHANGED&&v.selected==1);
  assert(!strcmp(plz_library_view_entry(&v,l,1)->path,a));
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SORT_CATEGORY);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_VIEW_CHANGED&&plz_library_sort_mode(l)==PLZ_SORT_CATEGORY);
- plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SHOW_INFO);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY&&o.stage==PLZ_ORG_INFO);paint(&o,l);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CANCEL);
+ plz_org_open(&o,&v,l);select(&o,PLZ_ORG_SHOW_INFO);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY&&o.stage==PLZ_ORG_INFO);paint(&o,l);PlzArtworkReport report={.state=PLZ_ARTWORK_DECODED,.width=8,.height=8,.bytes=120};strcpy(report.filename,"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef.png");Bounds bounds={0};PlzPaint pp={rect,txt,&bounds,NULL};for(unsigned st=0;st<PLZ_STYLE_COUNT;st++){bounds.n=0;plz_org_paint_artwork(&o,l,&pp,(PlzStyle)st,NULL,&report,"Cache ready",true);}assert(plz_org_artwork_reload_touch(100,600)&&!plz_org_artwork_reload_touch(500,600)&&!plz_org_artwork_reload_touch(100,640));assert(plz_org_accept(&o,&v,l)==PLZ_ORG_CANCEL);
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_IMPORT_STARS);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_IMPORT_REQUESTED);
  plz_library_free(l);puts("PASS folder create/rename/move apps and games/delete-confirm, hide/unhide/favourite/sort, exact paths, controller keyboard and nonoverlapping views");
 }

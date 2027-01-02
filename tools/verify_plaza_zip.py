@@ -23,6 +23,7 @@ NRO_PATHS = {
     "switch/Plaza-NX2-HTTPS-diagnostic/PlazaNX2-HTTPS-metadata-diagnostic.nro",
     "switch/Plaza-Music/Plaza-Music.nro",
     "switch/Plaza-NX2-Interpolation-Lab/PlazaNX2-Synthetic-Interpolation-Lab.nro",
+    "switch/Plaza-NX2-CPU-Benchmark-Lab/PlazaNX2-CPU-Serial-Benchmark-Lab.nro",
 }
 class Invalid(ValueError):
     pass

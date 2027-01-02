@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: ISC — separate CPU serial synthetic comparison.
+.DEFAULT_GOAL := all
+ifeq ($(strip $(DEVKITPRO)),)
+$(error Set DEVKITPRO to official ounce-devkit installation)
+endif
+ifeq ($(wildcard $(DEVKITPRO)/libounce/switch2_rules),)
+$(error Missing libounce Switch 2 SDK)
+endif
+include $(DEVKITPRO)/libounce/switch2_rules
+CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
+BUILD := build/cpu-benchmark-lab
+TARGET := $(BUILD)/PlazaNX2-CPU-Serial-Benchmark-Lab
+ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
+SRC := src/platform/cpu_benchmark_lab_switch2.c src/ui/lab_benchmark.c src/ui/raster.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c
+OBJECTS := $(addprefix $(BUILD)/,$(SRC:.c=.o))
+CPPFLAGS += -I$(LIBNX)/include -Isrc/ui -Isrc/core
+CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -Werror -O2 -ffunction-sections -fdata-sections -MMD -MP
+LDFLAGS += $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections
+LIBS := -L$(LIBNX)/lib -lnx -lm
+.PHONY: all clean
+all: $(TARGET).nro
+$(BUILD)/%.o: %.c
+	mkdir -p $(@D)
+	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(TARGET).elf: $(OBJECTS)
+	$(CROSS)gcc $(LDFLAGS) $^ $(LIBS) -o $@
+$(TARGET).nacp:
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/nacptool --create "Plaza CPU Serial Benchmark" "Plaza-NX2" "0.1.0" $@
+$(TARGET).nro: $(TARGET).elf $(TARGET).nacp
+	$(DEVKITPRO)/tools/bin/elf2nro $(TARGET).elf $@ --nacp=$(TARGET).nacp
+clean:
+	rm -rf $(BUILD)
+-include $(OBJECTS:.o=.d)

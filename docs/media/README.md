@@ -66,3 +66,9 @@ actual host C raster outputs using explicitly fictional demo titles.
 Missing artwork uses original category marks, not fabricated game covers;
 provided real art remains unchanged. This is a host screenshot, not a
 photograph of physical Switch 2.
+
+## R54 theme validation
+[Actual Themes settings captures](r54-themes-validation.jpg) show six
+styles, normal and high-contrast large text, valid synthetic local PNG and
+corrupt-reload fallback. These are host raster/recording captures, not
+physical screenshots or actual user themes.

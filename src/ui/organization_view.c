@@ -7,7 +7,8 @@ static void txt(const PlzPaint*p,int x,int y,int w,int h,int sz,uint32_t c,const
 static void row(const PlzPaint*p,int y,const char*s,bool active,uint32_t accent,uint32_t surface,uint32_t text){
  rect(p,65,y,1150,55,12,active?accent:surface);rect(p,69,y+4,1142,47,9,surface);txt(p,88,y+6,1100,43,22,text,s);
 }
-void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+bool plz_org_artwork_reload_touch(int x,int y){return x>=65&&x<465&&y>=576&&y<633;}
+void plz_org_paint_artwork(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const PlzArtworkReport*art,const char*cache_status,bool reload){
  if(!o||!l||!p||!p->text||!p->rect)return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  rect(p,0,0,1280,720,0,bg);txt(p,65,20,1150,57,32,text,"Plaza-NX2 / Library tools");
@@ -39,13 +40,21 @@ void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,P
    txt(p,65,245,1150,38,18,text,e->path);
    rect(p,65,309,1150,230,14,surface);
    if(e->kind==PLZ_ROM_SHORTCUT){txt(p,80,320,1120,38,21,text,"ROM shortcut: artwork unknown");txt(p,80,365,1120,36,19,text,"Open to review the verified emulator backend and availability.");}
-   else{txt(p,80,320,1120,38,21,text,"Custom icon: put your PNG or JPEG under Plaza-NX2/icons/");
-   txt(p,80,365,1120,36,19,text,key);
-   txt(p,80,408,1120,32,19,text,"Add .png or .jpg to this filename; up to 256 KiB / 1024 px.");
-   txt(p,80,448,1120,40,18,text,"Refresh library to load it; remove the file to restore the original.");
-   const char*catalog=plz_entry_catalog_icon_key(e);if(catalog){char cover[128];snprintf(cover,sizeof cover,"Optional offline catalog cover: %s.jpg",catalog);txt(p,80,490,1120,36,17,text,cover);}}
+   else{
+    char line[PLZ_ICON_FILENAME_CAP+48];snprintf(line,sizeof line,"%s.png",key);
+    txt(p,80,320,1120,32,20,text,"Custom artwork directory: /switch/Plaza-NX2/icons/");
+    txt(p,80,357,1120,32,19,text,line);
+    txt(p,80,391,1120,30,17,text,"Use this exact filename (.png, .jpg or .jpeg); max 256 KiB / 1024 px.");
+    const char*state=!art||art->state==PLZ_ARTWORK_UNKNOWN?"Local override not checked":art->state==PLZ_ARTWORK_CHECKING?"Checking local override...":art->state==PLZ_ARTWORK_MISSING?"No local override; original/fallback artwork can still appear":art->state==PLZ_ARTWORK_REJECTED?"Override rejected (unreadable, linked or oversized)":art->state==PLZ_ARTWORK_CORRUPT?"Local file failed bounded image decode":art->state==PLZ_ARTWORK_DECODED?(art->catalog?"Local catalog cover verified":"Custom override verified"):"Local bytes read; decode not verified";
+    txt(p,80,424,1120,32,20,text,state);
+    if(art&&(art->filename[0]||art->rejected[0])){const char*file=art->filename[0]?art->filename:art->rejected;snprintf(line,sizeof line,"%s",file);txt(p,80,459,1120,30,18,text,line);}
+    else if(plz_entry_catalog_icon_key(e)){snprintf(line,sizeof line,"Optional offline: %s.jpg",plz_entry_catalog_icon_key(e));txt(p,80,459,1120,30,18,text,line);}
+    if(art&&art->state==PLZ_ARTWORK_DECODED){snprintf(line,sizeof line,"%u x %u | %zu bytes%s%s",art->width,art->height,art->bytes,art->rejected[0]?" | Skipped: ":"",art->rejected);txt(p,80,492,1120,30,18,text,line);}
+    if(cache_status)txt(p,80,540,1120,30,17,text,cache_status);
+    if(reload){rect(p,65,576,400,57,12,accent);rect(p,69,580,392,49,9,surface);txt(p,88,582,365,45,21,text,"X  Reload selected artwork");}
+   }
   }
-  help="A / B  Back";
+  help=reload?"A / B Back    X Verify and reload only this entry":"A / B Back";
  }else if(o->stage==PLZ_ORG_CONFIRM){
   txt(p,65,100,1150,62,28,text,"Delete this virtual folder?");
   txt(p,65,167,1150,45,20,text,"Its applications and games remain on the SD card.");
@@ -54,3 +63,5 @@ void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,P
  if(o->result!=PLZ_OK)txt(p,65,628,1150,28,17,text,o->result==PLZ_EXISTS?"Name already exists":o->result==PLZ_LIMIT?"Limit reached":"Action rejected");
  txt(p,65,667,1150,35,18,text,help);
 }
+
+void plz_org_paint(const PlzOrganization*o,const PlzLibrary*l,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){plz_org_paint_artwork(o,l,p,st,pal,NULL,NULL,false);}

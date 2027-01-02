@@ -47,6 +47,9 @@ jobs:
           make test-album-art
           PLZ_TEST_OPUS_CFLAGS="$(pkg-config --cflags opusfile)" PLZ_TEST_OPUS_LIBS="$(pkg-config --libs opusfile)" make test-standalone-music
           python3 tests/test_spatial_scale_gpu.py
+          mkdir -p /tmp/plz-r54-benchmark
+          cc -D_POSIX_C_SOURCE=200809L -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/lab_benchmark.c src/ui/gpu_paint.c src/ui/raster.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_lab_benchmark.c -lEGL -lGLESv2 -lm -o /tmp/plz-lab-bench
+          EGL_PLATFORM=surfaceless /tmp/plz-lab-bench /tmp/plz-r54-benchmark
           mkdir -p /tmp/plz-interpolation
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Iextras/frame-interpolation-lab/src extras/frame-interpolation-lab/src/frame_interp_lab.c extras/frame-interpolation-lab/tests/test_frame_interp.c -lEGL -lGLESv2 -o /tmp/plz-interp-test
           EGL_PLATFORM=surfaceless /tmp/plz-interp-test /tmp/plz-interpolation
@@ -153,6 +156,15 @@ jobs:
             test -s build/frame-interpolation-lab/PlazaNX2-Synthetic-Interpolation-Lab.nro
             sha256sum build/frame-interpolation-lab/PlazaNX2-Synthetic-Interpolation-Lab.nro
           '
+      - name: Compile optional matched CPU serial benchmark
+        id: cpu_bench_lab
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-gpu-sdk sh -ec '
+            make -f Makefile.cpu-benchmark-lab
+            test -s build/cpu-benchmark-lab/PlazaNX2-CPU-Serial-Benchmark-Lab.nro
+            sha256sum build/cpu-benchmark-lab/PlazaNX2-CPU-Serial-Benchmark-Lab.nro
+          '
       - name: Collect exact pinned OunceVK source license notices
         run: |
           git clone --depth=1 --branch 20261123.1 --filter=blob:none --no-checkout https://github.com/ouncebrew/ouncevk.git "$RUNNER_TEMP/ouncevk-notices"
@@ -170,6 +182,7 @@ jobs:
           FTP_LAB_OK: ${{ steps.ftp_lab.outcome }}
           HTTPS_LAB_OK: ${{ steps.https_lab.outcome }}
           MUSIC_LAB_OK: ${{ steps.music_lab.outcome }}
+          CPU_BENCH_OK: ${{ steps.cpu_bench_lab.outcome }}
         if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
         run: |
           mkdir -p gpu-diagnostic/switch/Plaza-NX2-GPU-lab gpu-diagnostic/switch/Plaza-NX2-GPU-experimental gpu-diagnostic/switch/Plaza-NX2-CPU-diagnostic
@@ -196,6 +209,11 @@ jobs:
             cp build/switch2-music/Plaza-Music.nro gpu-diagnostic/switch/Plaza-Music/
             cp docs/STANDALONE-MUSIC.md gpu-diagnostic/
           fi
+          if test "$CPU_BENCH_OK" = success; then
+            mkdir -p gpu-diagnostic/switch/Plaza-NX2-CPU-Benchmark-Lab
+            cp build/cpu-benchmark-lab/PlazaNX2-CPU-Serial-Benchmark-Lab.nro gpu-diagnostic/switch/Plaza-NX2-CPU-Benchmark-Lab/
+          fi
+          cp docs/LAB-BENCHMARK.md gpu-diagnostic/
           cp LICENSE.md licenses/DEJAVU-FONT.txt licenses/PLAZA-JP-OFL.txt gpu-diagnostic/
           cp third_party/lucide/LICENSE gpu-diagnostic/LUCIDE-LICENSE.txt
           cp third_party/stb/LICENSE gpu-diagnostic/STB-LICENSE.txt

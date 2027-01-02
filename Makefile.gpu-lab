@@ -14,9 +14,9 @@ CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
 BUILD := build/gpu-lab
 TARGET := $(BUILD)/PlazaNX2-GPU-lab
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
-SRC := src/platform/gpu_lab_switch2.c src/ui/gpu_paint.c src/ui/menu_view.c
+SRC := src/platform/gpu_lab_switch2.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/lab_benchmark.c src/ui/home_toolbar.c src/core/library.c
 OBJ := $(patsubst src/%.c,$(BUILD)/%.o,$(SRC))
-CPPFLAGS += -I$(DEVKITPRO)/portlibs/switch2/include -I$(LIBNX)/include -Isrc/ui
+CPPFLAGS += -I$(DEVKITPRO)/portlibs/switch2/include -I$(LIBNX)/include -Isrc/ui -Isrc/core
 CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -Werror -O2 -ffunction-sections -fdata-sections -MMD -MP
 LDFLAGS += $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections
 LIBS := -L$(DEVKITPRO)/portlibs/switch2/lib -lEGL -L$(LIBNX)/lib -lnx -lm
