@@ -15,7 +15,7 @@ CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
 BUILD := build/frame-interpolation-lab
 TARGET := $(BUILD)/PlazaNX2-Synthetic-Interpolation-Lab
 ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
-SRC := extras/frame-interpolation-lab/src/frame_interp_lab.c extras/frame-interpolation-lab/src/frame_interp_switch2.c
+SRC := extras/frame-interpolation-lab/src/frame_interp_lab.c extras/frame-interpolation-lab/src/frame_lab_hud.c extras/frame-interpolation-lab/src/frame_interp_switch2.c
 OBJECTS := $(addprefix $(BUILD)/,$(SRC:.c=.o))
 CPPFLAGS += -I$(DEVKITPRO)/portlibs/switch2/include -I$(LIBNX)/include -Iextras/frame-interpolation-lab/src
 CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -Werror -O2 -ffunction-sections -fdata-sections -MMD -MP

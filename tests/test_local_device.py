@@ -25,3 +25,10 @@ with tempfile.TemporaryDirectory(prefix="plz-player-device-") as tmp:
     subprocess.run([exe,"reload"],cwd=d,check=True,timeout=20)
     moved.rename(audio)
     subprocess.run([exe,"reload_after"],cwd=d,check=True,timeout=20)
+    # Bounded maximum catalog: constant synthetic PCM, no music content.
+    for i in range(254):
+        p=d/f"sdmc:/Music/sort/Sort {i:03}.wav";p.parent.mkdir(parents=True,exist_ok=True)
+        with wave.open(str(p),"wb") as w:
+            w.setparams((1,2,48000,0,"NONE","not compressed"))
+            w.writeframes(b"\0"*192)
+    subprocess.run([exe,"sort_many"],cwd=d,check=True,timeout=20)

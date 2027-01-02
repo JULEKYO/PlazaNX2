@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: ISC
 import os
+from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
 import unittest
@@ -87,6 +88,24 @@ class CompanionTests(unittest.TestCase):
         with patch.object(s.subprocess,'run') as run:
             with self.assertRaises(s.ManifestError): s.desktop_handoff('steam://run/123//argument')
             run.assert_not_called()
+    def test_export_metadata_only_exclusive(self):
+        self.make(123,name='Alpha')
+        self.make(456,name='日本語')
+        self.make(789,state='6')
+        entries,_,_=s.scan([self.root])
+        output=self.root/'steam-library.tsv'
+        s.export_snapshot(entries,output,datetime(2027,1,2,9,0,tzinfo=timezone.utc))
+        raw=output.read_bytes()
+        self.assertEqual(raw,'PLZSTEAM1\n2027-01-02T09:00:00Z\n2\n123\tAlpha\n456\t日本語\n'.encode())
+        self.assertNotIn(str(self.root).encode(),raw)
+        with self.assertRaises(FileExistsError): s.export_snapshot(entries,output)
+        self.assertEqual(output.read_bytes(),raw)
+        with self.assertRaises(s.ManifestError): s.export_snapshot({i:entries[123] for i in range(513)},self.root/'too-many.tsv')
+        self.assertFalse((self.root/'too-many.tsv').exists())
+    def test_export_empty_snapshot(self):
+        output=self.root/'empty.tsv'
+        s.export_snapshot({},output,datetime(2027,1,2,9,0,tzinfo=timezone.utc))
+        self.assertEqual(output.read_bytes(),b'PLZSTEAM1\n2027-01-02T09:00:00Z\n0\n')
     def test_terminal_sanitizes_unicode_format(self):
         self.assertEqual(s.display_name('x\u202ey'),'x?y')
 

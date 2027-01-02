@@ -6,6 +6,7 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #include <stdatomic.h>
 #define N 6u
@@ -72,9 +73,46 @@ static bool wait_title(PlzAudioDevice*d,size_t index,const char*title){uint64_t 
 int main(int argc,char**argv){
  PlzLocalTrack metadata={0};strcpy(metadata.title,"Signal tone");strcpy(metadata.artist,"Example artist");strcpy(metadata.album,"Test Album");strcpy(metadata.relative,"Music/Nested/fixture.wav");
  assert(plz_local_track_matches(&metadata,"sIGnAl")&&plz_local_track_matches(&metadata,"ARTist")&&plz_local_track_matches(&metadata,"ALBUM")&&plz_local_track_matches(&metadata,"fixture.WAV")&&!plz_local_track_matches(&metadata,"unknown"));
+ PlzLocalTrack other={0},unknown={0},same=metadata;
+ strcpy(other.title,"A track");strcpy(other.artist,"Z artist");strcpy(other.album,"A Album");strcpy(unknown.relative,"Music/Z filename.wav");
+ strcpy(same.title,"sIGNAL TONE");
+ assert(plz_local_track_compare(&metadata,&other,PLZ_LOCAL_SORT_TITLE)>0);
+ assert(plz_local_track_compare(&metadata,&other,PLZ_LOCAL_SORT_ARTIST)<0);
+ assert(plz_local_track_compare(&metadata,&other,PLZ_LOCAL_SORT_ALBUM)>0);
+ assert(plz_local_track_compare(&metadata,&unknown,PLZ_LOCAL_SORT_ARTIST)<0&&plz_local_track_compare(&metadata,&unknown,PLZ_LOCAL_SORT_ALBUM)<0);
+ assert(plz_local_track_compare(&metadata,&same,PLZ_LOCAL_SORT_TITLE)==0&&plz_local_track_compare(&metadata,&other,PLZ_LOCAL_SORT_QUEUE)==0);
  PlzLocalBrowse projection={0};
+ bool many=argc==2&&!strcmp(argv[1],"sort_many");
+ if(many){
+  PlzLocalPlaylist*list=calloc(1,sizeof *list);assert(list);list->selected=true;list->count=256;
+  for(size_t i=0;i<254;i++)snprintf(list->identity[i],sizeof list->identity[i],"Music/sort/Sort %03zu.wav",253-i);
+  strcpy(list->identity[254],"Music/nested/A track.wav");strcpy(list->identity[255],"switch/Plaza-NX2/music/B track.wav");
+  assert(plz_playlist_save(list,"sdmc:/switch/Plaza-NX2/config")==PLZ_PLAYLIST_OK);free(list);
+ }
  PlzAudioDevice*d=plz_audio_device_open((PlzStyle)0,(PlzAudioPreferences){100,100,true,false});assert(d);
- assert(wait_for(d,0));sleepns(350000000);assert(plz_audio_device_local_refresh(d));assert(wait_for(d,1));
+ assert(wait_for(d,0));sleepns(350000000);assert(plz_audio_device_local_refresh(d));
+ if(many){
+  uint64_t deadline=ns()+UINT64_C(5000000000);PlzLocalDeviceSnapshot q;
+  do{q=snap(d);if(!q.busy&&q.catalog.state==PLZ_CATALOG_FULL)break;sleepns(10000000);}while(ns()<deadline);
+  assert(!q.busy&&q.catalog.state==PLZ_CATALOG_FULL&&q.catalog.count==256&&q.playlist_selected&&!q.playlist_missing&&!strcmp(q.row[0].title,"Sort 253"));
+  projection.sort=PLZ_LOCAL_SORT_TITLE;projection.anchor_pending=true;projection.anchor_generation=q.generation;projection.anchor_row=0;
+  bool seen[PLZ_LOCAL_TRACK_LIMIT]={0};for(size_t first=0;first<256;first+=PLZ_LOCAL_PAGE){
+   PlzLocalDeviceSnapshot page;uint64_t started=ns();plz_audio_device_local_browse(d,&projection,first,&page);
+   if(first==0)printf("Host 256-track stable projection %.3f ms\n",(double)(ns()-started)/1000000.0);
+   assert(page.sorted&&!page.filtered&&page.catalog.count==256&&page.first==first&&page.generation==q.generation);
+   if(first==0)assert(page.selection_hint&&page.selection_position==255);
+   for(size_t i=0;i<page.count;i++){size_t position=first+i,expected=position<2?254+position:255-position;
+    assert(page.row_index[i]==expected&&!seen[expected]&&!page.row_missing[i]);seen[expected]=true;
+   }
+  }
+  for(size_t i=0;i<256;i++)assert(seen[i]);
+  assert(browse(d,&projection,"sort 0").catalog.count==100);
+  projection.sort=PLZ_LOCAL_SORT_ARTIST;assert(browse(d,&projection,"").catalog.count==256&&projection.index[255]==0);
+  projection.sort=PLZ_LOCAL_SORT_ALBUM;assert(browse(d,&projection,"").catalog.count==256&&projection.index[255]==0);
+  projection.sort=PLZ_LOCAL_SORT_QUEUE;assert(!browse(d,&projection,"").sorted&&!strcmp(snap(d).row[0].title,"Sort 253"));
+  plz_audio_device_close(d);puts("PASS 256 track view projection, stable paged identities, anchor and unchanged reversed playlist");return 0;
+ }
+ assert(wait_for(d,1));
  PlzLocalDeviceSnapshot s=snap(d);
  if(argc==2){
   assert(s.playlist_ready&&s.playlist_writable&&s.playlist_selected);
@@ -83,6 +121,8 @@ int main(int argc,char**argv){
    assert(!plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAY,0,s.generation}));
    PlzLocalDeviceSnapshot missing=browse(d,&projection,"b TRACK");assert(missing.filtered&&missing.count==1&&missing.row_index[0]==0&&missing.row_missing[0]);
    assert(!plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAY,missing.row_index[0],missing.generation}));
+   projection.sort=PLZ_LOCAL_SORT_TITLE;PlzLocalDeviceSnapshot sorted=browse(d,&projection,"");assert(sorted.sorted&&!sorted.filtered&&sorted.count==2&&sorted.row_index[0]==1&&sorted.row_index[1]==0&&sorted.row_missing[1]);
+   assert(!plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAY,sorted.row_index[1],sorted.generation}));
    play_row(d,1);assert(wait_title(d,1,"A track"));command(d,PLZ_LOCAL_CMD_REPEAT);assert(wait_for(d,6));command(d,PLZ_LOCAL_CMD_NEXT);assert(wait_title(d,1,"A track"));
    command(d,PLZ_LOCAL_CMD_STOP);assert(wait_for(d,8));s=edit(d,PLZ_LOCAL_CMD_PLAYLIST_ADD_REMOVE,0);assert(s.playlist_result==PLZ_PLAYLIST_OK&&s.catalog.count==1&&s.playlist_missing==0);
   }else{
@@ -118,9 +158,20 @@ int main(int argc,char**argv){
  match=browse(d,&projection,"b track");assert(match.filtered&&match.row_index[0]==1&&!strcmp(match.row[0].title,"B track"));
  s=edit(d,PLZ_LOCAL_CMD_PLAYLIST_UP,1);assert(!strcmp(s.row[0].title,"B track")&&!strcmp(s.row[1].title,"A track"));
  match=browse(d,&projection,"b track");assert(match.filtered&&match.row_index[0]==0&&match.generation==s.generation);
+ projection.sort=PLZ_LOCAL_SORT_TITLE;projection.anchor_pending=true;projection.anchor_generation=s.generation;projection.anchor_row=0;
+ PlzLocalDeviceSnapshot sorted=browse(d,&projection,"");assert(sorted.sorted&&!sorted.filtered&&sorted.row_index[0]==1&&sorted.row_index[1]==0&&sorted.selection_hint&&sorted.selection_position==1&&!projection.anchor_pending);
+ assert(!strcmp(sorted.row[0].title,"A track")&&!strcmp(sorted.row[1].title,"B track")&&sorted.generation==s.generation);
+ assert(!browse(d,&projection,"").selection_hint&&!strcmp(snap(d).row[0].title,"B track"));
+ projection.sort=PLZ_LOCAL_SORT_ARTIST;assert(browse(d,&projection,"").row_index[0]==1);
+ projection.sort=PLZ_LOCAL_SORT_ALBUM;assert(browse(d,&projection,"").row_index[0]==1);
+ projection.sort=PLZ_LOCAL_SORT_QUEUE;assert(browse(d,&projection,"").row_index[0]==0);
+
  command(d,PLZ_LOCAL_CMD_SHUFFLE);sleepns(150000000);assert(!snap(d).shuffle);
  assert(plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAY,match.row_index[0],match.generation}));assert(wait_title(d,0,"B track"));
  assert(!plz_audio_device_local_command(d,(PlzLocalCommand){PLZ_LOCAL_CMD_PLAYLIST_SOURCE,0,s.generation}));
+ projection.sort=PLZ_LOCAL_SORT_TITLE;sorted=browse(d,&projection,"");assert(sorted.active&&sorted.current==0&&!strcmp(sorted.title,"B track")&&sorted.row_index[0]==1&&sorted.row_index[1]==0);
+ uint64_t active_before=sorted.position;sleepns(50000000);projection.sort=PLZ_LOCAL_SORT_ARTIST;sorted=browse(d,&projection,"");assert(sorted.active&&sorted.current==0&&sorted.position>active_before&&sorted.generation==s.generation);
+
  command(d,PLZ_LOCAL_CMD_NEXT);assert(wait_title(d,1,"A track"));
  command(d,PLZ_LOCAL_CMD_PREVIOUS);assert(wait_title(d,0,"B track"));
  command(d,PLZ_LOCAL_CMD_STOP);assert(wait_for(d,8));

@@ -26,6 +26,23 @@ static bool browse_contains(const char*text,const char*query){
 bool plz_local_track_matches(const PlzLocalTrack*t,const char*q){
  return t&&q&&(browse_contains(t->title,q)||browse_contains(t->artist,q)||browse_contains(t->album,q)||browse_contains(t->relative,q));
 }
+static int browse_order(const char*a,const char*b){
+ if(!*a||!*b)return *a?-1:*b?1:0;
+ while(*a&&*b){unsigned char x=browse_lower((unsigned char)*a++),y=browse_lower((unsigned char)*b++);if(x!=y)return x<y?-1:1;}
+ return *a?1:*b?-1:0;
+}
+static const char*track_title(const PlzLocalTrack*t){
+ if(*t->title)return t->title;
+ const char*name=strrchr(t->relative,'/');return name?name+1:t->relative;
+}
+int plz_local_track_compare(const PlzLocalTrack*a,const PlzLocalTrack*b,PlzLocalSort sort){
+ if(!a||!b||sort==PLZ_LOCAL_SORT_QUEUE||(unsigned)sort>=PLZ_LOCAL_SORT_COUNT)return 0;
+ int order=0;
+ if(sort==PLZ_LOCAL_SORT_ARTIST){order=browse_order(a->artist,b->artist);if(!order)order=browse_order(a->album,b->album);}
+ else if(sort==PLZ_LOCAL_SORT_ALBUM){order=browse_order(a->album,b->album);if(!order)order=browse_order(a->artist,b->artist);}
+ if(!order)order=browse_order(track_title(a),track_title(b));
+ return order;
+}
 static const char*roots[]={"Music","switch/Plaza-NX2/music"};
 static bool good_name(const char*s){
  if(!s||!*s||s[0]=='.')return false;

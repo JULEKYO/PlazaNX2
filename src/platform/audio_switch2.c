@@ -289,10 +289,34 @@ bool plz_audio_device_local_command(PlzAudioDevice*d,PlzLocalCommand cmd){
  }
  mutexUnlock(&d->lock);return ok;
 }
+static const PlzLocalTrack*browse_track(PlzAudioDevice*d,size_t row,PlzLocalTrack*missing){
+ size_t ci=d->row_catalog[row];
+ if(ci!=SIZE_MAX)return &d->catalog[ci];
+ memset(missing,0,sizeof *missing);
+ if(d->playlist.selected)strcpy(missing->relative,d->playlist.identity[row]);
+ return missing;
+}
+static int browse_compare(PlzAudioDevice*d,size_t a,size_t b,PlzLocalSort sort){
+ PlzLocalTrack left,right;
+ const PlzLocalTrack*x=browse_track(d,a,&left),*y=browse_track(d,b,&right);
+ return plz_local_track_compare(x,y,sort);
+}
+static void browse_sort(PlzAudioDevice*d,PlzLocalBrowse*b){
+ size_t scratch[PLZ_LOCAL_TRACK_LIMIT];
+ for(size_t width=1;width<b->count;width*=2){
+  for(size_t start=0;start<b->count;start+=2*width){
+   size_t mid=start+width<b->count?start+width:b->count,end=start+2*width<b->count?start+2*width:b->count,i=start,j=mid,k=start;
+   while(i<mid&&j<end)scratch[k++]=browse_compare(d,b->index[i],b->index[j],b->sort)<=0?b->index[i++]:b->index[j++];
+   while(i<mid)scratch[k++]=b->index[i++];
+   while(j<end)scratch[k++]=b->index[j++];
+  }
+  memcpy(b->index,scratch,b->count*sizeof b->index[0]);
+ }
+}
 static void browse_project(PlzAudioDevice*d,PlzLocalBrowse*b){
  b->query[sizeof b->query-1]=0;
- if(b->valid&&b->generation==d->catalog_generation&&!strcmp(b->cached,b->query))return;
- b->count=0;strcpy(b->cached,b->query);b->generation=d->catalog_generation;b->valid=true;
+ if(b->valid&&b->generation==d->catalog_generation&&b->cached_sort==b->sort&&!strcmp(b->cached,b->query))return;
+ b->count=0;b->cached_sort=b->sort;strcpy(b->cached,b->query);b->generation=d->catalog_generation;b->valid=true;
  for(size_t row=0;row<visible_count(d);row++){
   size_t ci=d->row_catalog[row];
   if(ci!=SIZE_MAX){const PlzLocalTrack*t=&d->catalog[ci];
@@ -301,6 +325,7 @@ static void browse_project(PlzAudioDevice*d,PlzLocalBrowse*b){
    PlzLocalTrack missing={0};strcpy(missing.relative,d->playlist.identity[row]);if(plz_local_track_matches(&missing,b->query))b->index[b->count++]=row;
   }
  }
+ if(b->sort!=PLZ_LOCAL_SORT_QUEUE)browse_sort(d,b);
 }
 void plz_audio_device_local_browse(PlzAudioDevice*d,PlzLocalBrowse*b,size_t first,PlzLocalDeviceSnapshot*out){
  if(!out)return;
@@ -309,14 +334,24 @@ void plz_audio_device_local_browse(PlzAudioDevice*d,PlzLocalBrowse*b,size_t firs
  mutexLock(&d->lock);
  out->available=d->status.state==PLZ_DEVICE_READY;out->catalog=d->catalog_status;out->generation=d->catalog_generation;out->busy=d->catalog_busy||d->playlist_pending;
  out->playlist_selected=d->playlist.selected;out->playlist_count=d->playlist.count;out->playlist_ready=d->playlist_ready;out->playlist_writable=d->playlist_writable;out->playlist_busy=d->playlist_pending;out->playlist_result=d->playlist_result;out->catalog_total=d->catalog_status.count;
- out->filtered=b&&*b->query;
- if(!d->catalog_busy){if(out->filtered)browse_project(d,b);out->catalog.count=out->filtered?b->count:visible_count(d);if(d->playlist.selected)out->playlist_missing=d->playlist.count-d->queue_count;}
+ out->filtered=b&&*b->query;out->sorted=b&&b->sort>PLZ_LOCAL_SORT_QUEUE&&b->sort<PLZ_LOCAL_SORT_COUNT;
+ bool projected=out->filtered||out->sorted;
+ if(!d->catalog_busy){
+  if(projected)browse_project(d,b);
+  out->catalog.count=projected?b->count:visible_count(d);if(d->playlist.selected)out->playlist_missing=d->playlist.count-d->queue_count;
+  if(b&&b->anchor_pending){
+   if(b->anchor_generation==d->catalog_generation){
+    for(size_t i=0;i<out->catalog.count;i++)if((projected?b->index[i]:i)==b->anchor_row){out->selection_hint=true;out->selection_position=i;break;}
+   }
+   b->anchor_pending=false;
+  }
+ }
  out->active=d->local_active;out->paused=d->local_paused;out->current=d->local_current;out->position=d->local_position;out->duration=d->local_duration;
  out->result=d->local_result;out->shuffle=d->local_shuffle;out->repeat=d->local_repeat;
  strcpy(out->title,d->local_title);strcpy(out->artist,d->local_artist);strcpy(out->album,d->local_album);strcpy(out->current_relative,d->local_relative);
  if(!d->catalog_busy&&first<out->catalog.count){
   out->first=first;out->count=out->catalog.count-first;if(out->count>PLZ_LOCAL_PAGE)out->count=PLZ_LOCAL_PAGE;
-  for(size_t i=0;i<out->count;i++){size_t row=out->filtered?b->index[first+i]:first+i,ci=d->row_catalog[row];out->row_index[i]=row;
+  for(size_t i=0;i<out->count;i++){size_t row=projected?b->index[first+i]:first+i,ci=d->row_catalog[row];out->row_index[i]=row;
    if(ci!=SIZE_MAX){out->row[i]=d->catalog[ci];out->row_member[i]=d->row_member[row];}
    else if(d->playlist.selected){PlzLocalTrack*t=&out->row[i];const char*id=d->playlist.identity[row];strcpy(t->relative,id);const char*name=strrchr(id,'/');snprintf(t->title,sizeof t->title,"%.*s",(int)sizeof t->title-1,name?name+1:id);out->row_missing[i]=out->row_member[i]=true;}
   }

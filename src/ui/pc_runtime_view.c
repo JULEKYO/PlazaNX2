@@ -9,6 +9,7 @@
 #define CENTER_PAGE 6u
 void plz_runtime_view_open(PlzRuntimeView*v){if(v){memset(v,0,sizeof*v);v->stage=PLZ_RTV_LIST;}}
 void plz_runtime_view_open_catalog(PlzRuntimeView*v){plz_runtime_view_open(v);if(v)v->catalog_only=true;}
+bool plz_runtime_view_desktop_info(const PlzRuntimeView*v){return v&&v->catalog_only&&v->catalog_index==CENTER_DESKTOP&&v->stage==PLZ_RTV_DETAIL;}
 static const char*state(const PlzRuntimeDescriptor*d){return d->evidence==PLZ_RT_UPSTREAM_ARTIFACT?"Upstream Switch 2 build":d->evidence==PLZ_RT_PORT_CANDIDATE?"Research candidate":"Native runtime unavailable";}
 void plz_runtime_view_failure(PlzRuntimeView*v,const char*notice){if(v){v->stage=PLZ_RTV_ERROR;snprintf(v->notice,sizeof v->notice,"%s",notice?notice:"Open failed");}}
 void plz_runtime_catalog_command(PlzRuntimeView*v,PlzRuntimeWorker*w,int dx,int dy,int page,bool accept,bool back){
@@ -47,7 +48,7 @@ void plz_runtime_view_touch(PlzRuntimeView*v,PlzRuntimeWorker*w,int x,int y){if(
    if(inside(center_prev(),x,y)){plz_runtime_catalog_command(v,w,0,0,-1,false,false);return;}
    if(inside(center_next(),x,y)){plz_runtime_catalog_command(v,w,0,0,1,false,false);return;}
    for(unsigned i=0;i<CENTER_PAGE&&start+i<CENTER_COUNT;i++)if(inside(center_card(i),x,y)){v->catalog_index=start+i;plz_runtime_catalog_command(v,w,0,0,0,true,false);return;}
-  }else if(inside(center_review(),x,y))plz_runtime_catalog_command(v,w,0,0,0,true,false);
+  }else if(inside(center_review(),x,y)){if(plz_runtime_view_desktop_info(v))v->steam_requested=true;else plz_runtime_catalog_command(v,w,0,0,0,true,false);}
   return;
  }
  if(v->stage==PLZ_RTV_LIST&&inside(legacy_center(),x,y)){plz_runtime_view_open_catalog(v);return;}
@@ -96,8 +97,9 @@ static void paint_center(const PlzRuntimeView*v,const PlzPaint*p,uint32_t bg,uin
   }else{
    const char*lines[4];
    if(i==CENTER_STREAM){lines[0]="Separate optional Super Moonlight NX2 client with compatible PC host.";lines[1]="No client, pairing, credentials, connection or stream is started here.";lines[2]="Host renders the game; console receiving performance is unverified.";lines[3]="Not native PC execution or official Steam Remote Play on Switch 2.";}
-   else{lines[0]="Desktop companion reads a user-selected Steam library on their PC.";lines[1]="Its local manifests are not a Steam account, ownership or compatibility check.";lines[2]="No local PC library has been imported into the console.";lines[3]="No account sign-in, QR, PC executable, remote control or stream.";}
+   else{lines[0]="Desktop companion reads a user-selected Steam library on their PC.";lines[1]="Its local manifests are not a Steam account, ownership or compatibility check.";lines[2]="Imported snapshots are separate and supplied explicitly by the user.";lines[3]="No account sign-in, QR, PC executable, remote control or stream.";}
    for(unsigned j=0;j<4;j++)t(p,(PlzRect){80,262+(int)j*62,1120,48},22,fg,PLZ_TEXT_LEFT,lines[j]);
+   if(i==CENTER_DESKTOP)center_button(p,center_review(),card,fg,"X View imported desktop metadata");
   }
  }
  t(p,(PlzRect){56,661,980,44},19,fg,PLZ_TEXT_LEFT,v->stage==PLZ_RTV_LIST?"D-pad Select | A Details | Touch Tile":"Read-only review | B Return");

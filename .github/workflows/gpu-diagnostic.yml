@@ -68,8 +68,19 @@ jobs:
           mkdir -p /tmp/plz-interpolation
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Iextras/frame-interpolation-lab/src extras/frame-interpolation-lab/src/frame_interp_lab.c extras/frame-interpolation-lab/tests/test_frame_interp.c -lEGL -lGLESv2 -o /tmp/plz-interp-test
           EGL_PLATFORM=surfaceless /tmp/plz-interp-test /tmp/plz-interpolation
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Iextras/frame-interpolation-lab/src extras/frame-interpolation-lab/src/frame_interp_lab.c extras/frame-interpolation-lab/tests/test_live_sequence.c -lEGL -lGLESv2 -o /tmp/plz-cadence-sequence
+          EGL_PLATFORM=surfaceless /tmp/plz-cadence-sequence
+          cc -D_POSIX_C_SOURCE=200809L -D__SWITCH2__ -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Itests/native_graphics_stub -include tests/gpu_scale_lab_host_decl.h -Iextras/frame-interpolation-lab/src extras/frame-interpolation-lab/src/frame_interp_lab.c extras/frame-interpolation-lab/src/frame_lab_hud.c extras/frame-interpolation-lab/src/frame_interp_switch2.c extras/frame-interpolation-lab/tests/test_native_cadence_entry.c -Wl,--wrap=eglChooseConfig -Wl,--wrap=eglCreateWindowSurface -Wl,--wrap=eglSwapBuffers -Wl,--wrap=plz_frame_cadence_step -Wl,--wrap=plz_frame_lab_present_grid -lEGL -lGLESv2 -o /tmp/plz-cadence-entry
+          EGL_PLATFORM=surfaceless /tmp/plz-cadence-entry
+          EGL_PLATFORM=surfaceless PLZ_TEST_MISMATCH=1 /tmp/plz-cadence-entry
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Iextras/frame-interpolation-lab/src extras/frame-interpolation-lab/src/frame_interp_lab.c extras/frame-interpolation-lab/tests/test_fraction_cadence.c -lEGL -lGLESv2 -o /tmp/plz-cadence-fractions
+          EGL_PLATFORM=surfaceless /tmp/plz-cadence-fractions
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_gpu_scale.c -lEGL -lGLESv2 -o /tmp/plz-scale-test
           EGL_PLATFORM=surfaceless /tmp/plz-scale-test
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_gpu_scale_pairs.c -lEGL -lGLESv2 -o /tmp/plz-scale-pairs
+          EGL_PLATFORM=surfaceless /tmp/plz-scale-pairs
+          cc -D_POSIX_C_SOURCE=200809L -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Itests/native_graphics_stub -include tests/gpu_scale_lab_host_decl.h -Isrc/ui -Isrc/core src/platform/gpu_scale_lab_switch2.c src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/gpu_scale_lab_host.c -Wl,--wrap=eglChooseConfig -Wl,--wrap=eglCreateWindowSurface -Wl,--wrap=eglSwapBuffers -Wl,--wrap=plz_gpu_scale_begin_profile -lEGL -lGLESv2 -o /tmp/plz-scale-entry
+          for width in 1280 1920 2560 3840; do EGL_PLATFORM=surfaceless PLZ_TEST_SURFACE="$width" /tmp/plz-scale-entry || exit 1; done
           cc -O1 -g -std=c11 -pedantic -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc/ui -Isrc/core src/core/library.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_observer.c -o /tmp/plz-icon-observer
           ASAN_OPTIONS=detect_leaks=0 /tmp/plz-icon-observer
       - name: Build signed official pinned devkit installer

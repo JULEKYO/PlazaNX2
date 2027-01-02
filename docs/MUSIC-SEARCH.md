@@ -28,3 +28,27 @@ rows, and generation-aware playlist reorder. Controller/touch view tests and
 CPU/Mesa real painter tests exercise search/clear/empty/current-track and
 exact mapped actions in all six palettes. Nintendo Switch 2 hardware execution
 and latency remain unverified.
+
+## Sort the current source (view only)
+
+Choose the Sort button at upper right to cycle Queue order, Title, Artist and
+Album. Controller users can focus Search from the first track, then Up to
+Sort; the Source button also goes Up to Sort. A/touch/mouse cycles the mode.
+
+Title uses available title (relative filename fallback); Artist uses artist,
+then album, then title; Album uses album, then artist, then title. Missing
+metadata sorts after present values and remains explicitly unknown. Equal
+keys retain original source order. Comparison is ASCII-case-insensitive.
+
+A bounded stable merge sort applies only to original row indices when the
+query, sort setting or catalog generation changes. It never writes/reorders
+the playlist or changes the playback queue. Selection follows its exact
+source row across a sort within the same generation. Manual playlist
+reordering requires Queue order and an empty search. The playing track's
+identity, elapsed position, metadata and source order remain separate.
+
+Tests include all four sort modes, absent metadata, stable ties, reversed
+256-track playlist paged projection, original selection anchor, filtered
+identity, real local PCM playback continuity, all six CPU/Mesa palettes,
+and no-controller touch cycling through all sort modes. Hardware remains
+untested.

@@ -14,18 +14,18 @@ static bool open_route(void*ctx,PlzVirtualAppRoute route){Capture*c=ctx;c->calls
 static size_t app_row(const PlzLibraryView*v,PlzVirtualAppId id){for(size_t i=0;i<v->count;i++){const PlzVirtualApp*a=plz_library_view_virtual(v,i);if(a&&a->id==id)return i;}return SIZE_MAX;}
 static void rmfile(const char*d,const char*n){char p[512];snprintf(p,sizeof p,"%s/%s",d,n);(void)unlink(p);}
 int main(void){
- static const PlzVirtualAppId ids[]={0x504c0001u,0x504c0002u,0x504c0003u,0x504c0005u,0x504c0007u,0x504c0004u,0x504c0008u,0x504c0006u,0x504c0009u,0x504c000au};
- Capture c={0};assert(plz_virtual_app_count()==10&&!plz_virtual_app_at(10)&&plz_virtual_app_find(PLZ_VAPP_UPDATES));
- for(size_t i=0;i<10;i++){
+ static const PlzVirtualAppId ids[]={0x504c0001u,0x504c0002u,0x504c0003u,0x504c0005u,0x504c0007u,0x504c0004u,0x504c0008u,0x504c0006u,0x504c0009u,0x504c000au,0x504c000bu};
+ Capture c={0};assert(plz_virtual_app_count()==11&&!plz_virtual_app_at(11)&&plz_virtual_app_find(PLZ_VAPP_UPDATES));
+ for(size_t i=0;i<11;i++){
   const PlzVirtualApp*a=plz_virtual_app_at(i);assert(a&&a->id==ids[i]&&plz_virtual_app_find(a->id)==a&&plz_virtual_app_home_bit(a->id)==(1u<<i));
   assert(a->key[0]&&a->title[0]&&!strchr(a->key,'/')&&!strchr(a->key,':'));
  }
  assert(c.calls==0&&!plz_virtual_app_activate(0,false,open_route,&c)&&!plz_virtual_app_activate(ids[0],true,open_route,&c)&&c.calls==0);
- for(size_t i=0;i<10;i++){c.available=false;assert(!plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+1);c.available=true;assert(plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+2);}
+ for(size_t i=0;i<11;i++){c.available=false;assert(!plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+1);c.available=true;assert(plz_virtual_app_activate(ids[i],false,open_route,&c)&&c.calls==2*i+2);}
  char d[]="/tmp/plz-virtual-XXXXXX";assert(mkdtemp(d));
  unsigned mask=0;assert(plz_virtual_home_load(d,&mask)==PLZ_CONFIG_MISSING&&mask==0);
  assert(plz_virtual_home_save(d,3)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
- assert(plz_virtual_home_save(d,1024)==PLZ_CONFIG_INVALID&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
+ assert(plz_virtual_home_save(d,2048)==PLZ_CONFIG_INVALID&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
  assert(plz_virtual_home_save(d,15)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==15);
  assert(plz_virtual_home_save(d,63)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==63);
  assert(plz_virtual_home_save(d,127)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==127);
@@ -33,13 +33,15 @@ int main(void){
  assert(plz_virtual_home_save(d,255)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==255);
  assert(plz_virtual_home_save(d,511)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==511);
  assert(plz_virtual_home_save(d,1023)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==1023);
+ assert(plz_virtual_home_save(d,2047)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==2047);
+ assert(plz_virtual_home_save(d,1024)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==1024);
  assert(plz_virtual_home_save(d,512)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==512);
  assert(plz_virtual_home_save(d,256)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==256);
  assert(plz_virtual_home_save(d,128)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==128);
  assert(plz_virtual_home_save(d,3)==PLZ_CONFIG_OK&&plz_virtual_home_load(d,&mask)==PLZ_CONFIG_OK&&mask==3);
  PlzLibrary*l=plz_library_new(32);assert(l&&plz_entry_discover(l,"sdmc:/switch/real.nro","Physical",PLZ_HOME_BREW)==PLZ_OK);
  PlzLibraryView v;plz_library_view_init(&v);v.virtual_enabled=true;
- assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0)&&v.count==11);
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_ALL,0)&&v.count==12);
  size_t row=app_row(&v,PLZ_VAPP_MUSIC);assert(row!=SIZE_MAX&&!plz_library_view_entry(&v,l,row)&&!plz_library_view_folder(&v,l,row));
  assert(plz_library_view_search(&v,l,"time capsule",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_HISTORY)==0);
  assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0)&&v.count==1&&app_row(&v,PLZ_VAPP_MUSIC)==SIZE_MAX);
@@ -53,6 +55,8 @@ int main(void){
  assert(plz_library_view_search(&v,l,"update center",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_UPDATES)==0);
  assert(plz_library_view_search(&v,l,"add-on manager",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_ADDONS)==0);
  assert(plz_library_view_search(&v,l,"pc gaming center",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_PC_CENTER)==0);
+ assert(plz_library_view_search(&v,l,"steam library",PLZ_SEARCH_ALL)&&v.count==1&&app_row(&v,PLZ_VAPP_STEAM_LIBRARY)==0);
+ assert(plz_virtual_app_home_bit(PLZ_VAPP_STEAM_LIBRARY)==1024&&plz_virtual_app_find(PLZ_VAPP_STEAM_LIBRARY)->route==PLZ_VAPP_ROUTE_STEAM_LIBRARY);
  assert(plz_virtual_app_home_bit(PLZ_VAPP_PC_CENTER)==512&&plz_virtual_app_find(PLZ_VAPP_PC_CENTER)->route==PLZ_VAPP_ROUTE_PC_CENTER);
  assert(plz_virtual_app_home_bit(PLZ_VAPP_ADDONS)==256&&plz_virtual_app_find(PLZ_VAPP_ADDONS)->route==PLZ_VAPP_ROUTE_ADDONS);
  assert(plz_virtual_app_home_bit(PLZ_VAPP_UPDATES)==128&&plz_virtual_app_find(PLZ_VAPP_UPDATES)->route==PLZ_VAPP_ROUTE_UPDATE_INFO);

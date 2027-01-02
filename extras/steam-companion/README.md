@@ -33,3 +33,31 @@ python3 -m unittest discover -s tests -v
 - Plaza-NX2's separately implemented optional handoff to user-installed [Super Moonlight NX2](https://github.com/davidkalil10/super-moonlight-nx2) is a different streaming system; it requires a compatible independently installed host such as Sunshine and actual hardware testing. Its Tailscale QR is not Steam account authentication. This desktop companion can be independently invoked on the PC, but no remote-control bridge, trusted authenticated LAN protocol or streaming path is bundled. No unsupported or undocumented Steam client protocol is being reverse-engineered here.
 
 A genuine Switch 2 streaming feature still needs compatible documented host/client implementations, explicit authorized pairing, robust video/audio and input paths, and physical performance/regression tests. A user-friendly OpenID flow would need a separate approved HTTPS website and verification callback, and would prove identity only, not grant streaming. Those are independent future tasks, not hidden placeholders in this module.
+
+## Explicit offline metadata export
+
+The export command uses the same conservative recognition pass as `list`.
+It makes a new text file at an explicit user-selected output path and never
+overwrites an existing file. Example, on a desktop where your own Steam
+library is already present:
+
+```text
+python3 steam_companion.py --library "/path/to/your/SteamLibrary" export --output steam-library.tsv
+```
+
+Manually copy that file into the Plaza-NX2 folder on your own SD card
+(`switch/Plaza-NX2/steam-library.tsv`). In the PC Gaming Center, open Desktop
+Steam library, choose View imported desktop metadata, then Read local export.
+Only then does Plaza read the single bounded export file from its own folder.
+Do not include the actual appmanifest files or any other Steam files.
+
+The versioned UTF-8 snapshot contains only the UTC time reported by the desktop,
+record count and per-candidate AppID and sanitized display title. Every row
+means a locally observed desktop installation candidate at the time of export.
+No account ID, login data, local PC paths, credentials, game artwork, saves,
+manifest content, or executable files are exported. There is no live status,
+ownership/classification/compatibility proof, no network or Steam sign-in,
+and no console launch. The snapshot can be stale or edited. Native import
+supports 512 records or 600 KiB, whichever limit is reached first; export
+refuses excess entries rather than silently truncating. The category labels
+are title-initial groups, not invented Steam genres.

@@ -559,6 +559,19 @@ test-raster-opaque:
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/raster.c tests/test_raster_opaque_span.c -o $(BUILD)/test_raster_opaque_span
 	./$(BUILD)/test_raster_opaque_span
 test: test-raster-opaque
+
+.PHONY: test-raster-menu-clear bench-cpu-menu-clear
+test-raster-menu-clear:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/raster.c tests/test_raster_menu_clear.c -o $(BUILD)/test_raster_menu_clear
+	./$(BUILD)/test_raster_menu_clear
+test: test-raster-menu-clear
+bench-cpu-menu-clear:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core src/ui/raster.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/bench_cpu_menu_clear.c -o $(BUILD)/bench_cpu_menu_clear
+	./$(BUILD)/bench_cpu_menu_clear
+	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_RASTER_PARALLEL -Isrc/ui -Isrc/core src/ui/raster.c src/ui/raster_worker.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/bench_cpu_menu_clear.c -o $(BUILD)/bench_cpu_menu_clear_worker
+	./$(BUILD)/bench_cpu_menu_clear_worker
 bench-cpu-home:
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core src/ui/raster.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/bench_cpu_home_wall.c -o $(BUILD)/bench_cpu_home_wall
@@ -751,3 +764,11 @@ test: test-music-search-visual
 $(BUILD)/test_music_search_visual: src/ui/local_player_view.c src/ui/menu_view.c src/ui/raster.c tests/test_music_search_visual.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/audio -Isrc/core -Isrc/ui $^ -o $@
+
+.PHONY: test-steam-library-view
+test: test-steam-library-view
+test-steam-library-view: $(BUILD)/test_steam_library_view
+	./$(BUILD)/test_steam_library_view
+$(BUILD)/test_steam_library_view: src/ui/steam_library_view.c src/ui/menu_view.c tests/test_steam_library_view.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -D_POSIX_C_SOURCE=200809L -Itests/native_graphics_stub -Itests -Isrc/ui -Isrc/core $^ -o $@

@@ -62,5 +62,21 @@ int main(void){
  assert(plz_local_view_touch(&q,&f,855,600).kind==PLZ_PLAYER_NONE);
  assert(plz_local_view_touch(&q,&f,1045,600).kind==PLZ_PLAYER_NONE);
 
+ /* Sort control is independently focusable and view-only. A touch cycles mode
+    and anchors the selected original row. A sorted projection shares the
+    exact source-index guard while playlist reordering stays disabled. */
+ q.selected=1;q.controls=false;f.active=true;
+ assert(plz_local_view_touch(&q,&f,950,40).kind==PLZ_PLAYER_NONE&&q.browse.sort==PLZ_LOCAL_SORT_TITLE&&q.browse.anchor_pending&&q.browse.anchor_row==9);
+ f.filtered=false;f.sorted=true;f.row_index[0]=9;f.row_index[1]=4;f.selection_hint=true;f.selection_position=0;
+ plz_local_view_sync(&q,&f);assert(q.selected==0);
+ f.selection_hint=false;q.controls=false;
+ a=plz_local_view_command(&q,&f,0,0,0,true,false);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.index==9);
+ assert(plz_local_view_command(&q,&f,0,-1,0,false,false).kind==PLZ_PLAYER_NONE&&q.control==16);
+ assert(plz_local_view_command(&q,&f,0,-1,0,false,false).kind==PLZ_PLAYER_NONE&&q.control==17);
+ assert(plz_local_view_command(&q,&f,0,0,0,true,false).kind==PLZ_PLAYER_NONE&&q.browse.sort==PLZ_LOCAL_SORT_ARTIST);
+ f.active=false;assert(plz_local_view_touch(&q,&f,855,600).kind==PLZ_PLAYER_NONE);
+ assert(plz_local_view_touch(&q,&f,1045,600).kind==PLZ_PLAYER_NONE);
+ assert(plz_local_view_touch(&q,&f,950,40).kind==PLZ_PLAYER_NONE&&q.browse.sort==PLZ_LOCAL_SORT_ALBUM);
+ assert(plz_local_view_touch(&q,&f,950,40).kind==PLZ_PLAYER_NONE&&q.browse.sort==PLZ_LOCAL_SORT_QUEUE);
  printf("PASS player modal controller/touch, page boundaries, busy stale protection and bounded paint geometry\n");
 }

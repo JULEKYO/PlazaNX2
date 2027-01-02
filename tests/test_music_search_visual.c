@@ -74,6 +74,14 @@ int main(int argc,char**argv){
   assert(plz_local_view_touch(&v,&s,60,195).kind==PLZ_PLAYER_NONE&&v.selected==1);
   PlzPlayerAction a=plz_local_view_touch(&v,&s,60,195);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.index==9&&a.command.catalog_generation==12);
   assert(s.current==3&&!strcmp(s.current_relative,"Music/current.wav"));
+  assert(plz_local_view_touch(&v,&s,950,40).kind==PLZ_PLAYER_NONE&&v.browse.sort==PLZ_LOCAL_SORT_TITLE&&v.browse.anchor_pending);
+  PlzLocalDeviceSnapshot sorted=s;sorted.filtered=false;sorted.sorted=true;sorted.selection_hint=true;sorted.selection_position=0;sorted.row_index[0]=9;sorted.row_index[1]=6;
+  plz_local_view_sync(&v,&sorted);assert(v.selected==0);
+  uint64_t ordered=render(&v,&sorted,(PlzStyle)st);assert(ordered!=list);
+  assert(plz_local_view_touch(&v,&sorted,950,40).kind==PLZ_PLAYER_NONE&&v.browse.sort==PLZ_LOCAL_SORT_ARTIST);uint64_t artist=render(&v,&sorted,(PlzStyle)st);assert(artist!=ordered);
+  assert(plz_local_view_touch(&v,&sorted,950,40).kind==PLZ_PLAYER_NONE&&v.browse.sort==PLZ_LOCAL_SORT_ALBUM);uint64_t album=render(&v,&sorted,(PlzStyle)st);assert(album!=artist);if(st==PLZ_SWITCH_2&&argc>3)save(argv[3]);
+  assert(plz_local_view_touch(&v,&sorted,950,40).kind==PLZ_PLAYER_NONE&&v.browse.sort==PLZ_LOCAL_SORT_QUEUE);
+
  }
  shutdown();puts("PASS Plaza Music real six-palette search/empty/playback view and exact source-row controller/touch mapping");return 0;
 }

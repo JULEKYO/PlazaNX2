@@ -36,8 +36,16 @@ static void fill(PlzRaster*r,int x,int y,int w,uint32_t c){
  for(int i=a;i<b;i++,p+=4)memcpy(p,pixel,4);
 }
 void plz_raster_clear(PlzRaster*r,uint32_t c){
- if(r&&r->pixels)for(int y=0;y<r->height;y++)fill(r,0,y,r->width,c);
+ if(r&&r->pixels){r->menu_clear_pending=false;for(int y=0;y<r->height;y++)fill(r,0,y,r->width,c);}
 }
+void plz_raster_begin_menu(PlzRaster*r,uint32_t fallback){
+ if(!r||!r->pixels)return;
+ if(r->view_w==r->width&&r->view_h==r->height&&r->offset_x==0&&r->offset_y==0){
+  r->menu_clear_color=fallback;r->menu_clear_pending=true;
+ }else plz_raster_clear(r,fallback);
+}
+void plz_raster_finish_menu(PlzRaster*r){if(r&&r->menu_clear_pending)plz_raster_clear(r,r->menu_clear_color);}
+
 /* Bound the painter's logical input before arithmetic; callers cannot cause
  * out-of-range screen writes even with negative or huge geometry. */
 static bool map_rect(const PlzRaster*r,PlzRect in,PlzRect*out){
@@ -88,6 +96,10 @@ static void smooth_rect(PlzRaster*r,PlzRect p,PlzRect q,int radius,uint32_t colo
 }
 static void draw_rect(void*ctx,PlzRect logical,int radius,uint32_t color){
  PlzRaster*r=ctx;PlzRect p;if(!r||!r->pixels||!map_rect(r,logical,&p))return;
+ if(r->menu_clear_pending){
+  if(radius==0&&p.x==0&&p.y==0&&p.w==r->width&&p.h==r->height)r->menu_clear_pending=false;
+  else plz_raster_finish_menu(r);
+ }
  bool smooth=radius<0;int logical_radius=smooth?(radius< -8192?8192:-radius):min_i(radius,8192);
  int round=logical_radius*r->view_h/PLZ_VIEW_H;
  round=min_i(round,min_i(p.w,p.h)/2);
@@ -180,7 +192,7 @@ static void mix_pixel(uint8_t*p,uint32_t c,unsigned a){
  p[2]=(uint8_t)(((c&255)*a+p[2]*inv+127)/255);p[3]=255;
 }
 void plz_raster_overlay_rect(PlzRaster*r,PlzRect logical,uint32_t color,unsigned alpha){
- PlzRect box;if(!r||!r->pixels||!alpha||!map_rect(r,logical,&box))return;if(alpha>255)alpha=255;
+ PlzRect box;if(!r||!r->pixels||!alpha||!map_rect(r,logical,&box))return;if(alpha>255)alpha=255;plz_raster_finish_menu(r);
  int x0=box.x<0?0:box.x,y0=box.y<0?0:box.y,x1=box.x+box.w,y1=box.y+box.h;if(x1>r->width)x1=r->width;if(y1>r->height)y1=r->height;
  if(x0>=x1||y0>=y1)return;
  for(int y=y0;y<y1;y++){uint8_t*p=r->pixels+(size_t)y*r->stride+(size_t)x0*4;for(int x=x0;x<x1;x++,p+=4)mix_pixel(p,color,alpha);}
@@ -222,6 +234,7 @@ static void draw_glyph(PlzRaster*r,PlzRect clip,const PlzGlyph*g,int pen,int bas
 }
 static void draw_text(void*ctx,PlzRect logical,int font_px,uint32_t color,PlzTextAlign align,const char*label){
  PlzRaster*r=ctx;PlzRect p;if(!r||!r->pixels||!label||font_px<=0||font_px>1024||!map_rect(r,logical,&p))return;
+ plz_raster_finish_menu(r);
  PlzRect clip=clip_view(r,p);if(!clip.w||!clip.h)return;
  int size=max_i(1,font_px*r->view_h/PLZ_VIEW_H);
  size=min_i(size,max_i(1,p.h*PLZ_FONT_SIZE/(PLZ_FONT_ASCENT+PLZ_FONT_DESCENT)));
@@ -318,6 +331,7 @@ static void image_rows(const void*ctx,int first,int end_y){
 }
 static void draw_image(void*ctx,PlzRect logical,int radius,const uint8_t*rgba,unsigned w,unsigned h){
  PlzRaster*r=ctx;PlzRect p;if(!r||!r->pixels||!rgba||!w||!h||w>2048||h>2048||!map_rect(r,logical,&p))return;
+ plz_raster_finish_menu(r);
  int dw=p.w,dh=p.h;if((int64_t)dw*h>(int64_t)dh*w)dw=(int)((int64_t)dh*w/h);else dh=(int)((int64_t)dw*h/w);
  if(dw<=0||dh<=0)return;
  PlzRect fit={p.x+(p.w-dw)/2,p.y+(p.h-dh)/2,dw,dh};PlzRect q=clip_view(r,fit);

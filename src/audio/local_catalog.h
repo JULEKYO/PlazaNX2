@@ -14,5 +14,8 @@ PlzCatalogStatus plz_local_catalog_step(PlzLocalCatalog*,unsigned budget);
 PlzCatalogStatus plz_local_catalog_status(const PlzLocalCatalog*);
 const PlzLocalTrack*plz_local_catalog_track(const PlzLocalCatalog*,size_t index);
 /* Match available local metadata or relative filename, ASCII-case-insensitive. */
+typedef enum {PLZ_LOCAL_SORT_QUEUE,PLZ_LOCAL_SORT_TITLE,PLZ_LOCAL_SORT_ARTIST,PLZ_LOCAL_SORT_ALBUM,PLZ_LOCAL_SORT_COUNT} PlzLocalSort;
+/* Missing metadata sorts after present values; equivalent keys retain source order. */
+int plz_local_track_compare(const PlzLocalTrack*,const PlzLocalTrack*,PlzLocalSort);
 bool plz_local_track_matches(const PlzLocalTrack*,const char*query);
 #endif

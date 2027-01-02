@@ -5,6 +5,7 @@ No network, credential access, process injection, or game executable invocation.
 from __future__ import annotations
 
 import argparse
+from datetime import datetime, timezone
 import hashlib
 from dataclasses import dataclass
 import os
@@ -177,6 +178,27 @@ def scan(libraries: list[Path]):
     return entries,ambiguous,diagnostics
 
 
+MAX_EXPORT_ENTRIES = 512
+MAX_EXPORT_BYTES = 600 * 1024
+
+def export_snapshot(entries: dict[int, Entry], output: Path, now: datetime | None = None):
+    """Explicit local metadata only; never export install paths, credentials,
+    manifests, ownership claims or game data. Exclusive creation."""
+    if len(entries) > MAX_EXPORT_ENTRIES:
+        raise ManifestError('export exceeds 512 entries; select fewer libraries')
+    stamp=(now or datetime.now(timezone.utc)).astimezone(timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
+    rows=[f'PLZSTEAM1\n{stamp}\n{len(entries)}\n']
+    for e in sorted(entries.values(), key=lambda e:(e.name.casefold(),e.appid)):
+        name=display_name(e.name)
+        if len(name.encode('utf-8'))>1024: raise ManifestError('export title too long')
+        rows.append(f'{e.appid}\t{name}\n')
+    data=''.join(rows).encode('utf-8')
+    if len(data)>MAX_EXPORT_BYTES: raise ManifestError('export exceeds byte limit')
+    with output.open('xb') as f:
+        f.write(data)
+        f.flush()
+        os.fsync(f.fileno())
+
 def steam_uri(appid: int) -> str:
     if type(appid) is not int or not 1<=appid<=0xffffffff: raise ManifestError('invalid numeric AppID')
     return f'steam://run/{appid}'
@@ -204,6 +226,7 @@ def main(argv=None):
     parser.add_argument('--library',type=Path,action='append',required=True,help='Steam library root or steamapps folder (repeatable)')
     subs=parser.add_subparsers(dest='action',required=True)
     subs.add_parser('list')
+    exp=subs.add_parser('export'); exp.add_argument('--output', type=Path, required=True, help='new local metadata file (never overwritten)')
     run=subs.add_parser('launch'); run.add_argument('appid')
     args=parser.parse_args(argv)
     try:
@@ -212,6 +235,10 @@ def main(argv=None):
             for item in sorted(entries.values(), key=lambda e:(e.name.casefold(),e.appid)):
                 print(f'{item.appid}\t{item.name}')
             print(f'{len(entries)} candidates; {len(ambiguous)} ambiguous; {len(skipped)} excluded manifests.')
+            return 0
+        if args.action=='export':
+            export_snapshot(entries,args.output)
+            print(f'Exported {len(entries)} desktop install candidates; no ownership or live status verified.')
             return 0
         appid=valid_id(args.appid)
         if appid not in entries: raise ManifestError('AppID not found in reviewed local installation candidates')

@@ -14,7 +14,11 @@ int main(void){
  assert(plz_entry_discover(l,a,"App",PLZ_HOME_BREW)==PLZ_OK);assert(plz_entry_discover(l,g,"Game",PLZ_NUP_INVENTORY)==PLZ_OK);
  PlzLibraryView v;plz_library_view_init(&v);assert(plz_library_view_rebuild(&v,l));
  PlzOrganization o;plz_org_open(&o,&v,l);paint(&o,l);select(&o,PLZ_ORG_CREATE);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);
- type(&o,&v,l,"RETRO");paint(&o,l);assert(plz_org_finish_name(&o,&v,l)==PLZ_ORG_CHANGED&&plz_folder_count(l)==1);
+ assert(plz_org_pointer(&o,l,105,242)==PLZ_ORG_PTR_ACCEPT&&plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);
+ assert(strlen(o.name)==1);assert(plz_org_pointer(&o,l,235,591)==PLZ_ORG_PTR_BACKSPACE);plz_org_backspace(&o);assert(!*o.name);
+ assert(plz_org_pointer(&o,l,1050,590)==PLZ_ORG_PTR_BACK);assert(plz_org_cancel(&o)==PLZ_ORG_CANCEL&&plz_folder_count(l)==0);
+ plz_org_open(&o,&v,l);assert(o.count>8);assert(plz_org_pointer(&o,l,765,604)==PLZ_ORG_PTR_NONE&&o.selected==8);paint(&o,l);assert(plz_org_pointer(&o,l,765,604)==PLZ_ORG_PTR_NONE&&o.selected==8);assert(plz_org_pointer(&o,l,175,604)==PLZ_ORG_PTR_NONE&&o.selected==0);
+ select(&o,PLZ_ORG_CREATE);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);type(&o,&v,l,"RETRO");paint(&o,l);assert(plz_org_pointer(&o,l,625,590)==PLZ_ORG_PTR_SAVE);assert(plz_org_finish_name(&o,&v,l)==PLZ_ORG_CHANGED&&plz_folder_count(l)==1);
  uint32_t f=plz_folder_at(l,0)->id;
  plz_org_open(&o,&v,l);select(&o,PLZ_ORG_RENAME_FOLDER);assert(plz_org_accept(&o,&v,l)==PLZ_ORG_STAY);
  while(*o.name)plz_org_backspace(&o);
