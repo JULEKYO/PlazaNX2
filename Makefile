@@ -829,3 +829,9 @@ $(BUILD)/test_official_login_help: $(PC_RUNTIME_CORE) src/platform/pc_runtime_wo
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -pthread -Itests/native_graphics_stub -Itests -Isrc/app -Isrc/core -Isrc/discovery -Isrc/platform -Isrc/ui $(filter %.c,$^) -o $@
 $(BUILD)/test_official_login_help $(BUILD)/test_pc_runtime_worker: src/ui/official_login_qr.h
+
+.PHONY: test-console-rooms
+test-console-rooms:
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Isrc/discovery tests/test_console_rooms.c src/ui/menu_view.c src/ui/raster.c src/discovery/rom_catalog.c src/core/sha256.c -o $(BUILD)/test_console_rooms
+	./$(BUILD)/test_console_rooms

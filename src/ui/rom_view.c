@@ -177,27 +177,6 @@ static const PlzRect favourite={804,458,198,48},pin={1016,458,236,48},link={804,
 static PlzRect row_rect(size_t row){return (PlzRect){28,112+(int)row*68,744,60};}
 static PlzRect app_rect(size_t i){return (PlzRect){28+(int)(i%2)*376,112+(int)(i/2)*122,368,112};}
 static PlzRect grid_rect(size_t i){return (PlzRect){28+(int)(i%RV_GRID_COLS)*250,112+(int)(i/RV_GRID_COLS)*244,244,232};}
-static PlzRect item_rect(const PlzRomView*v,size_t i){return v->folders?app_rect(i):v->grid?grid_rect(i):row_rect(i);}
-static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
-PlzRomViewAction plz_rom_view_touch(PlzRomView*v,int x,int y){
-    if(!v)return PLZ_ROM_VIEW_NONE;
-    if(hit(back,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_CANCEL);
-    if(hit(search,x,y))return PLZ_ROM_VIEW_SEARCH;
-    if(hit(refresh,x,y))return PLZ_ROM_VIEW_REFRESH;
-    if(hit(prev,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_PREV);
-    if(hit(next,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT);
-    if(!v->folders&&hit(layout_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_LAYOUT);
-    if(!v->folders&&hit(sort_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_SORT);
-    if(v->folders&&plz_rom_view_console_focus(v)!=PLZ_ROM_UNKNOWN){if(hit(remember_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE);if(hit(console_pin_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PIN);}
-    if(!v->folders&&plz_rom_view_selected(v)){
-        if(hit(favourite,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE);
-        if(hit(pin,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PIN);
-        if(hit(link,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_LINK);
-    }
-    size_t selected=plz_rom_view_index(v),page=page_size(v),start=selected/page*page,n=plz_rom_view_count(v);
-    for(size_t i=0;i<page&&start+i<n;i++)if(hit(item_rect(v,i),x,y)){bool same=selected==start+i;choose(v,start+i);return same?plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN):PLZ_ROM_VIEW_CHANGED;}
-    return PLZ_ROM_VIEW_NONE;
-}
 static void label(const PlzPaint*p,PlzRect r,int font,uint32_t c,const char*s){p->text(p->ctx,r,font,c,PLZ_TEXT_LEFT,s);}
 static void button(const PlzPaint*p,PlzRect r,uint32_t bg,uint32_t fg,const char*s){p->rect(p->ctx,r,12,bg);p->text(p->ctx,r,20,fg,PLZ_TEXT_CENTER,s);}
 /* Original graphic console silhouettes from primitives, not brand marks. */
@@ -282,8 +261,31 @@ static void game_card(const PlzPaint*p,PlzRect r,const Row*row,uint32_t surface,
  p->text(p->ctx,(PlzRect){r.x+10,r.y+190,r.w-20,32},18,fg,PLZ_TEXT_CENTER,card_status(e->status));
  if(row->favourite)p->text(p->ctx,(PlzRect){r.x+r.w-40,r.y+9,28,30},21,fg,PLZ_TEXT_CENTER,"★");
 }
+#include "showcase/console_rooms.h"
+static PlzRect item_rect(const PlzRomView*v,size_t i){return in_room(v)?shelf(v,i):v->folders?app_rect(i):v->grid?grid_rect(i):row_rect(i);}
+static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
+PlzRomViewAction plz_rom_view_touch(PlzRomView*v,int x,int y){
+    if(!v)return PLZ_ROM_VIEW_NONE;
+    if(hit(back,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_CANCEL);
+    if(hit(search,x,y))return PLZ_ROM_VIEW_SEARCH;
+    if(hit(refresh,x,y))return PLZ_ROM_VIEW_REFRESH;
+    if(hit(prev,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_PREV);
+    if(hit(next,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT);
+    if(!v->folders&&hit(layout_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_LAYOUT);
+    if(!v->folders&&hit(sort_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_SORT);
+    if(v->folders&&plz_rom_view_console_focus(v)!=PLZ_ROM_UNKNOWN){if(hit(remember_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE);if(hit(console_pin_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PIN);}
+    if(!v->folders&&plz_rom_view_selected(v)){
+        if(hit(in_room(v)?room_action(0):favourite,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE);
+        if(hit(in_room(v)?room_action(1):pin,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PIN);
+        if(hit(in_room(v)?room_action(2):link,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_LINK);
+    }
+    size_t selected=plz_rom_view_index(v),page=page_size(v),start=selected/page*page,n=plz_rom_view_count(v);
+    for(size_t i=0;i<page&&start+i<n;i++)if(hit(item_rect(v,i),x,y)){bool same=selected==start+i;choose(v,start+i);return same?plz_rom_view_command(v,PLZ_ROM_VIEW_OPEN):PLZ_ROM_VIEW_CHANGED;}
+    return PLZ_ROM_VIEW_NONE;
+}
 void plz_rom_view_paint(const PlzRomView*v,const PlzPaint*p,PlzStyle style,const PlzCustomColors*pal){
     if(!v||!p||!p->text||!p->rect)return;
+    if(in_room(v)){system_library(v,p);return;}
     uint32_t bg=plz_theme_color(style,pal,PLZ_BG),surface=plz_theme_color(style,pal,PLZ_SURFACE),fg=plz_theme_color(style,pal,PLZ_TEXT),accent=plz_theme_color(style,pal,PLZ_ACCENT);
     p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);label(p,(PlzRect){28,18,1200,52},34,fg,v->folders?"Emulators":v->query[0]?"ROM search results":category_name(v->category));
     char line[180];size_t n=plz_rom_view_count(v),selected=plz_rom_view_index(v),page=page_size(v),start=selected/page*page;

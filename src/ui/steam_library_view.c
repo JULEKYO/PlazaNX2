@@ -8,7 +8,8 @@
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
-#define PAGE 6u
+#include <time.h>
+#define PAGE 9u
 static unsigned char fold(unsigned char c){return c>='A'&&c<='Z'?(unsigned char)(c+32):c;}
 static bool contains(const char*s,const char*q){if(!*q)return true;for(;*s;s++){size_t i=0;while(q[i]&&s[i]&&fold((unsigned char)s[i])==fold((unsigned char)q[i]))i++;if(!q[i])return true;}return false;}
 static bool number(const unsigned char*s,size_t n,uint32_t*out,bool zero){
@@ -86,8 +87,10 @@ PlzSteamResult plz_steam_snapshot_load(const char*root,PlzSteamSnapshot*out){
  PlzSteamResult r=!ok?PLZ_STEAM_IO:plz_steam_snapshot_parse(bytes,len,out)?PLZ_STEAM_READY:PLZ_STEAM_INVALID;free(bytes);return r;
 }
 #include "icon_decode.h"
-/* One six-cover page. The worker owns its input and result until joined.
+#include "../../third_party/stb/stb_image.h"
+/* One nine-title page. The worker owns its input and result until joined.
    Scrolling changes only the desired IDs, never a buffer being decoded. */
+typedef struct {uint8_t rgba[460*215*4];unsigned w,h;} SteamBanner;
 struct PlzSteamArt {
  Thread thread;
  Mutex lock;
@@ -95,11 +98,26 @@ struct PlzSteamArt {
  char root[1024];
  uint32_t ids[PAGE];
  PlzIcon icons[PAGE];
+ SteamBanner wide[PAGE];
 };
-static void read_cover(const char*root,uint32_t id,PlzIcon*icon){
+/* Normalize the optional wide desktop cache image independently of portrait covers. */
+static void banner_decode(const uint8_t*data,size_t size,SteamBanner*out){
+ unsigned w,h;
+ if(!plz_icon_dimensions(data,size,&w,&h)||w<128||h<60||w<2*h||w*4>9*h)return;
+ int width,height,channels;
+ uint8_t*src=stbi_load_from_memory(data,(int)size,&width,&height,&channels,4);
+ if(!src)return;
+ if((unsigned)width==w&&(unsigned)height==h){
+  for(unsigned y=0;y<215;y++)for(unsigned x=0;x<460;x++)
+   memcpy(out->rgba+(y*460+x)*4,src+((y*h/215)*w+x*w/460)*4,4);
+  out->w=460;out->h=215;
+ }
+ stbi_image_free(src);
+}
+static void read_cover(const char*root,uint32_t id,PlzIcon*icon,SteamBanner*banner){
  char file[1200];struct stat before,opened,after;
  size_t len=strlen(root);
- int n=snprintf(file,sizeof file,"%s%sswitch/Plaza-NX2/steam-covers/%" PRIu32 ".jpg",root,root[len-1]=='/'?"":"/",id);
+ int n=snprintf(file,sizeof file,"%s%sswitch/Plaza-NX2/steam-covers/%" PRIu32 "%s.jpg",root,root[len-1]=='/'?"":"/",id,banner?"-wide":"");
  if(n<0||(size_t)n>=sizeof file)return;
  for(char*s=file+len+(root[len-1]=='/'?0:1);*s;s++)if(*s=='/'){
   *s=0;int err=plz_config_stat(file,&before);*s='/';
@@ -128,7 +146,9 @@ static void read_cover(const char*root,uint32_t id,PlzIcon*icon){
  }
  bool ok=at==size&&!fstat(fd,&after)&&same(&opened,&after);
  if(close(fd))ok=false;
- if(ok&&data[0]==0xff&&data[1]==0xd8)plz_icon_decode(data,size,icon);
+ if(ok&&data[0]==0xff&&data[1]==0xd8){
+  if(banner)banner_decode(data,size,banner);else plz_icon_decode(data,size,icon);
+ }
  free(data);
 }
 static void cover_work(void*ctx){
@@ -136,7 +156,8 @@ static void cover_work(void*ctx){
  for(unsigned i=0;i<PAGE&&a->ids[i];i++){
   mutexLock(&a->lock);bool stop=a->stop;mutexUnlock(&a->lock);
   if(stop)break;
-  read_cover(a->root,a->ids[i],&a->icons[i]);
+  read_cover(a->root,a->ids[i],&a->icons[i],NULL);
+  read_cover(a->root,a->ids[i],NULL,&a->wide[i]);
  }
  mutexLock(&a->lock);a->done=true;mutexUnlock(&a->lock);
 }
@@ -167,7 +188,7 @@ static void update_art(PlzSteamView*v){
  for(unsigned i=0;i<PAGE&&base+i<v->count;i++)ids[i]=v->snapshot->record[v->filtered[base+i]].appid;
  if(!memcmp(ids,a->ids,sizeof ids))return;
  memcpy(a->ids,ids,sizeof ids);
- for(unsigned i=0;i<PAGE;i++)a->icons[i].w=a->icons[i].h=0;
+ for(unsigned i=0;i<PAGE;i++)a->wide[i].w=a->wide[i].h=a->icons[i].w=a->icons[i].h=0;
  a->done=false;
  if(R_FAILED(threadCreate(&a->thread,cover_work,a,NULL,0x40000,0x2e,-2)))return;
  if(R_FAILED(threadStart(&a->thread))){threadClose(&a->thread);return;}
@@ -216,13 +237,25 @@ void plz_steam_view_command(PlzSteamView*v,PlzSteamCommand c){
  if(v->worker){if(c==PLZ_STEAM_BACK)v->cancelled=true;return;}
  if(v->keyboard){switch(c){case PLZ_STEAM_ACCEPT:key_accept(v);break;case PLZ_STEAM_BACK:case PLZ_STEAM_SEARCH:v->keyboard=false;break;case PLZ_STEAM_LEFT:v->key=(unsigned)movement(v->key,-1,41);break;case PLZ_STEAM_RIGHT:v->key=(unsigned)movement(v->key,1,41);break;case PLZ_STEAM_UP:v->key=(unsigned)movement(v->key,-7,41);break;case PLZ_STEAM_DOWN:v->key=(unsigned)movement(v->key,7,41);break;default:break;}return;}
  if(v->detail){if(c==PLZ_STEAM_BACK||c==PLZ_STEAM_ACCEPT)v->detail=false;return;}
- switch(c){case PLZ_STEAM_LINK_HELP:v->official_help=true;break;case PLZ_STEAM_BACK:plz_steam_view_close(v);break;case PLZ_STEAM_REFRESH:reload(v);break;case PLZ_STEAM_SEARCH:if(v->snapshot){v->keyboard=true;v->key=0;}break;case PLZ_STEAM_CATEGORY:v->category=(v->category+1)%6;filter(v);break;case PLZ_STEAM_ACCEPT:if(v->count)v->detail=true;else if(v->result!=PLZ_STEAM_READY)reload(v);break;case PLZ_STEAM_UP:v->selected=movement(v->selected,-(int)PAGE,v->count);break;case PLZ_STEAM_DOWN:v->selected=movement(v->selected,PAGE,v->count);break;case PLZ_STEAM_LEFT:v->selected=movement(v->selected,-1,v->count);break;case PLZ_STEAM_RIGHT:v->selected=movement(v->selected,1,v->count);break;case PLZ_STEAM_PREV:v->selected=movement(v->selected,-(int)PAGE,v->count);break;case PLZ_STEAM_NEXT:v->selected=movement(v->selected,PAGE,v->count);break;default:break;}
+ switch(c){case PLZ_STEAM_LINK_HELP:v->official_help=true;break;case PLZ_STEAM_BACK:plz_steam_view_close(v);break;case PLZ_STEAM_REFRESH:reload(v);break;case PLZ_STEAM_SEARCH:if(v->snapshot){v->keyboard=true;v->key=0;}break;case PLZ_STEAM_CATEGORY:v->category=(v->category+1)%6;filter(v);break;case PLZ_STEAM_ACCEPT:if(v->count)v->detail=true;else if(v->result!=PLZ_STEAM_READY)reload(v);break;case PLZ_STEAM_UP:v->selected=movement(v->selected,-5,v->count);break;case PLZ_STEAM_DOWN:v->selected=movement(v->selected,5,v->count);break;case PLZ_STEAM_LEFT:v->selected=movement(v->selected,-1,v->count);break;case PLZ_STEAM_RIGHT:v->selected=movement(v->selected,1,v->count);break;case PLZ_STEAM_PREV:v->selected=movement(v->selected,-(int)PAGE,v->count);break;case PLZ_STEAM_NEXT:v->selected=movement(v->selected,PAGE,v->count);break;default:break;}
 }
-static PlzRect box(unsigned j){return (PlzRect){60+(int)j*196,201,180,270};}
-static PlzRect cat(unsigned j){return (PlzRect){58+(int)j*139,102,134,48};}
+static PlzRect box(unsigned j){
+ if(!j)return (PlzRect){48,90,522,244};
+ if(j<5)return (PlzRect){583+(int)(j-1)*165,93,157,236};
+ return (PlzRect){48+299*(int)(j-5),478,286,162};
+}
+static PlzRect cat(unsigned j){return (PlzRect){315+(int)j*110,401,106,38};}
 static PlzRect keybox(unsigned j){return (PlzRect){60+(int)(j%7)*167,293+(int)(j/7)*55,155,47};}
-static const PlzRect back={1100,653,140,51},refresh={45,653,182,51},help={238,653,222,51},
- search={797,23,425,54},prev={954,103,63,46},next={1156,103,64,46};
+static const PlzRect back={1122,667,150,51},refresh={710,667,151,51},help={238,667,203,51},
+ search={930,4,125,48},prev={478,667,87,51},next={569,667,110,51},menu={20,667,193,51},accept={882,667,230,51};
+static size_t available(const PlzSteamView*v){
+ size_t n=v->count-v->selected/PAGE*PAGE;
+ return n<PAGE?n:PAGE;
+}
+static size_t carousel(const PlzSteamView*v,unsigned offset){
+ size_t start=v->selected/PAGE*PAGE;
+ return start+(v->selected-start+offset)%available(v);
+}
 static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
 void plz_steam_view_touch(PlzSteamView*v,int x,int y){
  if(!v||!v->active)return;
@@ -230,12 +263,21 @@ void plz_steam_view_touch(PlzSteamView*v,int x,int y){
  if(hit(back,x,y)){plz_steam_view_command(v,PLZ_STEAM_BACK);return;}
  if(v->worker||v->detail)return;
  if(v->keyboard){for(unsigned j=0;j<41;j++)if(hit(keybox(j),x,y)){v->key=j;key_accept(v);return;}return;}
+ if(v->snapshot&&hit(accept,x,y)){plz_steam_view_command(v,PLZ_STEAM_ACCEPT);return;}
+ if(hit(menu,x,y)&&v->snapshot){plz_steam_view_command(v,PLZ_STEAM_CATEGORY);return;}
  if(hit(help,x,y)){v->official_help=true;return;}
  if(hit(refresh,x,y)){reload(v);return;}
  if(hit(search,x,y)){plz_steam_view_command(v,PLZ_STEAM_SEARCH);return;}
  for(unsigned j=0;j<6;j++)if(hit(cat(j),x,y)){v->category=j;filter(v);return;}
  if(hit(prev,x,y)){plz_steam_view_command(v,PLZ_STEAM_PREV);return;}if(hit(next,x,y)){plz_steam_view_command(v,PLZ_STEAM_NEXT);return;}
- size_t start=v->selected/PAGE*PAGE;for(unsigned i=0;i<PAGE&&start+i<v->count;i++)if(hit(box(i),x,y)){v->selected=start+i;v->detail=true;return;}
+ if(!v->snapshot)return;
+ if(v->count&&available(v)<=5){
+  const PlzSteamCommand actions[]={PLZ_STEAM_SEARCH,PLZ_STEAM_REFRESH,PLZ_STEAM_LINK_HELP,PLZ_STEAM_ACCEPT};
+  for(unsigned i=0;i<4;i++)if(y<598&&hit(box(5+i),x,y)){plz_steam_view_command(v,actions[i]);return;}
+ }
+ for(unsigned i=0;i<available(v);i++)if(hit(box(i),x,y)){
+  v->selected=carousel(v,i);v->detail=i==0;return;
+ }
 }
 #include "showcase/deck.inc"
 #include "showcase/paint.h"
@@ -273,22 +315,122 @@ static void poster(const PlzSteamView*v,const PlzPaint*p,const PlzSteamRecord*r,
  char id[30];snprintf(id,sizeof id,"AppID %" PRIu32,r->appid);
  type(p,x+14,y+q.h-46,q.w-24,30,16,0xc0d3e2,id);
 }
+/* Image dimensions stay bounded, and the worker only reads the visible page. */
+static const SteamBanner*wide(const PlzSteamView*v,uint32_t id){
+ const PlzSteamArt*a=v->art;
+ if(a&&!a->running)for(unsigned i=0;i<PAGE;i++)if(a->ids[i]==id&&a->wide[i].w)return &a->wide[i];
+ return NULL;
+}
+static void landscape(const PlzSteamView*v,const PlzPaint*p,const PlzSteamRecord*r,PlzRect q,bool focus){
+ const SteamBanner*w=wide(v,r->appid);const PlzIcon*im=cover(v,r->appid);
+ int h=q.w*215/460;
+ if(focus){
+  fill(p,q.x-4,q.y-4,q.w+8,h+8,2,0xe7f5ff);
+  fill(p,q.x-2,q.y-2,q.w+4,h+4,0,0x0b121e);
+ }
+ if(w&&p->image){
+  p->image(p->ctx,(PlzRect){q.x,q.y,q.w,h},0,w->rgba,w->w,w->h);
+ }else{
+  unsigned col=tint(v,r);
+  wash(p,q.x,q.y,q.w,h,col,0x0e1a2b);
+  int margin=14;
+  if(im&&p->image){
+   p->image(p->ctx,(PlzRect){q.x,q.y,h*2/3,h},0,im->rgba,im->w,im->h);
+   margin+=h*2/3;
+  }
+  type(p,q.x+margin,q.y+h/2-26,q.w-margin-12,50,focus?29:19,0xffffff,r->title);
+ }
+ if(focus){
+  fill(p,q.x+q.w-42,q.y+h-36,34,29,6,0x101923);
+  symbol(p,ART_DEVICE_GAMEPAD_2,q.x+q.w-38,q.y+h-34,26,0xffffff);
+ }else{
+  fill(p,q.x,q.y+h,q.w,q.h-h,0,0x263645);
+  type(p,q.x+10,q.y+h,q.w-20,q.h-h,16,0xe2ebf5,r->title);
+ }
+}
+static void big_picture(const PlzSteamView*v,const PlzPaint*p,const PlzSteamRecord*item){
+ const unsigned white=0xf5f9ff,grey=0xc6d4df,ink=0x0a1018;
+ char b[160];
+ const SteamBanner*art=item?wide(v,item->appid):NULL;
+ fill(p,0,0,1280,720,0,0x192735);
+ if(art&&p->image&&art->w&&art->h){
+  /* Small, dimmed copy behind the rail. The image callback scales it. */
+  static unsigned char backdrop[64*20*4];
+  for(unsigned y=0;y<20;y++)for(unsigned x=0;x<64;x++){
+   const unsigned char*s=art->rgba+4*((y*art->h/20)*art->w+x*art->w/64);
+   unsigned a=y<8?26:((20-y)*26/12);
+   unsigned c=shade(0x192735,((unsigned)s[0]<<16)|((unsigned)s[1]<<8)|s[2],a);
+   unsigned char*d=backdrop+4*(y*64+x);d[0]=c>>16;d[1]=c>>8;d[2]=c;d[3]=255;
+  }
+  p->image(p->ctx,(PlzRect){0,0,1280,400},0,backdrop,64,20);
+ }
+ type(p,48,35,819,40,26,white,*v->query?v->query:"Your Games");
+ symbol(p,ART_SEARCH,1006,16,23,white);
+ symbol(p,ART_DEVICE_DESKTOP,1055,16,24,grey);
+ struct tm local;time_t now=time(NULL);
+ if(now!=(time_t)-1&&localtime_r(&now,&local))strftime(b,sizeof b,"%H:%M",&local);
+ else strcpy(b,"--:--");
+ center(p,(PlzRect){1088,7,90,40},20,white,b);
+ symbol(p,ART_BRAND_STEAM,1190,9,37,white);
+ if(item){
+  landscape(v,p,item,box(0),true);
+  for(unsigned j=1;j<available(v);j++){
+   const PlzSteamRecord*r=&v->snapshot->record[v->filtered[carousel(v,j)]];
+   if(j<5)poster(v,p,r,box(j),false);
+   else landscape(v,p,r,box(j),false);
+  }
+  type(p,48,341,1065,32,23,white,item->title);
+  snprintf(b,sizeof b,"PC LIBRARY    /    %.10s    /    APPID %" PRIu32,v->snapshot->exported_utc,item->appid);
+  type(p,49,372,890,23,14,grey,b);
+  snprintf(b,sizeof b,"%zu / %zu",v->selected+1,v->count);
+  p->text(p->ctx,(PlzRect){1040,344,195,34},17,grey,PLZ_TEXT_RIGHT,b);
+  if(available(v)>5)type(p,48,449,530,24,15,0xabc7da,"MORE FROM YOUR LIBRARY");
+ }else{
+  center(p,(PlzRect){60,177,1160,71},33,white,"No matching titles");
+  center(p,(PlzRect){60,256,1160,52},21,grey,"Y   Edit search         -   Change group");
+ }
+ for(unsigned i=0;i<6;i++){
+  PlzRect t=cat(i);bool on=i==v->category;
+  if(on)p->rect(p->ctx,t,20,0x405264);
+  center(p,t,16,on?white:grey,cats[i]);
+ }
+ if(item&&available(v)<=5){
+  const char*actions[]={"Search library","Reload export","Sign-in help","Game details"};
+  for(unsigned j=0;j<4;j++){
+   PlzRect q=box(5+j);
+   fill(p,q.x,q.y,q.w,120,5,0x243849);
+   const unsigned glyphs4[]={ART_SEARCH,ART_FILE_IMPORT,ART_BRAND_STEAM,ART_DEVICE_GAMEPAD_2};
+   symbol(p,glyphs4[j],q.x+q.w/2-19,q.y+19,38,0xc0dfef);
+   center(p,(PlzRect){q.x,q.y+67,q.w,36},20,white,actions[j]);
+  }
+ }
+ fill(p,0,666,1280,54,0,0x06090e);
+ fill(p,36,679,92,28,14,white);
+ center(p,(PlzRect){36,679,92,28},16,ink,"STEAM");
+ type(p,139,673,84,38,16,white,"FILTER");
+ center(p,help,16,grey,"+   SIGN-IN HELP");
+ center(p,prev,16,grey,"L  PREV");center(p,next,16,grey,"R  NEXT");
+ cue(p,719,678,151,"X","RELOAD",white,ink,white);
+ cue(p,933,678,155,"A","SELECT",white,ink,white);
+ cue(p,1126,678,149,"B","BACK",white,ink,white);
+}
+
 void plz_steam_view_paint(const PlzSteamView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  if(!v||!v->active||!p||!p->text||!p->rect)return;
  if(v->official_help){plz_login_page_paint(p,true,st,pal);return;}
  const unsigned ink=0x101925,white=0xf5f9ff,grey=0xb6c9d8,blue=0x86d6ff;
  const PlzSteamRecord*item=v->snapshot&&v->selected<v->count?&v->snapshot->record[v->filtered[v->selected]]:NULL;
- char b[192];size_t first=v->selected/PAGE*PAGE;
+ if(v->snapshot&&!v->keyboard&&!v->detail){big_picture(v,p,item);return;}
+ char b[192];
  unsigned accent=tint(v,item);
  wash(p,0,0,1280,470,accent,ink);
  fill(p,0,470,1280,250,0,ink);
- fill(p,57,27,45,45,23,white);
- symbol(p,ART_BRAND_STEAM,58,28,43,ink);
+ symbol(p,ART_BRAND_STEAM,58,28,43,white);
  type(p,119,19,129,58,29,white,"STEAM");
  fill(p,252,31,1,35,0,grey);
  type(p,274,19,414,58,30,white,"Library");
  if(v->snapshot&&!v->detail){
-  p->rect(p->ctx,search,5,v->keyboard?white:0x17293b);
+  fill(p,797,23,425,54,5,white);
   symbol(p,ART_SEARCH,813,37,26,v->keyboard?ink:grey);
   type(p,856,26,349,47,20,v->keyboard?ink:white,*v->query?v->query:"Y    Search title or AppID");
  }
@@ -310,29 +452,6 @@ void plz_steam_view_paint(const PlzSteamView*v,const PlzPaint*p,PlzStyle st,cons
   type(p,395,380,810,39,22,white,"This title appears in your local PC export.");
   type(p,395,426,810,39,20,grey,"Installation and ownership may have changed.");
   type(p,395,469,810,39,20,grey,"This view cannot launch or stream PC games.");
- }else if(v->snapshot){
-  for(unsigned i=0;i<6;i++){
-   PlzRect t=cat(i);bool on=i==v->category;
-   if(on)p->rect(p->ctx,t,24,white);
-   center(p,t,20,on?ink:white,cats[i]);
-  }
-  center(p,prev,19,white,"L");center(p,next,19,white,"R");
-  fill(p,968,145,35,2,0,grey);fill(p,1170,145,35,2,0,grey);
-  snprintf(b,sizeof b,"%zu / %zu",v->count?first/PAGE+1:0,(v->count+PAGE-1)/PAGE);
-  center(p,(PlzRect){1017,102,139,48},20,grey,b);
-  if(item){
-   for(size_t i=0;i<PAGE&&first+i<v->count;i++)
-    poster(v,p,&v->snapshot->record[v->filtered[first+i]],box(i),first+i==v->selected);
-   type(p,55,499,1000,60,39,white,item->title);
-   snprintf(b,sizeof b,"%zu of %zu",v->selected+1,v->count);
-   p->text(p->ctx,(PlzRect){1055,509,166,43},21,grey,PLZ_TEXT_RIGHT,b);
-   symbol(p,ART_DEVICE_DESKTOP,59,573,25,blue);
-   snprintf(b,sizeof b,"PC export    /    %.10s    /    AppID %" PRIu32,v->snapshot->exported_utc,item->appid);
-   type(p,97,564,1010,44,19,grey,b);
-  }else{
-   center(p,(PlzRect){60,296,1160,71},33,white,*v->query?"No matching titles":"No titles in this group");
-   center(p,(PlzRect){60,380,1160,52},21,grey,"Y   Edit search         -   Change group");
-  }
  }else{
   const char*state=v->worker?(v->cancelled?"Closing library...":"Reading PC library..."):
    v->result==PLZ_STEAM_MISSING?"Export file missing":v->result==PLZ_STEAM_INVALID?"Invalid export file":
@@ -345,11 +464,11 @@ void plz_steam_view_paint(const PlzSteamView*v,const PlzPaint*p,PlzStyle st,cons
  }
  fill(p,0,640,1280,80,0,0x09111a);
  if(!v->detail&&!v->keyboard&&!v->worker){
-  cue(p,56,664,177,"X",v->snapshot?"Reload":"Load export",white,ink,white);
-  cue(p,247,664,247,"+","Sign-in help",white,ink,white);
+  cue(p,718,672,183,"X",v->snapshot?"Reload":"Load export",white,ink,white);
+  cue(p,247,672,247,"+","Sign-in help",white,ink,white);
   if(v->snapshot)cue(p,469,664,210,"-","Title group",white,ink,white);
  }
  if(v->keyboard)cue(p,56,664,229,"Y","Hide keyboard",white,ink,white);
  if((item&&!v->detail)||v->keyboard)cue(p,953,664,156,"A",v->keyboard?"Type":"Details",white,ink,white);
- cue(p,1120,664,136,"B","Back",white,ink,white);
+ cue(p,1124,672,136,"B","Back",white,ink,white);
 }

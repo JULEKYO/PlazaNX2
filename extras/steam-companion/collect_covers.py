@@ -1,4 +1,4 @@
-"""Copy compatible local library portraits for an existing Plaza export."""
+"""Copy compatible local library portraits and banners for an existing Plaza export."""
 import argparse
 from pathlib import Path
 import re
@@ -45,10 +45,7 @@ def collect(tsv, cache):
     out.mkdir(exist_ok=True)
     total = 0
     for app in ids:
-        dest = out / (app + '.jpg')
-        if dest.exists() or dest.is_symlink():
-            continue
-        candidates = [cache / (app + '_library_600x900.jpg')]
+        candidates = [cache / (app + '_library_600x900.jpg'), cache / (app + '_header.jpg')]
         folder = cache / app
         if not folder.is_symlink() and folder.is_dir():
             candidates.extend(sorted(folder.glob('*.jpg')))
@@ -58,12 +55,19 @@ def collect(tsv, cache):
             with path.open('rb') as f:
                 data = f.read(CAP + 1)
             w, h = dimensions(data) or (0, 0)
-            if len(data) > CAP or not 0 < w < h <= 1024 or w * 3 != h * 2:
+            if len(data) > CAP or not (0 < w <= 1024 and 0 < h <= 1024):
+                continue
+            if w * 3 == h * 2:
+                dest = out / (app + '.jpg')
+            elif 2 * h <= w <= 2.25 * h and w >= 128 and h >= 60:
+                dest = out / (app + '-wide.jpg')
+            else:
+                continue
+            if dest.exists() or dest.is_symlink():
                 continue
             with dest.open('xb') as f:
                 f.write(data)
             total += 1
-            break
     return total
 
 

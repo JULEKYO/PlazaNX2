@@ -8,9 +8,11 @@ Cropped, rotated, lit and placed on a gradient for this interface.
 
 Interface and Home symbols from Tabler Icons, outline set
 https://github.com/tabler/tabler-icons/tree/c85b1d2a4cb0ec82b50c72473d04876f6dcffe42/icons/outline
-brand-steam, history, building-store, search, device-desktop, file-import,
+history, building-store, search, device-desktop, file-import,
 device-gamepad-2, apps, palette, music, code, cpu, license, device-nintendo,
 tools. Rasterized to 4-bit alpha masks. Trademarks belong to their owners.
+Steam symbol from Simple Icons (https://github.com/simple-icons/simple-icons/blob/develop/icons/steam.svg).
+Steam and the Steam logo are trademarks of Valve Corporation.
 Plaza is independent and unaffiliated with Valve and Nintendo.
 
 MIT License
