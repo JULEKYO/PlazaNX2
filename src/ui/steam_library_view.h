@@ -16,12 +16,12 @@ bool plz_steam_snapshot_parse(const unsigned char*,size_t,PlzSteamSnapshot*);
 PlzSteamResult plz_steam_snapshot_load(const char*,PlzSteamSnapshot*);
 typedef struct PlzSteamWorker PlzSteamWorker;
 typedef struct {
- bool active,keyboard,detail,cancelled;
+ bool active,keyboard,detail,cancelled,official_help;
  char root[1024],query[80];
  PlzSteamResult result;PlzSteamWorker*worker;PlzSteamSnapshot*snapshot;
  unsigned category,key;size_t selected,count,filtered[PLZ_STEAM_MAX_RECORDS];
 } PlzSteamView;
-typedef enum {PLZ_STEAM_NONE,PLZ_STEAM_UP,PLZ_STEAM_DOWN,PLZ_STEAM_LEFT,PLZ_STEAM_RIGHT,PLZ_STEAM_PREV,PLZ_STEAM_NEXT,PLZ_STEAM_ACCEPT,PLZ_STEAM_BACK,PLZ_STEAM_REFRESH,PLZ_STEAM_SEARCH,PLZ_STEAM_CATEGORY} PlzSteamCommand;
+typedef enum {PLZ_STEAM_NONE,PLZ_STEAM_UP,PLZ_STEAM_DOWN,PLZ_STEAM_LEFT,PLZ_STEAM_RIGHT,PLZ_STEAM_PREV,PLZ_STEAM_NEXT,PLZ_STEAM_ACCEPT,PLZ_STEAM_BACK,PLZ_STEAM_REFRESH,PLZ_STEAM_SEARCH,PLZ_STEAM_CATEGORY,PLZ_STEAM_LINK_HELP} PlzSteamCommand;
 bool plz_steam_view_open(PlzSteamView*,const char*);
 void plz_steam_view_close(PlzSteamView*);
 void plz_steam_view_tick(PlzSteamView*);

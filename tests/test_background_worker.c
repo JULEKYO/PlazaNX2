@@ -39,6 +39,9 @@ bool plz_background_load(PlzBackground*b,const char*path,unsigned width,unsigned
  if(!color)return false;
  size_t n=(size_t)width*height*4;uint8_t*p=malloc(n);assert(p);memset(p,(int)color,n);*b=(PlzBackground){p,width,height};return true;
 }
+bool plz_background_load_inbox(PlzBackground*b,const char*root,unsigned slot,unsigned w,unsigned h){
+ (void)b;(void)root;(void)slot;(void)w;(void)h;return false;
+}
 static PlzBackgroundWorkerStatus wait_state(PlzBackgroundWorker*w,PlzBackgroundWorkerState state){
  for(unsigned i=0;i<500;i++){PlzBackgroundWorkerStatus s=plz_background_worker_status(w);assert(s.cached_count<=2&&s.cached_bytes<=PLZ_BACKGROUND_CACHE_BYTES);if(s.state==state)return s;sleep_ns(2000000);}
  PlzBackgroundWorkerStatus s=plz_background_worker_status(w);fprintf(stderr,"worker timeout: wanted=%d actual=%d generation=%llu rejected=%d\n",(int)state,(int)s.state,(unsigned long long)s.generation,(int)s.rejected_candidate);assert(!"worker timeout");return(PlzBackgroundWorkerStatus){0};

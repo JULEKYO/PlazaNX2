@@ -77,7 +77,44 @@ int main(void){
     PlzRomPreferences*empty=plz_rom_preferences_new();PlzRomView*deferred=plz_rom_view_new(c,empty);
     CHECK(deferred&&plz_rom_view_console_focus(deferred)==PLZ_ROM_UNKNOWN);
     CHECK(plz_rom_view_rebind(deferred,c,p,st)&&plz_rom_view_console_focus(deferred)==PLZ_ROM_NES);
-    plz_rom_view_free(deferred);plz_rom_preferences_free(empty);plz_rom_view_free(restored);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_DOWN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_console_focus(restored)==PLZ_ROM_SNES);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_PIN)==PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED);
+    CHECK(plz_rom_view_console_focus(restored)==PLZ_ROM_SNES&&plz_rom_view_index(restored)==3&&plz_rom_view_console_pinned(restored,PLZ_ROM_SNES));
+    CHECK(plz_rom_view_touch(restored,920,540)==PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED);
+    CHECK(plz_rom_view_console_focus(restored)==PLZ_ROM_SNES&&plz_rom_view_index(restored)==4&&!plz_rom_view_console_pinned(restored,PLZ_ROM_SNES));
+    CHECK(plz_rom_view_touch(restored,920,540)==PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_DOWN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_console_focus(restored)==PLZ_ROM_NES);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_PIN)==PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED);
+    CHECK(plz_rom_view_console_focus(restored)==PLZ_ROM_NES&&plz_rom_view_index(restored)==3&&plz_rom_view_console_pinned(restored,PLZ_ROM_SNES)&&plz_rom_view_console_pinned(restored,PLZ_ROM_NES));
+    CHECK(plz_rom_view_count(restored)==PLZ_ROM_SYSTEM_COUNT+3);
+    for(int style=PLZ_WII;style<PLZ_STYLE_COUNT;style++)plz_rom_view_paint(restored,&paint,(PlzStyle)style,NULL);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_count(restored)==50);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_CANCEL)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_DOWN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_console_focus(restored)==PLZ_ROM_SNES);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_count(restored)==0);
+    plz_rom_view_show_apps(restored);
+    /* Refreshing a committed preference snapshot must update category
+       totals and sorted rows together, retaining the selected identity
+       when favorites reorder a large page. */
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_PAGE_NEXT)==PLZ_ROM_VIEW_CHANGED);
+    const PlzRomEntry*chosen=plz_rom_view_selected(restored);CHECK(chosen!=NULL);
+    char selected_id[PLZ_ROM_ID_CAP];memcpy(selected_id,chosen->id,sizeof selected_id);
+    PlzRomPreferences*updated=plz_rom_preferences_clone(p);CHECK(updated!=NULL);
+    CHECK(plz_rom_preference_favourite(updated,selected_id,true)==PLZ_ROM_PREF_OK);
+    CHECK(plz_rom_preference_pin(updated,selected_id,true)==PLZ_ROM_PREF_OK);
+    CHECK(plz_rom_view_rebind(restored,c,updated,st));
+    CHECK(plz_rom_view_index(restored)==0&&plz_rom_view_count(restored)==50);
+    CHECK(!strcmp(plz_rom_view_selected(restored)->id,selected_id));
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_CANCEL)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_UP)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_count(restored)==1);
+    CHECK(!strcmp(plz_rom_view_selected(restored)->id,selected_id));
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_CANCEL)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_UP)==PLZ_ROM_VIEW_CHANGED);
+    CHECK(plz_rom_view_command(restored,PLZ_ROM_VIEW_OPEN)==PLZ_ROM_VIEW_CHANGED&&plz_rom_view_count(restored)==1);
+    CHECK(!strcmp(plz_rom_view_selected(restored)->id,selected_id));
+    plz_rom_view_free(deferred);plz_rom_preferences_free(empty);plz_rom_view_free(restored);plz_rom_preferences_free(updated);
     plz_rom_view_free(v);plz_rom_preferences_free(p);plz_rom_catalog_free(c);
     printf("ROM view: %u assertions, %u bounded rectangles, %u bounded labels, six theme paints\n",checks,rects,labels);return 0;
 }

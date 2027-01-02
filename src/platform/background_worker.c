@@ -14,7 +14,7 @@
 #define CUSTOM_CAP 256u
 #define MAX_DIM 2048u
 #define NO_SLOT (-1)
-typedef struct {PlzStyle style;bool custom;unsigned width,height;char relative[CUSTOM_CAP];} Key;
+typedef struct {PlzStyle style;bool custom,strict;unsigned inbox,width,height;char relative[CUSTOM_CAP];} Key;
 typedef struct {Key key;PlzBackground bg;uint64_t used;bool valid;PlzBackgroundSource source;bool rejected;} Slot;
 struct PlzBackgroundWorker {
  Thread thread;Mutex lock;PlzWorkerSignal wake;bool stop,pending;Key desired;
@@ -24,7 +24,7 @@ struct PlzBackgroundWorker {
  Slot slots[PLZ_BACKGROUND_CACHE_SLOTS];
 };
 static bool string_copy(char*out,size_t cap,const char*s){if(!s||!*s||strlen(s)>=cap)return false;strcpy(out,s);return true;}
-static bool equal(Key a,Key b){return a.style==b.style&&a.custom==b.custom&&a.width==b.width&&a.height==b.height&&!strcmp(a.relative,b.relative);}
+static bool equal(Key a,Key b){return a.style==b.style&&a.custom==b.custom&&a.strict==b.strict&&a.inbox==b.inbox&&a.width==b.width&&a.height==b.height&&!strcmp(a.relative,b.relative);}
 static bool suffix(const char*path,const char*end){size_t n=strlen(path),m=strlen(end);if(n<m)return false;for(size_t i=0;i<m;i++){char a=path[n-m+i],b=end[i];if(a>='A'&&a<='Z')a=(char)(a-'A'+'a');if(a!=b)return false;}return true;}
 static bool relative_ok(const char*p){
  if(!p||!*p||*p=='/'||strlen(p)>=CUSTOM_CAP)return false;
@@ -58,6 +58,10 @@ static bool decode(PlzBackgroundWorker*w,PlzBackground*b,Key key,uint64_t gen,Pl
  static const char*styles[]={"Wii","DS","3DS","WiiU","Switch","Switch2"};
  static const char*exts[]={"png","jpg","jpeg"};
  const char*roots[3]={key.custom?"Custom":NULL,styles[key.style],NULL};
+ if(key.inbox&&!stale(w,gen)){
+  if(plz_background_load_inbox(b,w->root,key.inbox,key.width,key.height)){*source=PLZ_BG_SOURCE_EXPLICIT;return true;}
+  *rejected=true;if(key.strict)return false;
+ }
  if(*key.relative&&!stale(w,gen)&&load_relative(w,b,key,key.relative,rejected)){*source=PLZ_BG_SOURCE_EXPLICIT;return true;}
  for(unsigned i=0;i<3;i++){
   if(i==0&&!roots[i])continue;
@@ -102,10 +106,10 @@ PlzBackgroundWorker *plz_background_worker_open(const char*root,const char*legac
  if(R_FAILED(plz_worker_create(&w->thread,worker_main,w,0x20000,0x2e,PLZ_WORKER_WALLPAPER))&&R_FAILED(plz_worker_create(&w->thread,worker_main,w,0x20000,0x2d,PLZ_WORKER_WALLPAPER))){plz_worker_signal_drop(&w->wake);free(w);return NULL;}
  if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);plz_worker_signal_drop(&w->wake);free(w);return NULL;}return w;
 }
-bool plz_background_worker_request(PlzBackgroundWorker*w,PlzStyle style,bool custom,const char*relative,unsigned width,unsigned height,bool force){
+static bool request(PlzBackgroundWorker*w,PlzStyle style,bool custom,const char*relative,unsigned inbox,bool strict,unsigned width,unsigned height,bool force){
  if(!w)return false;
- Key k={.style=style,.custom=custom,.width=width,.height=height};
- bool valid=(unsigned)style<PLZ_STYLE_COUNT&&width&&height&&width<=MAX_DIM&&height<=MAX_DIM&&(!relative||(custom&&relative_ok(relative)));
+ Key k={.style=style,.custom=custom,.inbox=inbox,.strict=strict,.width=width,.height=height};
+ bool valid=(unsigned)style<PLZ_STYLE_COUNT&&width&&height&&width<=MAX_DIM&&height<=MAX_DIM&&inbox<=PLZ_WALLPAPER_SLOTS&&(!strict||inbox)&&(!relative||(!inbox&&custom&&relative_ok(relative)));
  if(valid&&relative)strcpy(k.relative,relative);
  mutexLock(&w->lock);
  if(!valid){next_generation(w);w->pending=false;w->bound=NO_SLOT;w->hit=false;w->source=PLZ_BG_SOURCE_NONE;w->rejected=false;w->state=PLZ_BG_WORKER_INVALID;mutexUnlock(&w->lock);return false;}
@@ -118,6 +122,8 @@ bool plz_background_worker_request(PlzBackgroundWorker*w,PlzStyle style,bool cus
  else{w->state=PLZ_BG_WORKER_LOADING;w->pending=true;plz_worker_signal_notify(&w->wake);}
  mutexUnlock(&w->lock);return true;
 }
+bool plz_background_worker_request(PlzBackgroundWorker*w,PlzStyle style,bool custom,const char*relative,unsigned width,unsigned height,bool force){return request(w,style,custom,relative,0,false,width,height,force);}
+bool plz_background_worker_inbox(PlzBackgroundWorker*w,PlzStyle style,bool custom,unsigned slot,bool strict,unsigned width,unsigned height,bool force){return request(w,style,custom,NULL,slot,strict,width,height,force);}
 PlzBackground plz_background_worker_get(PlzBackgroundWorker*w){
  if(!w)return(PlzBackground){0};
  mutexLock(&w->lock);PlzBackground b=w->bound>=0?w->slots[w->bound].bg:(PlzBackground){0};mutexUnlock(&w->lock);return b;

@@ -1,15 +1,17 @@
 /* SPDX-License-Identifier: ISC */
 #include "local_player_view.h"
+#include "official_login_qr.h"
 #include <stdio.h>
 #include <string.h>
-#define BUTTONS 19u
+#define BUTTONS 20u
+#define ACCOUNT_HELP_BUTTON 19u
 #define SOURCE_BUTTON 15u
 #define SEARCH_BUTTON 16u
 #define SORT_BUTTON 17u
 #define IMPORT_BUTTON 18u
 static const char*const keys[]={"A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9","Space","-","Clear","Back","Done"};
-static const char*labels[BUTTONS]={"Pause / Resume","Previous","Next","Seek -10 s","Seek +10 s","Repeat","Shuffle","Stop","Volume -","Volume +","Refresh","Back","Add to playlist","Move up","Move down","Music source","Search tracks","Sort view","Import M3U"};
-static PlzRect box(unsigned i){if(i==IMPORT_BUTTON)return(PlzRect){640,24,246,40};if(i==SORT_BUTTON)return(PlzRect){906,24,322,40};if(i==SEARCH_BUTTON)return(PlzRect){640,72,246,37};if(i==SOURCE_BUTTON)return (PlzRect){906,72,322,37};return (PlzRect){655+(int)(i%3)*190,310+(int)(i/3)*68,180,60};}
+static const char*labels[BUTTONS]={"Pause / Resume","Previous","Next","Seek -10 s","Seek +10 s","Repeat","Shuffle","Stop","Volume -","Volume +","Refresh","Back","Add to playlist","Move up","Move down","Music source","Search tracks","Sort view","Import M3U","Official Spotify sign-in page"};
+static PlzRect box(unsigned i){if(i==ACCOUNT_HELP_BUTTON)return(PlzRect){885,650,343,54};if(i==IMPORT_BUTTON)return(PlzRect){640,24,246,40};if(i==SORT_BUTTON)return(PlzRect){906,24,322,40};if(i==SEARCH_BUTTON)return(PlzRect){640,72,246,37};if(i==SOURCE_BUTTON)return (PlzRect){906,72,322,37};return (PlzRect){655+(int)(i%3)*190,310+(int)(i/3)*68,180,60};}
 static PlzRect track_box(size_t i){return (PlzRect){48,115+(int)i*78,572,70};}
 static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
 void plz_local_view_open(PlzLocalView*v){if(v)memset(v,0,sizeof *v);}
@@ -43,6 +45,7 @@ static PlzPlayerAction control(PlzLocalView*v,unsigned i,const PlzLocalDeviceSna
  if(i==8||i==9)return (PlzPlayerAction){.kind=PLZ_PLAYER_VOLUME,.volume_delta=i==8?-5:5};
  if(i==10)return (PlzPlayerAction){.kind=PLZ_PLAYER_REFRESH};
  if(i==11)return (PlzPlayerAction){.kind=PLZ_PLAYER_BACK};
+ if(i==ACCOUNT_HELP_BUTTON){v->official_help=true;return (PlzPlayerAction){0};}
  if(i==IMPORT_BUTTON){
   v->import_selected=0;v->browse.import_first=0;
   return(PlzPlayerAction){.kind=PLZ_PLAYER_COMMAND,.command={.kind=PLZ_LOCAL_CMD_IMPORT_LIST,.catalog_generation=s->generation}};
@@ -92,6 +95,7 @@ static PlzPlayerAction import_command(PlzLocalView*v,const PlzLocalDeviceSnapsho
 PlzPlayerAction plz_local_view_command(PlzLocalView*v,const PlzLocalDeviceSnapshot*s,int dx,int dy,int page,bool open,bool back){
  if(!v||!s)return (PlzPlayerAction){0};
  plz_local_view_sync(v,s);
+ if(v->official_help){if(back)v->official_help=false;return (PlzPlayerAction){0};}
  if(s->importing.stage!=PLZ_IMPORT_CLOSED)return import_command(v,s,dy,page,open,back);
  if(v->keyboard){
   if(back)v->keyboard=false;
@@ -104,7 +108,8 @@ PlzPlayerAction plz_local_view_command(PlzLocalView*v,const PlzLocalDeviceSnapsh
  }
  if(back)return (PlzPlayerAction){.kind=PLZ_PLAYER_BACK};
  if(v->controls){
-  if(v->control==SOURCE_BUTTON){if(dx<0)v->controls=false;else if(dy<0)v->control=SORT_BUTTON;else if(dy>0)v->control=0;}
+  if(v->control==ACCOUNT_HELP_BUTTON){if(dx<0||dy<0)v->control=13;}
+  else if(v->control==SOURCE_BUTTON){if(dx<0)v->controls=false;else if(dy<0)v->control=SORT_BUTTON;else if(dy>0)v->control=0;}
   else if(v->control==SEARCH_BUTTON){if(dx<0)v->controls=false;else if(dx>0)v->control=SOURCE_BUTTON;else if(dy<0)v->control=SORT_BUTTON;else if(dy>0)v->control=0;}
   else if(v->control==SORT_BUTTON){if(dx<0)v->control=IMPORT_BUTTON;else if(dy>0||dx>0)v->control=SEARCH_BUTTON;}
   else if(v->control==IMPORT_BUTTON){if(dx<0)v->controls=false;else if(dx>0)v->control=SORT_BUTTON;else if(dy>0)v->control=SEARCH_BUTTON;}
@@ -112,7 +117,7 @@ PlzPlayerAction plz_local_view_command(PlzLocalView*v,const PlzLocalDeviceSnapsh
    if(dx<0){if(v->control%3==0)v->controls=false;else v->control--;}
    if(dx>0&&v->control%3<2)v->control++;
    if(dy<0)v->control=v->control>=3?v->control-3:SOURCE_BUTTON;
-   if(dy>0&&v->control+3<SOURCE_BUTTON)v->control+=3;
+   if(dy>0){if(v->control+3<SOURCE_BUTTON)v->control+=3;else v->control=ACCOUNT_HELP_BUTTON;}
   }
   if(open&&v->controls)return control(v,v->control,s);
  }else{
@@ -141,6 +146,7 @@ static PlzPlayerAction import_touch(PlzLocalView*v,const PlzLocalDeviceSnapshot*
 PlzPlayerAction plz_local_view_touch(PlzLocalView*v,const PlzLocalDeviceSnapshot*s,int x,int y){
  if(!v||!s)return (PlzPlayerAction){0};
  plz_local_view_sync(v,s);
+ if(v->official_help){if(plz_login_page_hit_back(x,y))v->official_help=false;return (PlzPlayerAction){0};}
  if(s->importing.stage!=PLZ_IMPORT_CLOSED)return import_touch(v,s,x,y);
  if(v->keyboard){for(size_t i=0;i<sizeof keys/sizeof *keys;i++)if(hit(key_rect(i),x,y)){v->key=i;key_accept(v);return(PlzPlayerAction){0};}
   if(hit((PlzRect){1000,632,228,54},x,y))v->keyboard=false;
@@ -188,6 +194,7 @@ static void import_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,con
 }
 void plz_local_view_paint_art(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,unsigned volume,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,const PlzAlbumThumb*art,PlzAlbumState art_state){
  if(!v||!s||!p||!p->rect||!p->text)return;
+ if(v->official_help){plz_login_page_paint(p,false,st,pal);return;}
  if(s->importing.stage!=PLZ_IMPORT_CLOSED){import_paint(v,s,p,st,pal);return;}
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),text=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT),muted=plz_theme_color(st,pal,PLZ_MUTED);
  rect(p,(PlzRect){0,0,1280,720},0,bg);txt(p,(PlzRect){48,24,580,42},34,text,v->standalone?"Plaza Music / Standalone Player":"Plaza Music / Local Music");
@@ -249,10 +256,11 @@ void plz_local_view_paint_art(const PlzLocalView*v,const PlzLocalDeviceSnapshot*
   rect(p,r,10,focus?accent:surface);rect(p,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},8,surface);
   const char*label=labels[i];if(i==12&&s->playlist_selected)label="Remove from list";if(i==13&&(s->filtered||s->sorted))label="Up locked";if(i==14&&(s->filtered||s->sorted))label="Down locked";if(i==SORT_BUTTON){static const char*sorts[]={"Sort: Queue order","Sort: Title","Sort: Artist","Sort: Album"};label=(unsigned)v->browse.sort<PLZ_LOCAL_SORT_COUNT?sorts[v->browse.sort]:sorts[0];}if(i==SEARCH_BUTTON)label=s->filtered?"Search / Clear":"Search tracks";if(i==SOURCE_BUTTON)label=s->playlist_selected?"Source: My Playlist":"Source: All Tracks";if(i==5)label=s->repeat==PLZ_LOCAL_REPEAT_ONE?"Repeat: One":s->repeat==PLZ_LOCAL_REPEAT_ALL?"Repeat: All":"Repeat: Off";if(i==6)label=s->shuffle?"Shuffle: On":"Shuffle: Off";
   bool locked=(i<5&&!s->active)||(i==7&&!s->active)||(i>=12&&i<=SOURCE_BUTTON&&(!s->playlist_ready||!s->playlist_writable||s->active||s->busy||!s->available))||((i==13||i==14)&&(s->filtered||s->sorted||!s->playlist_selected));
-  txt(p,(PlzRect){r.x+9,r.y+3,r.w-18,r.h-6},i>=SOURCE_BUTTON?17:19,locked?muted:text,label);
+  if(i==ACCOUNT_HELP_BUTTON){p->text(p->ctx,(PlzRect){r.x+4,r.y+3,r.w-8,25},18,text,PLZ_TEXT_CENTER,label);p->text(p->ctx,(PlzRect){r.x+4,r.y+28,r.w-8,23},16,text,PLZ_TEXT_CENTER,"Not linked");}
+  else txt(p,(PlzRect){r.x+9,r.y+3,r.w-18,r.h-6},i>=SOURCE_BUTTON?17:19,locked?muted:text,label);
  }
  const char*status=s->filtered||s->sorted?(s->active?"Browse view only | Stop playback before editing My Playlist":"Browse view only | Clear search and use Queue order to reorder"):s->playlist_busy?"Saving playlist...":s->playlist_ready&&!s->playlist_writable?"Playlist read-only: configuration unavailable":s->playlist_result==PLZ_PLAYLIST_DUPLICATE?"Track already in My Playlist":s->playlist_result==PLZ_PLAYLIST_IO?"Playlist save failed; previous list kept":s->playlist_result==PLZ_PLAYLIST_FULL?"Playlist is full":s->playlist_result==PLZ_PLAYLIST_INVALID?"Playlist change not available":!s->available?"Audio device not ready":s->catalog.state==PLZ_CATALOG_FULL?"Library limit reached (256 tracks)":s->catalog.state==PLZ_CATALOG_PARTIAL?"Some folders could not be read":s->catalog.state==PLZ_CATALOG_ERROR?"Cannot read local music roots":s->result==PLZ_LOCAL_IO?"File read / stream error":s->result==PLZ_LOCAL_UNSUPPORTED?"Track format unsupported or changed":s->active?(v->standalone?"Stop before editing playlist. B Exit stops playback.":"Stop track before editing playlist. B Back (music continues)"):(v->standalone?"A Play | Right Controls, Up Source | L/R Pages | B / + Exit":"A Play / tap twice  |  Right Controls, Up Source  |  L/R Pages  |  B Back");
- txt(p,(PlzRect){48,662,1180,40},18,text,status);
+ txt(p,(PlzRect){48,662,825,40},18,text,status);
 }
 
 void plz_local_view_paint(const PlzLocalView*v,const PlzLocalDeviceSnapshot*s,unsigned volume,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){plz_local_view_paint_art(v,s,volume,p,st,pal,NULL,PLZ_ART_NONE);}

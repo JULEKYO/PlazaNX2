@@ -24,5 +24,14 @@ int main(void){
  assert(plz_background_worker_request(w,PLZ_WII,false,NULL,1280,720,false));assert(plz_background_worker_get(w).rgba==original&&plz_background_worker_status(w).cache_hit);
  write_file(file,"invalid",7);assert(plz_background_worker_request(w,PLZ_WII,false,NULL,1280,720,true));wait_state(w,PLZ_BG_WORKER_READY);assert(plz_background_worker_status(w).source==PLZ_BG_SOURCE_GLOBAL&&plz_background_worker_status(w).rejected_candidate);assert(!unlink(global));assert(plz_background_worker_request(w,PLZ_WII,false,NULL,1280,720,true));wait_state(w,PLZ_BG_WORKER_INVALID);assert(!plz_background_worker_get(w).rgba&&plz_background_worker_status(w).rejected_candidate);assert(!unlink(file));assert(plz_background_worker_request(w,PLZ_WII,false,NULL,1280,720,true));wait_state(w,PLZ_BG_WORKER_MISSING);assert(!plz_background_worker_status(w).rejected_candidate);
  write_file(file,png,sizeof png);assert(plz_background_worker_request(w,PLZ_WII,true,"themes/Wii/background.png",1920,1080,true));wait_state(w,PLZ_BG_WORKER_READY);b=plz_background_worker_get(w);assert(b.rgba&&b.w==360&&b.h==1080&&b.rgba[0]==12);assert(plz_background_worker_status(w).source==PLZ_BG_SOURCE_EXPLICIT);
+ char inbox[512],one[512],two[512],four[512],sym[512];path(inbox,themes,"inbox");assert(!mkdir(inbox,0700));path(one,inbox,"wallpaper-1.png");path(two,inbox,"wallpaper-2.png");path(four,inbox,"wallpaper-1.jpg");
+ write_file(one,png,sizeof png);write_file(two,jpeg,sizeof jpeg);write_file(four,jpeg,sizeof jpeg);
+ assert(plz_background_worker_inbox(w,PLZ_WII,false,1,true,432,243,true));wait_state(w,PLZ_BG_WORKER_READY);assert(plz_background_worker_get(w).rgba[0]==12&&plz_background_worker_status(w).source==PLZ_BG_SOURCE_EXPLICIT);
+ assert(plz_background_worker_inbox(w,PLZ_WII,false,4,true,432,243,true));wait_state(w,PLZ_BG_WORKER_READY);
+ assert(plz_background_worker_inbox(w,PLZ_WII,false,2,true,432,243,true));wait_state(w,PLZ_BG_WORKER_INVALID);assert(!plz_background_worker_get(w).rgba);
+ assert(plz_background_worker_inbox(w,PLZ_WII,false,2,false,432,243,true));wait_state(w,PLZ_BG_WORKER_READY);assert(plz_background_worker_status(w).source==PLZ_BG_SOURCE_STYLE);
+ assert(!unlink(two)&&!symlink(file,two));assert(plz_background_worker_inbox(w,PLZ_WII,false,2,true,432,243,true));wait_state(w,PLZ_BG_WORKER_INVALID);assert(!plz_background_worker_get(w).rgba);
+ assert(!unlink(two)&&!unlink(one)&&!unlink(four)&&!rmdir(inbox));
+ path(sym,wii,"wallpaper-1.png");write_file(sym,png,sizeof png);assert(!symlink(wii,inbox));assert(plz_background_worker_inbox(w,PLZ_WII,false,1,true,432,243,true));wait_state(w,PLZ_BG_WORKER_INVALID);assert(!plz_background_worker_get(w).rgba);assert(!unlink(inbox)&&!unlink(sym));
  plz_background_worker_close(w);assert(!unlink(file)&&!rmdir(wii)&&!rmdir(themes)&&!rmdir(root));puts("PASS real asynchronous PNG/JPEG decode, aspect-fit 720p/1080p, cache reuse, corrupt/missing refresh and custom explicit path");
 }

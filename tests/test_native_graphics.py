@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_local_update_paint","-Wl,--wrap=plz_update_paint","-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_pointer_feedback_paint","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_steam_view_paint","-Wl,--wrap=plz_runtime_view_paint","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_color_editor_paint","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_local_update_paint","-Wl,--wrap=plz_update_paint","-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_pointer_feedback_paint","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_steam_view_paint","-Wl,--wrap=plz_runtime_view_paint","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_background_worker_inbox","-Wl,--wrap=plz_background_worker_get","-Wl,--wrap=plz_color_editor_paint","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -56,6 +56,16 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial",0,"begins=14 ends=14 loads=0")
     tutorial=config.parent/"tutorial.v1"
     assert tutorial.read_bytes().startswith(b"PLZTUT01") and tutorial.read_bytes()[8]==1
+    # Direct account-link helper routes, no account connection. Actual local PCM stays active.
+    snapshot=config.parent.parent/"steam-library.tsv";snapshot.write_text("PLZSTEAM1\n2027-01-02T09:00:00Z\n3\n123\tAlpha\n456\tZulu\n789\t日本語\n",encoding="utf-8")
+    reset("navigation.v1");run("account_steam_route",0,"ACCOUNT_ROUTE controller, touch, mouse");assert snapshot.is_file();snapshot.unlink()
+    track=d/"sdmc:/Music/Account demo.wav";track.parent.mkdir()
+    with wave.open(str(track),"wb") as w:
+        w.setparams((1,2,48000,0,"NONE","not compressed"));w.writeframes(struct.pack("<h",2222)*48000*45)
+    reset("navigation.v1");reset("plz-library.v1");run("account_music_route",0,"ACCOUNT_ROUTE controller, touch, mouse");track.unlink();track.parent.rmdir()
+    reset("navigation.v1");reset("plz-library.v1");reset("local-playlist.v1");reset("audio.v1")
+    if os.environ.get("PLZ_ACCOUNT_ROUTE_ONLY"):raise SystemExit(0)
+
     # Same completed touch release through every actual style, at this renderer's real dimensions.
     appearance=config
     prior_appearance=appearance.read_bytes() if appearance.exists() else None
@@ -149,7 +159,11 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("rom_grid_browse",0,"ROM_GRID controller and touch browsing verified")
     assert prefs.read_bytes()[:8]==b"PLZROM02" and prefs.read_bytes()[12]==1
     reset("navigation.v1");run("rom_console_resume",0,"ROM_CONSOLE restart restores NES library")
-    assert prefs.read_bytes()[12]==1;reset("rom-preferences.bin")
+    assert prefs.read_bytes()[12]==1
+    reset("navigation.v1");run("rom_category_pin",0,"ROM_CATEGORY controller/touch multiselect pins verified")
+    assert prefs.read_bytes()[:8]==b"PLZROM03" and prefs.read_bytes()[12]==1 and struct.unpack_from("<I",prefs.read_bytes(),13)[0]==6
+    reset("navigation.v1");run("rom_category_resume",0,"ROM_CATEGORY restart and mouse unpin/pin verified")
+    assert prefs.read_bytes()[:8]==b"PLZROM03" and struct.unpack_from("<I",prefs.read_bytes(),13)[0]==6;reset("rom-preferences.bin")
     for f in grid_files:assert f.read_bytes()==rom_data;f.unlink()
     assert not prefs.exists();reset("navigation.v1")
     run("rom_missing",0,"loads=0 system=0")
@@ -703,6 +717,14 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
         assert (workspace_root/"A").is_dir() and sorted(p.name for p in workspace_root.iterdir())==["A"]
         assert readonly.read_bytes()==b"synthetic untouched file" and nro.read_bytes()==original and protected_workspace.read_bytes()==b"untouched protected data" and not (d/"sdmc:/A").exists()
         (workspace_root/"A").rmdir();workspace_root.rmdir()
+    for rename_input in ("controller","touch","mouse"):
+        reset("navigation.v1");workspace_root=d/"sdmc:/switch/Plaza-NX2/workspace";assert not workspace_root.exists()
+        (workspace_root/"A").mkdir(parents=True);(workspace_root/"B").mkdir();(workspace_root/"A/note.txt").write_bytes(b"ordinary workspace document");(workspace_root/"B/note.txt").write_bytes(b"untouched target")
+        run("vapp_rename_"+rename_input,0,"FILE_RENAME confirmed")
+        assert sorted(p.name for p in workspace_root.iterdir())==["B","C"] and (workspace_root/"C/note.txt").read_bytes()==b"ordinary workspace document" and (workspace_root/"B/note.txt").read_bytes()==b"untouched target"
+        assert readonly.read_bytes()==b"synthetic untouched file" and nro.read_bytes()==original and protected_workspace.read_bytes()==b"untouched protected data" and not (d/"sdmc:/C").exists()
+        for folder in ("B","C"):(workspace_root/folder/"note.txt").unlink();(workspace_root/folder).rmdir()
+        workspace_root.rmdir()
     protected_workspace.unlink()
     if not protected_parent_exists:protected_workspace.parent.rmdir()
     reset("navigation.v1");run("vapp_search_monitor",0,"VAPP search monitor opened")
@@ -762,6 +784,34 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
             assert ((config.parent/"layout.v1").read_bytes() if (config.parent/"layout.v1").exists() else None)==layout_before
     config.write_bytes(before_palette)
     (config.parent/"toolbar.v1").write_bytes(old_toolbar)
+
+    # Fixed inbox: real PNG decode, preview/apply/cancel, invalid selection guard and restart on all styles.
+    wallcfg=config.parent/"plz-wallpaper-choices.v1"
+    wallinbox=config.parent.parent/"themes"/"inbox";wallinbox.mkdir(parents=True,exist_ok=True)
+    wallone=wallinbox/"wallpaper-1.png";walltwo=wallinbox/"wallpaper-2.png"
+    wallpng=bytes(map(int,re.search(r"png\[\]=\{([^}]+)\}",fixture).group(1).split(",")))
+    wallone.write_bytes(wallpng);walltwo.write_bytes(b"invalid image")
+    old_toolbar=(config.parent/"toolbar.v1").read_bytes()
+    tb=bytearray(b"PLZTBR01"+struct.pack("<I",1))
+    for style_id in range(6):tb+=struct.pack("<I",1)+bytes([0,2,27])+bytes(1024)+bytes(7*1027)
+    tb+=struct.pack("<I",zlib.crc32(tb));(config.parent/"toolbar.v1").write_bytes(tb)
+    for style_id in range(6):
+        for mode_name in ("wall_cancel","wall_touch","wall_mouse","wall_apply"):
+            reset("navigation.v1");reset("plz-wallpaper-choices.v1")
+            orig=bytearray(b"PLZPA001"+struct.pack("<I",style_id)+bytes(144));h=2166136261
+            for byte in orig:h=((h^byte)*16777619)&0xffffffff
+            orig+=struct.pack("<I",h);config.write_bytes(orig)
+            run(mode_name,0,"WALLPAPER_INBOX verified")
+            assert config.read_bytes()==orig
+            if mode_name=="wall_cancel":assert not wallcfg.exists()
+            else:
+                wall_expected=b"PLZWAL01"+bytes(1 if i==style_id else 0 for i in range(6));h=2166136261
+                for byte in wall_expected:h=((h^byte)*16777619)&0xffffffff
+                assert wallcfg.read_bytes()==wall_expected+struct.pack("<I",h)
+            assert wallone.read_bytes()==wallpng and walltwo.read_bytes()==b"invalid image"
+        reset("navigation.v1");run("wall_resume",0,"WALLPAPER_INBOX verified")
+    reset("plz-wallpaper-choices.v1");wallone.unlink();walltwo.unlink();wallinbox.rmdir()
+    config.write_bytes(before_palette);(config.parent/"toolbar.v1").write_bytes(old_toolbar)
 
     # Actual no-controller organization modal on a separate synthetic SD/config.
     for org_mode in ("org_pointer_touch","org_pointer_mouse"):

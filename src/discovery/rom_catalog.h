@@ -112,6 +112,9 @@ const PlzRomPreference *plz_rom_preference(const PlzRomPreferences*,const char *
 /* Remembered console is UI-only; UNKNOWN means no remembered console. */
 PlzRomSystem plz_rom_preference_console(const PlzRomPreferences*);
 PlzRomPrefResult plz_rom_preference_remember_console(PlzRomPreferences*,PlzRomSystem);
+/* Multiple console-library pins are independent of individual ROM pins. */
+bool plz_rom_preference_console_pinned(const PlzRomPreferences*,PlzRomSystem);
+PlzRomPrefResult plz_rom_preference_pin_console(PlzRomPreferences*,PlzRomSystem,bool);
 PlzRomPrefResult plz_rom_preference_favourite(PlzRomPreferences*,const char *id,bool value);
 PlzRomPrefResult plz_rom_preference_pin(PlzRomPreferences*,const char *id,bool value);
 PlzRomPrefResult plz_rom_preference_associate(PlzRomPreferences*,const PlzRomEntry*,

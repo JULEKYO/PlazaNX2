@@ -25,4 +25,24 @@ static inline void plz_login_qr_paint(const PlzPaint*p,int x,int y,int scale,con
   }
  }
 }
+/* Shared provider-specific destination help, no account connection action. */
+static inline PlzRect plz_login_page_back(void){return(PlzRect){1000,650,230,54};}
+static inline bool plz_login_page_hit_back(int x,int y){PlzRect q=plz_login_page_back();return x>=q.x&&x<q.x+q.w&&y>=q.y&&y<q.y+q.h;}
+static inline void plz_login_page_paint(const PlzPaint*p,bool steam,PlzStyle st,const PlzCustomColors*pal){
+ uint32_t bg=plz_theme_color(st,pal,PLZ_BG),fg=plz_theme_color(st,pal,PLZ_TEXT),surface=plz_theme_color(st,pal,PLZ_SURFACE),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);
+ p->text(p->ctx,(PlzRect){48,22,1180,50},34,fg,PLZ_TEXT_LEFT,steam?"Steam / Official sign-in page":"Spotify / Official sign-in page");
+ p->text(p->ctx,(PlzRect){48,78,1180,36},23,accent,PLZ_TEXT_LEFT,"Not linked to Plaza-NX2");
+ p->rect(p->ctx,(PlzRect){48,130,1184,500},18,surface);
+ plz_login_qr_paint(p,88,176,10,steam?plz_login_steam_rows:plz_login_spotify_rows);
+ p->text(p->ctx,(PlzRect){490,165,708,58},28,fg,PLZ_TEXT_LEFT,"Open the provider's website on your phone");
+ p->text(p->ctx,(PlzRect){490,228,708,46},20,fg,PLZ_TEXT_LEFT,"Scan with your phone camera and verify this exact address:");
+ p->text(p->ctx,(PlzRect){490,281,708,46},21,fg,PLZ_TEXT_LEFT,steam?PLZ_LOGIN_QR_STEAM_URL:PLZ_LOGIN_QR_SPOTIFY_URL);
+ p->text(p->ctx,(PlzRect){490,352,708,42},21,fg,PLZ_TEXT_LEFT,steam?"This is NOT a Steam Guard challenge.":"This is a website link, not an authorization code.");
+ p->text(p->ctx,(PlzRect){490,403,708,42},21,fg,PLZ_TEXT_LEFT,"Use only the official website's own sign-in options.");
+ p->text(p->ctx,(PlzRect){490,454,708,42},21,fg,PLZ_TEXT_LEFT,"Signing in stays on that website; Plaza receives no data.");
+ p->text(p->ctx,(PlzRect){490,511,708,42},19,fg,PLZ_TEXT_LEFT,steam?"Your imported library and selection are unchanged.":"Local music and playlist playback continue unchanged.");
+ p->text(p->ctx,(PlzRect){490,562,708,42},18,fg,PLZ_TEXT_LEFT,"No account, credentials, or pairing are requested by Plaza.");
+ PlzRect q=plz_login_page_back();p->rect(p->ctx,q,9,surface);p->text(p->ctx,q,22,fg,PLZ_TEXT_CENTER,"B Back");
+}
 #endif

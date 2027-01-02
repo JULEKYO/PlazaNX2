@@ -42,3 +42,30 @@ real-console behavior and physical SD timing are still pending acceptance.
   folder keyboard review, nested folder creation and invalid-name rejection.
   The original read-only search/filter/sort/metadata/root flow remains tested.
 - These are host-side tests, not verification on physical Nintendo Switch 2.
+
+## Rename an ordinary workspace folder
+
+Select a folder inside the workspace (not the Workspace root itself), then
+press **R stick** or tap/click **Rename folder**. Enter the new name, review
+the old name, new name and parent location, and confirm. B/Cancel at either
+stage preserves the original folder. A same-name or already-used name cannot
+advance to review; a target created after review is still rejected at commit.
+The refreshed listing selects the successfully renamed directory.
+
+Only ordinary folders are eligible. The worker validates the source identity
+where the platform supplies it, and performs a bounded metadata-only check of
+up to 512 entries and eight nested levels: symlinks, protected names, unknown
+file types, executable/game/save data or inaccessible contents reject the
+entire operation. Only ordinary document/media extensions are accepted.
+No individual file is read, written, deleted or overwritten. A successful
+rename changes the directory name while preserving all ordinary contents.
+
+Linux uses anchored traversal and the atomic non-replacing rename operation.
+Native SD uses the pinned [libounce fsdev folder rename implementation](https://github.com/ouncebrew/libounce/blob/20261127/nx/source/runtime/devices/fs_dev.c)
+with a checked absent target; fsdev delegates to the ordinary directory rename
+service rather than implementing overwrite/delete. Physical console acceptance
+and simultaneous external SD modifications remain unverified.
+
+Focused host tests additionally cover changed/symlink-replaced source, late
+collision with unchanged bytes, protected subdirectory, executable file,
+invalid names, cancellation and contents preserved after successful rename.

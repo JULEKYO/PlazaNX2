@@ -78,6 +78,17 @@ int main(void){
  assert(plz_appearance_load(&a,dir)==PLZ_APPEAR_OK&&a.style==PLZ_SWITCH_2);
  f=fopen(temp,"wb");assert(f&&fputs("other",f)>=0&&!fclose(f));assert(plz_appearance_save(&a,dir)==PLZ_APPEAR_IO);assert(!unlink(temp));
  char corrupt[1024];snprintf(corrupt,sizeof corrupt,"%s/plz-appearance.v1.corrupt",dir);f=fopen(corrupt,"rb");char marker[4]={0};assert(f&&fread(marker,1,3,f)==3&&!fclose(f)&&!strcmp(marker,"bad"));
+ PlzWallpaperChoices choices={0},loaded={0};
+ assert(plz_wallpaper_choices_load(dir,&loaded)==PLZ_APPEAR_MISSING);
+ for(unsigned i=0;i<PLZ_STYLE_COUNT;i++)choices.slots[i]=(unsigned char)(i+1);
+ assert(plz_wallpaper_choices_save(dir,&choices)==PLZ_APPEAR_OK);
+ assert(plz_wallpaper_choices_load(dir,&loaded)==PLZ_APPEAR_OK&&!memcmp(&choices,&loaded,sizeof choices));
+ choices.slots[2]=0;assert(plz_wallpaper_choices_save(dir,&choices)==PLZ_APPEAR_OK);
+ assert(plz_wallpaper_choices_load(dir,&loaded)==PLZ_APPEAR_OK&&!memcmp(&choices,&loaded,sizeof choices));
+ choices.slots[2]=7;assert(plz_wallpaper_choices_save(dir,&choices)==PLZ_APPEAR_IO);
+ char wallmain[1024],wallback[1024];snprintf(wallmain,sizeof wallmain,"%s/plz-wallpaper-choices.v1",dir);snprintf(wallback,sizeof wallback,"%s/plz-wallpaper-choices.v1.bak",dir);
+ f=fopen(wallmain,"ab");assert(f&&fputc(0,f)==0&&!fclose(f));assert(plz_wallpaper_choices_load(dir,&loaded)==PLZ_APPEAR_BACKUP&&loaded.slots[2]==3);
+ assert(!unlink(wallmain)&&!unlink(wallback));
  assert(!unlink(corrupt)&&!unlink(main_path)&&!unlink(back)&&!rmdir(dir));
  puts("PASS per-style RGB controller editor, clamp/reset, actual editor draw commands, versioned roundtrip, corruption recovery and temp guard");
 }

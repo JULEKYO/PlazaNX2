@@ -25,6 +25,7 @@ PlzRomViewAction plz_rom_view_touch(PlzRomView*,int,int);
 void plz_rom_view_show_apps(PlzRomView*);
 PlzRomSystem plz_rom_view_console_focus(const PlzRomView*);
 PlzRomSystem plz_rom_view_remembered_console(const PlzRomView*);
+bool plz_rom_view_console_pinned(const PlzRomView*,PlzRomSystem);
 bool plz_rom_view_focus(PlzRomView*,const char*id);
 const PlzRomEntry *plz_rom_view_selected(const PlzRomView*);
 size_t plz_rom_view_count(const PlzRomView*);

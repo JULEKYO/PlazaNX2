@@ -11,7 +11,7 @@
 typedef enum {PLZ_BROWSER_LOADING,PLZ_BROWSER_READY,PLZ_BROWSER_TRUNCATED,PLZ_BROWSER_UNAVAILABLE} PlzBrowserState;
 typedef enum {PLZ_BROWSER_FOLDER,PLZ_BROWSER_FILE,PLZ_BROWSER_PROTECTED} PlzBrowserKind;
 typedef enum {PLZ_BROWSER_STAY,PLZ_BROWSER_ENTERED,PLZ_BROWSER_INFO,PLZ_BROWSER_BLOCKED} PlzBrowserAction;
-typedef struct {char name[PLZ_FILE_BROWSER_NAME_CAP],display[PLZ_FILE_BROWSER_NAME_CAP];PlzBrowserKind kind;uint64_t bytes;bool timestamp_known;int64_t modified;} PlzBrowserRow;
+typedef struct {char name[PLZ_FILE_BROWSER_NAME_CAP],display[PLZ_FILE_BROWSER_NAME_CAP];PlzBrowserKind kind;uint64_t bytes,inode,device;bool timestamp_known;int64_t modified;} PlzBrowserRow;
 typedef struct {size_t visited,skipped,listed;} PlzBrowserStats;
 typedef enum {PLZ_BROWSER_FILTER_ALL,PLZ_BROWSER_FILTER_FOLDERS,PLZ_BROWSER_FILTER_FILES,PLZ_BROWSER_FILTER_COUNT} PlzBrowserFilter;
 typedef enum {PLZ_BROWSER_SORT_NAME_ASC,PLZ_BROWSER_SORT_NAME_DESC,PLZ_BROWSER_SORT_SIZE,PLZ_BROWSER_SORT_MODIFIED,PLZ_BROWSER_SORT_COUNT} PlzBrowserSort;
@@ -54,6 +54,10 @@ const char*plz_file_browser_filter_name(PlzBrowserFilter f);
 const char*plz_file_browser_sort_name(PlzBrowserSort s);
 /* + opens Plaza's own directory, or initiates explicit workspace creation.
  * The two-stage editor/confirmation never overwrites or touches a regular file. */
+bool plz_file_browser_rename_available(const PlzFileBrowser*b);
+bool plz_file_browser_rename_open(PlzFileBrowser*b);
+bool plz_file_browser_renaming(const PlzFileBrowser*b);
+const char*plz_file_browser_rename_source(const PlzFileBrowser*b);
 bool plz_file_browser_workspace_here(const PlzFileBrowser*b);
 bool plz_file_browser_workspace_exists(const PlzFileBrowser*b);
 bool plz_file_browser_workspace_pending(const PlzFileBrowser*b);

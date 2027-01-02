@@ -19,26 +19,28 @@ static void date_label(const PlzBrowserRow*r,char*out,size_t cap){
 static const char*kind(PlzBrowserKind k){return k==PLZ_BROWSER_FOLDER?"Folder":k==PLZ_BROWSER_PROTECTED?"Protected folder":"File";}
 static const char*state_text(PlzBrowserState s){return s==PLZ_BROWSER_LOADING?"Loading directory...":s==PLZ_BROWSER_TRUNCATED?"Listing limit reached; choose another folder":s==PLZ_BROWSER_UNAVAILABLE?"Directory unavailable or protected":"Read-only SD card";}
 static void path_label(const char*s,char*out,size_t cap){size_t n=strlen(s);if(n<cap){memcpy(out,s,n+1);return;}size_t tail=cap-12;const char*p=s+n-tail;while(*p&&((unsigned char)*p&0xc0)==0x80)p++;snprintf(out,cap,"sdmc:/.../%s",p);}
-static const PlzRect search_button={480,20,236,48},filter_button={728,20,236,48},sort_button={976,20,260,48},root_button={216,90,120,50},workspace_button={348,90,212,50};
+static const PlzRect search_button={480,20,236,48},filter_button={728,20,236,48},sort_button={976,20,260,48},root_button={216,90,120,50},workspace_button={348,90,212,50},rename_button={954,660,282,54};
 static PlzRect key_rect(size_t k){return (PlzRect){64+(int)(k%PLZ_BROWSER_KEY_COLS)*146,194+(int)(k/PLZ_BROWSER_KEY_COLS)*67,136,57};}
 static void search_paint(const PlzFileBrowser*b,const PlzPaint*p,uint32_t bg,uint32_t surface,uint32_t fg,uint32_t accent){
- const bool creating=plz_file_browser_creating(b),confirming=plz_file_browser_create_confirming(b);
- p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);text(p,(PlzRect){44,20,1192,48},31,fg,PLZ_TEXT_LEFT,creating?"File Manager / Create workspace folder":"File Manager / Find a filename");
+ const bool creating=plz_file_browser_creating(b),confirming=plz_file_browser_create_confirming(b),renaming=plz_file_browser_renaming(b);
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);text(p,(PlzRect){44,20,1192,48},31,fg,PLZ_TEXT_LEFT,renaming?"File Manager / Rename workspace folder":creating?"File Manager / Create workspace folder":"File Manager / Find a filename");
  const char*q=plz_file_browser_search_draft(b);
  if(confirming){
   char path[128];path_label(plz_file_browser_path(b),path,sizeof path);
   p->rect(p->ctx,(PlzRect){64,110,1152,450},14,surface);
-  text(p,(PlzRect){92,142,1096,52},28,fg,PLZ_TEXT_LEFT,"Create this empty folder?");
-  text(p,(PlzRect){92,210,1096,55},26,fg,PLZ_TEXT_LEFT,q);
+  text(p,(PlzRect){92,142,1096,52},28,fg,PLZ_TEXT_LEFT,renaming?"Rename this folder?":"Create this empty folder?");
+  char names[160];snprintf(names,sizeof names,"%s  >  %s",plz_file_browser_rename_source(b),q);
+  text(p,(PlzRect){92,210,1096,55},26,fg,PLZ_TEXT_LEFT,renaming?names:q);
   text(p,(PlzRect){92,280,1096,34},20,fg,PLZ_TEXT_LEFT,"Inside:");
   text(p,(PlzRect){92,324,1096,46},23,fg,PLZ_TEXT_LEFT,path);
   text(p,(PlzRect){92,398,1096,48},23,fg,PLZ_TEXT_LEFT,"Only Plaza's workspace can be changed. Existing names never overwritten.");
-  text(p,(PlzRect){92,460,1096,38},19,fg,PLZ_TEXT_LEFT,"No existing files or game saves are changed.");
-  button(p,(PlzRect){64,608,260,48},surface,fg,"B Cancel");button(p,(PlzRect){956,608,260,48},accent,fg,"A / + Create folder");
-  text(p,(PlzRect){64,666,1152,36},20,fg,PLZ_TEXT_CENTER,"Review the name and destination before creating");return;
+  text(p,(PlzRect){92,460,1096,38},19,fg,PLZ_TEXT_LEFT,renaming?"Ordinary contents stay intact. Protected or unverified contents block rename.":"No existing files or game saves are changed.");
+  button(p,(PlzRect){64,608,260,48},surface,fg,"B Cancel");button(p,(PlzRect){956,608,260,48},accent,fg,renaming?"A / + Rename folder":"A / + Create folder");
+  text(p,(PlzRect){64,666,1152,36},20,fg,PLZ_TEXT_CENTER,renaming?"Review old name, new name and destination before renaming":"Review the name and destination before creating");return;
  }
- p->rect(p->ctx,(PlzRect){64,85,1152,64},12,surface);text(p,(PlzRect){80,90,1120,54},25,fg,PLZ_TEXT_LEFT,*q?q:creating?"Enter a folder name":"Type part of a filename (A-Z, digits, symbols)");
- text(p,(PlzRect){64,154,1152,30},18,fg,PLZ_TEXT_LEFT,creating?(plz_file_browser_create_name_valid(b)?"Name ready for review. Only this workspace may be changed.":"Use A-Z, digits, spaces, - or _. Protected names are not allowed."):"This folder only. Partial name match, ASCII case-insensitive; no file contents read.");
+ p->rect(p->ctx,(PlzRect){64,85,1152,64},12,surface);text(p,(PlzRect){80,90,1120,54},25,fg,PLZ_TEXT_LEFT,*q?q:renaming?"Enter a new folder name":creating?"Enter a folder name":"Type part of a filename (A-Z, digits, symbols)");
+ char name_notice[160];if(renaming)snprintf(name_notice,sizeof name_notice,"Rename %s: %s",plz_file_browser_rename_source(b),plz_file_browser_create_name_valid(b)?"ready to review":"choose a new, unused ordinary folder name");
+ text(p,(PlzRect){64,154,1152,30},18,fg,PLZ_TEXT_LEFT,renaming?name_notice:creating?(plz_file_browser_create_name_valid(b)?"Name ready for review. Only this workspace may be changed.":"Use A-Z, digits, spaces, - or _. Protected names are not allowed."):"This folder only. Partial name match, ASCII case-insensitive; no file contents read.");
  for(size_t k=0;k<PLZ_BROWSER_KEY_COUNT;k++){PlzRect r=key_rect(k);bool focus=plz_file_browser_search_key(b)==k;p->rect(p->ctx,r,9,focus?accent:surface);if(focus)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},7,surface);text(p,(PlzRect){r.x+5,r.y+3,r.w-10,r.h-6},21,fg,PLZ_TEXT_CENTER,plz_file_browser_key_name(k));}
  button(p,(PlzRect){64,608,260,48},surface,fg,"B Cancel");p->rect(p->ctx,(PlzRect){956,608,260,48},8,accent);button(p,(PlzRect){959,611,254,42},surface,fg,creating?"+ Review name":"+ Apply search");
  text(p,(PlzRect){64,666,1152,36},20,fg,PLZ_TEXT_CENTER,creating?"D-pad / Stick Move   A Type   X Erase   + Review   B Cancel":"D-pad / Stick Move   A Type   X Erase   + Apply   B Cancel");
@@ -80,9 +82,9 @@ void plz_file_browser_paint_mode(const PlzFileBrowser*b,const PlzPaint*p,PlzStyl
  }
  if(!count){p->rect(p->ctx,(PlzRect){44,154,1192,430},12,surface);text(p,(PlzRect){64,290,1152,58},26,fg,PLZ_TEXT_CENTER,plz_file_browser_state(b)==PLZ_BROWSER_READY?(read_only_app&&plz_file_browser_listed(b)?"No matching filenames or item type":"Empty directory"):state_text(plz_file_browser_state(b)));}
  size_t pages=(count+PLZ_FILE_BROWSER_PAGE_ROWS-1)/PLZ_FILE_BROWSER_PAGE_ROWS;if(read_only_app)snprintf(line,sizeof line,"Page %zu of %zu  |  %zu of %zu items listed",count?start/PLZ_FILE_BROWSER_PAGE_ROWS+1:0,pages,count,plz_file_browser_listed(b));else snprintf(line,sizeof line,"Page %zu of %zu  |  %zu items",count?start/PLZ_FILE_BROWSER_PAGE_ROWS+1:0,pages,count);text(p,(PlzRect){236,598,808,25},20,fg,PLZ_TEXT_CENTER,line);
- const char*notice=plz_file_browser_notice(b);text(p,(PlzRect){236,625,808,24},17,fg,PLZ_TEXT_CENTER,*notice?notice:read_only_app&&plz_file_browser_workspace_here(b)&&plz_file_browser_state(b)==PLZ_BROWSER_READY?"Workspace: create folders only":state_text(plz_file_browser_state(b)));
+ const char*notice=plz_file_browser_notice(b);text(p,(PlzRect){236,625,808,24},17,fg,PLZ_TEXT_CENTER,*notice?notice:read_only_app&&plz_file_browser_workspace_here(b)&&plz_file_browser_state(b)==PLZ_BROWSER_READY?"Workspace: create or rename ordinary folders":state_text(plz_file_browser_state(b)));
  button(p,prev,surface,fg,start?"< Previous":"First page");button(p,next,surface,fg,start+PLZ_FILE_BROWSER_PAGE_ROWS<count?"Next >":"Last page");
- text(p,(PlzRect){44,666,read_only_app?1192:700,36},18,fg,PLZ_TEXT_LEFT,read_only_app?"A Open   B Back   X Refresh   L/R Page   Y Search   < > Filter   ZL/ZR Sort   - Root   + Plaza files":"A Info  B Back  X Refresh  L/R Page  | Read-only default");if(!read_only_app){button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");}
+ bool rename=read_only_app&&plz_file_browser_rename_available(b);text(p,(PlzRect){44,666,rename?898:read_only_app?1192:700,36},18,fg,PLZ_TEXT_LEFT,read_only_app?(rename?"A Open   B Back   X Refresh   L/R Page   Y Search   < > Filter   ZL/ZR Sort":"+ Plaza files    A Open   B Back   X Refresh   L/R Page   Y Search   < > Filter   ZL/ZR Sort   - Root"):"A Info  B Back  X Refresh  L/R Page  | Read-only default");if(rename)button(p,rename_button,accent,fg,"R stick Rename folder");if(!read_only_app){button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");}
 }
 void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){plz_file_browser_paint_mode(b,p,st,pal,false);}
 PlzBrowserTouch plz_file_browser_touch_mode(PlzFileBrowser*b,int x,int y,bool read_only_app){
@@ -95,7 +97,7 @@ PlzBrowserTouch plz_file_browser_touch_mode(PlzFileBrowser*b,int x,int y,bool re
  }
  if(read_only_app&&plz_file_browser_search_active(b)){for(size_t k=0;k<PLZ_BROWSER_KEY_COUNT;k++)if(inside(key_rect(k),x,y)){plz_file_browser_search_press(b,k);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside((PlzRect){64,608,260,48},x,y)){plz_file_browser_search_done(b,false);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside((PlzRect){956,608,260,48},x,y)){plz_file_browser_search_done(b,true);return PLZ_BROWSER_TOUCH_SELECTED;}return PLZ_BROWSER_TOUCH_NONE;}
  if(plz_file_browser_info(b)){if(plz_file_browser_discovery_action(b)&&inside(discovery,x,y))return PLZ_BROWSER_TOUCH_REFRESH;return inside(prev,x,y)?PLZ_BROWSER_TOUCH_BACK:PLZ_BROWSER_TOUCH_NONE;}
- if(read_only_app){if(inside(workspace_button,x,y)){(void)plz_file_browser_workspace_open(b);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(search_button,x,y)){(void)plz_file_browser_search_open(b);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(filter_button,x,y)){plz_file_browser_filter_step(b,1);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(sort_button,x,y)){plz_file_browser_sort_step(b,1);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(root_button,x,y)){(void)plz_file_browser_root(b);return PLZ_BROWSER_TOUCH_SELECTED;}}
+ if(read_only_app){if(plz_file_browser_rename_available(b)&&inside(rename_button,x,y)){(void)plz_file_browser_rename_open(b);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(workspace_button,x,y)){(void)plz_file_browser_workspace_open(b);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(search_button,x,y)){(void)plz_file_browser_search_open(b);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(filter_button,x,y)){plz_file_browser_filter_step(b,1);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(sort_button,x,y)){plz_file_browser_sort_step(b,1);return PLZ_BROWSER_TOUCH_SELECTED;}if(inside(root_button,x,y)){(void)plz_file_browser_root(b);return PLZ_BROWSER_TOUCH_SELECTED;}}
  if(inside(parent,x,y))return PLZ_BROWSER_TOUCH_BACK;
  if(inside(refresh,x,y))return PLZ_BROWSER_TOUCH_REFRESH;
  if(inside(prev,x,y))return PLZ_BROWSER_TOUCH_PREV;

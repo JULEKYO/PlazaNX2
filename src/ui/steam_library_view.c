@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "steam_library_view.h"
+#include "official_login_qr.h"
 #include "../core/config_replace.h"
 #include <switch.h>
 #include <stdio.h>
@@ -115,21 +116,24 @@ static void key_accept(PlzSteamView*v){size_t n=strlen(v->query);if(v->key==40){
 static size_t movement(size_t x,int delta,size_t n){if(!n)return 0;int t=(int)x+delta;return t<0?0:(size_t)t>=n?n-1:(size_t)t;}
 void plz_steam_view_command(PlzSteamView*v,PlzSteamCommand c){
  if(!v||!v->active)return;
+ if(v->official_help){if(c==PLZ_STEAM_BACK)v->official_help=false;return;}
  if(v->worker){if(c==PLZ_STEAM_BACK)v->cancelled=true;return;}
  if(v->keyboard){switch(c){case PLZ_STEAM_ACCEPT:key_accept(v);break;case PLZ_STEAM_BACK:case PLZ_STEAM_SEARCH:v->keyboard=false;break;case PLZ_STEAM_LEFT:v->key=(unsigned)movement(v->key,-1,41);break;case PLZ_STEAM_RIGHT:v->key=(unsigned)movement(v->key,1,41);break;case PLZ_STEAM_UP:v->key=(unsigned)movement(v->key,-7,41);break;case PLZ_STEAM_DOWN:v->key=(unsigned)movement(v->key,7,41);break;default:break;}return;}
  if(v->detail){if(c==PLZ_STEAM_BACK||c==PLZ_STEAM_ACCEPT)v->detail=false;return;}
- switch(c){case PLZ_STEAM_BACK:plz_steam_view_close(v);break;case PLZ_STEAM_REFRESH:reload(v);break;case PLZ_STEAM_SEARCH:if(v->snapshot){v->keyboard=true;v->key=0;}break;case PLZ_STEAM_CATEGORY:v->category=(v->category+1)%6;filter(v);break;case PLZ_STEAM_ACCEPT:if(v->count)v->detail=true;else if(v->result!=PLZ_STEAM_READY)reload(v);break;case PLZ_STEAM_UP:v->selected=movement(v->selected,-3,v->count);break;case PLZ_STEAM_DOWN:v->selected=movement(v->selected,3,v->count);break;case PLZ_STEAM_LEFT:v->selected=movement(v->selected,-1,v->count);break;case PLZ_STEAM_RIGHT:v->selected=movement(v->selected,1,v->count);break;case PLZ_STEAM_PREV:v->selected=movement(v->selected,-PAGE,v->count);break;case PLZ_STEAM_NEXT:v->selected=movement(v->selected,PAGE,v->count);break;default:break;}
+ switch(c){case PLZ_STEAM_LINK_HELP:v->official_help=true;break;case PLZ_STEAM_BACK:plz_steam_view_close(v);break;case PLZ_STEAM_REFRESH:reload(v);break;case PLZ_STEAM_SEARCH:if(v->snapshot){v->keyboard=true;v->key=0;}break;case PLZ_STEAM_CATEGORY:v->category=(v->category+1)%6;filter(v);break;case PLZ_STEAM_ACCEPT:if(v->count)v->detail=true;else if(v->result!=PLZ_STEAM_READY)reload(v);break;case PLZ_STEAM_UP:v->selected=movement(v->selected,-3,v->count);break;case PLZ_STEAM_DOWN:v->selected=movement(v->selected,3,v->count);break;case PLZ_STEAM_LEFT:v->selected=movement(v->selected,-1,v->count);break;case PLZ_STEAM_RIGHT:v->selected=movement(v->selected,1,v->count);break;case PLZ_STEAM_PREV:v->selected=movement(v->selected,-PAGE,v->count);break;case PLZ_STEAM_NEXT:v->selected=movement(v->selected,PAGE,v->count);break;default:break;}
 }
 static PlzRect box(unsigned j){return (PlzRect){310+(int)(j%3)*313,165+(int)(j/3)*205,301,193};}
 static PlzRect cat(unsigned j){return (PlzRect){20,145+(int)j*53,260,47};}
 static PlzRect keybox(unsigned j){return (PlzRect){310+(int)(j%7)*135,370+(int)(j/7)*45,127,40};}
-static const PlzRect back={1100,660,140,44},refresh={20,535,260,48},search={310,106,930,48},prev={310,582,150,44},next={1090,582,150,44};
+static const PlzRect back={1100,660,140,44},refresh={20,535,260,48},help={20,469,260,58},search={310,106,930,48},prev={310,582,150,44},next={1090,582,150,44};
 static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
 void plz_steam_view_touch(PlzSteamView*v,int x,int y){
  if(!v||!v->active)return;
+ if(v->official_help){if(plz_login_page_hit_back(x,y))v->official_help=false;return;}
  if(hit(back,x,y)){plz_steam_view_command(v,PLZ_STEAM_BACK);return;}
  if(v->worker||v->detail)return;
  if(v->keyboard){for(unsigned j=0;j<41;j++)if(hit(keybox(j),x,y)){v->key=j;key_accept(v);return;}return;}
+ if(hit(help,x,y)){v->official_help=true;return;}
  if(hit(refresh,x,y)){reload(v);return;}
  if(hit(search,x,y)){plz_steam_view_command(v,PLZ_STEAM_SEARCH);return;}
  for(unsigned j=0;j<6;j++)if(hit(cat(j),x,y)){v->category=j;filter(v);return;}
@@ -140,11 +144,13 @@ static void text(const PlzPaint*p,PlzRect r,int size,uint32_t c,const char*s){p-
 static void button(const PlzPaint*p,PlzRect r,bool sel,uint32_t c,uint32_t fg,uint32_t ac,const char*s){p->rect(p->ctx,r,9,sel?ac:c);if(sel)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},6,c);p->text(p->ctx,r,20,fg,PLZ_TEXT_CENTER,s);}
 void plz_steam_view_paint(const PlzSteamView*v,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
  if(!v||!v->active||!p||!p->text||!p->rect)return;
+ if(v->official_help){plz_login_page_paint(p,true,st,pal);return;}
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),fg=plz_theme_color(st,pal,PLZ_TEXT),c=plz_theme_color(st,pal,PLZ_SURFACE),ac=plz_theme_color(st,pal,PLZ_ACCENT);
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);p->rect(p->ctx,(PlzRect){0,0,295,720},0,c);
  plz_system_icon_paint(p,PLZ_SYS_LIBRARY,(PlzRect){20,22,44,44},ac,c,PLZ_SYS_NORMAL);text(p,(PlzRect){76,20,210,48},27,fg,"Steam Library");
  text(p,(PlzRect){20,78,265,50},20,fg,"Imported metadata");
  for(unsigned i=0;i<6;i++)button(p,cat(i),v->category==i,c,fg,ac,cats[i]);
+ if(!v->worker&&!v->keyboard&&!v->detail){p->rect(p->ctx,help,9,bg);p->text(p->ctx,(PlzRect){20,469,260,30},18,fg,PLZ_TEXT_CENTER,"+ Official sign-in page");p->text(p->ctx,(PlzRect){20,499,260,28},17,fg,PLZ_TEXT_CENTER,"Not linked");}
  button(p,refresh,false,bg,fg,ac,v->worker?"Reading...":"X Read local export");
  text(p,(PlzRect){20,603,265,38},16,fg,"No account or network");
  text(p,(PlzRect){20,655,265,42},18,fg,"- Title category");

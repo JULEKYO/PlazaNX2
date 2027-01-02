@@ -118,3 +118,32 @@ and Mesa GLES host routes exercise controller remember, touchscreen forget,
 remember again, restart, mouse forget/remember and opening the same NES category from synthetic local
 metadata with zero next-load/system-launch requests. Physical Switch 2
 behavior, external runtime compatibility, and performance remain unverified.
+
+## Pin multiple console libraries
+
+Choose a console category in Emulators and use **ZR Pin library**, or its
+touch/mouse button. Pinned consoles are promoted immediately after the three
+aggregate collections (All recognized, Favorites, Pinned ROMs), in stable
+console-family order. The selected console does not change while its tile
+moves. Use **ZR Unpin library** to remove a promotion. Empty console libraries
+remain legitimate browsing filters, never fake engines or applications. The
+remembered-console choice is separate and still restores focus on entry.
+Individual ROM favorites, Home pins, virtual folder membership and exact ROM
+identity are not affected.
+
+The pin-toggle path repacks only the bounded category array: it does not
+re-scan the SD card, rebuild the ROM catalog or re-sort the ROM rows. The
+optional checksummed PLZROM03 format adds a validated console-bit set while
+retaining all existing ROM records and the remembered-console byte. PLZROM01
+and PLZROM02 remain readable and are emitted when no console pin exists;
+back up the configuration before downgrading or clear the category pins first.
+No new Home entries, runtime handoff, emulator installation, network requests
+or game-save writes are implemented by this feature.
+
+Strict C11 tests cover multiple pins, exact selection across promotion, empty
+console filters, all six themes, legacy preferences, malformed reserved bits
+even under a valid checksum, and original per-ROM pins/links. The host-native
+and Mesa GLES recording routes pin two real categories with controller/touch,
+verify persistence after restart, toggle with actual mouse input, and open the
+same synthetic local NES library without a system or next-load request.
+Physical Switch 2 validation remains pending.

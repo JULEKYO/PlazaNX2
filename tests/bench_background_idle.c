@@ -24,6 +24,7 @@ bool plz_background_load(PlzBackground*b,const char*path,unsigned width,unsigned
  if(strstr(path,".png")==NULL)return false;
  size_t n=(size_t)width*height*4;uint8_t*p=malloc(n);assert(p);memset(p,strstr(path,"Wii")?1:2,n);*b=(PlzBackground){p,width,height};return true;
 }
+bool plz_background_load_inbox(PlzBackground*b,const char*root,unsigned slot,unsigned w,unsigned h){(void)b;(void)root;(void)slot;(void)w;(void)h;return false;}
 static uint64_t now(void){struct timespec t;assert(!clock_gettime(CLOCK_MONOTONIC,&t));return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 int main(void){
  PlzBackgroundWorker*w=plz_background_worker_open("/fixture",NULL);assert(w);sleep_ns(100000000);

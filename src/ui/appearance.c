@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #define _POSIX_C_SOURCE 200809L
 #include "appearance.h"
+#include "background.h"
 #include "../core/config_replace.h"
 #include <errno.h>
 #include <stdio.h>
@@ -173,4 +174,49 @@ PlzAppearanceResult plz_palette_preset_save(const char*d,const PlzAppearance*a){
  PlzAppearance saved;plz_appearance_defaults(&saved);saved.style=a->style;
  saved.palettes[a->style]=a->palettes[a->style];
  return write_exclusive(path,&saved)?PLZ_APPEAR_OK:PLZ_APPEAR_IO;
+}
+
+#define WALLPAPER_FILE "plz-wallpaper-choices.v1"
+#define WALLPAPER_BYTES (8u+PLZ_STYLE_COUNT+4u)
+static bool choices_valid(const PlzWallpaperChoices*c){
+ if(!c)return false;
+ for(unsigned i=0;i<PLZ_STYLE_COUNT;i++)if(c->slots[i]>PLZ_WALLPAPER_SLOTS)return false;
+ return true;
+}
+static PlzAppearanceResult choices_read(const char*p,PlzWallpaperChoices*out){
+ PlzAppearanceResult r=state(p);if(r!=PLZ_APPEAR_OK)return r;
+ FILE*f=fopen(p,"rb");if(!f)return PLZ_APPEAR_IO;
+ unsigned char b[WALLPAPER_BYTES];bool ok=fread(b,1,sizeof b,f)==sizeof b&&fgetc(f)==EOF&&!ferror(f);
+ bool io=ferror(f);if(fclose(f))io=true;if(io)return PLZ_APPEAR_IO;
+ if(!ok||memcmp(b,"PLZWAL01",8)||get(b+8+PLZ_STYLE_COUNT)!=hash(b,8+PLZ_STYLE_COUNT))return PLZ_APPEAR_INVALID;
+ PlzWallpaperChoices c;memcpy(c.slots,b+8,PLZ_STYLE_COUNT);if(!choices_valid(&c))return PLZ_APPEAR_INVALID;
+ if(out)*out=c;
+ return PLZ_APPEAR_OK;
+}
+PlzAppearanceResult plz_wallpaper_choices_load(const char*d,PlzWallpaperChoices*out){
+ char p[PATH_CAP],backup[PATH_CAP],tmp[PATH_CAP];
+ if(!out||!directory(d)||!name(p,d,WALLPAPER_FILE)||!name(backup,d,WALLPAPER_FILE ".bak")||!name(tmp,d,WALLPAPER_FILE ".tmp"))return PLZ_APPEAR_IO;
+ PlzAppearanceResult r=choices_read(p,out);if(r==PLZ_APPEAR_OK)return r;
+ if(r!=PLZ_APPEAR_INVALID&&r!=PLZ_APPEAR_MISSING)return r;
+ PlzAppearanceResult b=choices_read(backup,out);
+ if(b==PLZ_APPEAR_OK)return PLZ_APPEAR_BACKUP;
+ if(r==PLZ_APPEAR_MISSING&&b==PLZ_APPEAR_MISSING&&choices_read(tmp,out)==PLZ_APPEAR_OK)return PLZ_APPEAR_BACKUP;
+ return b==PLZ_APPEAR_MISSING?r:b;
+}
+static PlzReplaceState choices_validate(const char*p){
+ PlzAppearanceResult r=choices_read(p,NULL);
+ return r==PLZ_APPEAR_OK?PLZ_REPLACE_VALID:r==PLZ_APPEAR_MISSING?PLZ_REPLACE_MISSING:r==PLZ_APPEAR_INVALID?PLZ_REPLACE_INVALID:PLZ_REPLACE_IO;
+}
+PlzAppearanceResult plz_wallpaper_choices_save(const char*d,const PlzWallpaperChoices*c){
+ char p[PATH_CAP],backup[PATH_CAP],tmp[PATH_CAP],q[PATH_CAP];
+ if(!choices_valid(c)||!directory(d)||!name(p,d,WALLPAPER_FILE)||!name(backup,d,WALLPAPER_FILE ".bak")||!name(tmp,d,WALLPAPER_FILE ".tmp")||!name(q,d,WALLPAPER_FILE ".corrupt"))return PLZ_APPEAR_IO;
+ PlzReplaceState prep=plz_config_prepare(d,p,backup,tmp,q,choices_validate);
+ if(prep!=PLZ_REPLACE_VALID)return prep==PLZ_REPLACE_INVALID?PLZ_APPEAR_INVALID:PLZ_APPEAR_IO;
+ FILE*f=fopen(tmp,"wbx");if(!f)return PLZ_APPEAR_IO;
+ unsigned char b[WALLPAPER_BYTES];memcpy(b,"PLZWAL01",8);memcpy(b+8,c->slots,PLZ_STYLE_COUNT);put(b+8+PLZ_STYLE_COUNT,hash(b,8+PLZ_STYLE_COUNT));
+ bool ok=fwrite(b,1,sizeof b,f)==sizeof b&&fflush(f)==0;
+ if(ok&&fsync(fileno(f)))ok=false;
+ if(fclose(f))ok=false;
+ if(!ok){remove(tmp);return PLZ_APPEAR_IO;}
+ return plz_config_commit(d,p,backup,tmp,q,choices_validate)?PLZ_APPEAR_OK:PLZ_APPEAR_IO;
 }

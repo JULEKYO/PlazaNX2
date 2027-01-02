@@ -43,6 +43,7 @@ PlzRomSystem plz_rom_view_console_focus(const PlzRomView*v){
     return k>PLZ_ROM_UNKNOWN&&k<PLZ_ROM_SYSTEM_COUNT?(PlzRomSystem)k:PLZ_ROM_UNKNOWN;
 }
 PlzRomSystem plz_rom_view_remembered_console(const PlzRomView*v){return v?plz_rom_preference_console(v->prefs):PLZ_ROM_UNKNOWN;}
+bool plz_rom_view_console_pinned(const PlzRomView*v,PlzRomSystem system){return v&&plz_rom_preference_console_pinned(v->prefs,system);}
 PlzRomView*plz_rom_view_new(PlzRomCatalog*c,PlzRomPreferences*p){
     if(!c||!p)return NULL;
     PlzRomView*v=calloc(1,sizeof *v);if(!v)return NULL;
@@ -56,21 +57,24 @@ bool plz_rom_view_sync(PlzRomView*v,PlzRomScanState state){
     if(total>v->capacity){Row*rows=realloc(v->rows,total*sizeof *rows);if(!rows)return false;v->rows=rows;v->capacity=total;}
     v->scan=state;v->progress=plz_rom_catalog_stats(v->catalog);
     size_t by_system[PLZ_ROM_SYSTEM_COUNT]={0},fav=0,pin=0,unknown=0;
+    /* Category totals and matching rows are independent outputs of the
+       same committed catalog snapshot. One traversal and preference
+       lookup per entry; filtering, ordering and selection below stay exact. */
+    v->count=0;
     for(size_t i=0;i<total;i++){const PlzRomEntry*e=plz_rom_catalog_at(v->catalog,i);const PlzRomPreference*p=plz_rom_preference(v->prefs,e->id);
         if(p&&p->favourite)fav++;
         if(p&&p->pinned)pin++;
         if(e->status==PLZ_ROM_RECOGNIZED&&e->system>PLZ_ROM_UNKNOWN&&e->system<PLZ_ROM_SYSTEM_COUNT)by_system[e->system]++;else unknown++;
+        if(in_group(v,e,p)&&contains(e->title,v->query))v->rows[v->count++]=(Row){e,p&&p->favourite};
     }
     int selected_category=v->category_count?v->categories[v->category_selected].key:RV_ALL;
     v->category_count=0;v->categories[v->category_count++]=(Category){RV_ALL,total-unknown};v->categories[v->category_count++]=(Category){RV_FAV,fav};
     v->categories[v->category_count++]=(Category){RV_PIN,pin};
-    for(int i=1;i<PLZ_ROM_SYSTEM_COUNT;i++)v->categories[v->category_count++]=(Category){i,by_system[i]};
+    /* Aggregate collections stay first; pinned console categories are stable
+     * within their own family ordering, with no duplicate tiles. */
+    for(int group=1;group>=0;group--)for(int i=1;i<PLZ_ROM_SYSTEM_COUNT;i++)if(plz_rom_preference_console_pinned(v->prefs,(PlzRomSystem)i)==(group!=0))v->categories[v->category_count++]=(Category){i,by_system[i]};
     v->categories[v->category_count++]=(Category){RV_UNCERTAIN,unknown};
     v->category_selected=0;for(size_t i=0;i<v->category_count;i++)if(v->categories[i].key==selected_category)v->category_selected=i;
-    v->count=0;
-    for(size_t i=0;i<total;i++){const PlzRomEntry*e=plz_rom_catalog_at(v->catalog,i);const PlzRomPreference*p=plz_rom_preference(v->prefs,e->id);
-        if(in_group(v,e,p)&&contains(e->title,v->query))v->rows[v->count++]=(Row){e,p&&p->favourite};
-    }
     if(v->count>1)qsort(v->rows,v->count,sizeof *v->rows,row_cmp);
     if(v->selected>=v->count)v->selected=v->count?v->count-1:0;
     if(v->active_id[0])for(size_t i=0;i<v->count;i++)if(!strcmp(v->active_id,v->rows[i].e->id)){v->selected=i;break;}
@@ -104,6 +108,20 @@ size_t plz_rom_view_index(const PlzRomView*v){return v?(v->folders?v->category_s
 bool plz_rom_view_grid(const PlzRomView*v){return v&&!v->folders&&v->grid;}
 static bool has_backend(const PlzRomEntry*e){for(size_t i=0;i<plz_rom_backend_count();i++)if(plz_rom_backend_compatible(plz_rom_backend_at(i),e))return true;return false;}
 static size_t page_size(const PlzRomView*v){return v->folders?RV_APPS:v->grid?RV_GRID:RV_ROWS;}
+/* Only console ordering changes on a preference toggle. Keep every catalog
+ * row/count and the exact selected category; don't re-sort thousands of ROMs. */
+static void reorder_console_tiles(PlzRomView*v){
+    size_t counts[PLZ_ROM_SYSTEM_COUNT]={0};
+    int key=v->categories[v->category_selected].key;
+    for(size_t i=3;i+1<v->category_count;i++){
+        int k=v->categories[i].key;
+        if(k>0&&k<PLZ_ROM_SYSTEM_COUNT)counts[k]=v->categories[i].count;
+    }
+    size_t at=3;
+    for(int group=1;group>=0;group--)for(int k=1;k<PLZ_ROM_SYSTEM_COUNT;k++)if(plz_rom_preference_console_pinned(v->prefs,(PlzRomSystem)k)==(group!=0)){
+        v->categories[at]=(Category){k,counts[k]};if(k==key)v->category_selected=at;at++;
+    }
+}
 static bool choose(PlzRomView*v,size_t index){if(index>=plz_rom_view_count(v))return false;if(v->folders){v->category_selected=index;v->category_touched=true;}else{v->selected=index;memcpy(v->active_id,v->rows[index].e->id,sizeof v->active_id);}return true;}
 PlzRomViewAction plz_rom_view_command(PlzRomView*v,PlzRomViewCommand cmd){
     if(!v)return PLZ_ROM_VIEW_NONE;
@@ -127,9 +145,14 @@ PlzRomViewAction plz_rom_view_command(PlzRomView*v,PlzRomViewCommand cmd){
     case PLZ_ROM_VIEW_RESCAN:return PLZ_ROM_VIEW_REFRESH;
     case PLZ_ROM_VIEW_LINK:return has_backend(plz_rom_view_selected(v))?PLZ_ROM_VIEW_ASSOCIATE:PLZ_ROM_VIEW_NONE;
     case PLZ_ROM_VIEW_FAVOURITE:case PLZ_ROM_VIEW_PIN:{
-        if(v->folders&&cmd==PLZ_ROM_VIEW_FAVOURITE){
+        if(v->folders){
             PlzRomSystem console=plz_rom_view_console_focus(v);
             if(console==PLZ_ROM_UNKNOWN)return PLZ_ROM_VIEW_NONE;
+            if(cmd==PLZ_ROM_VIEW_PIN){
+                bool value=!plz_rom_preference_console_pinned(v->prefs,console);
+                if(plz_rom_preference_pin_console(v->prefs,console,value)!=PLZ_ROM_PREF_OK)return PLZ_ROM_VIEW_NONE;
+                reorder_console_tiles(v);return PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED;
+            }
             PlzRomSystem next=plz_rom_preference_console(v->prefs)==console?PLZ_ROM_UNKNOWN:console;
             return plz_rom_preference_remember_console(v->prefs,next)==PLZ_ROM_PREF_OK?PLZ_ROM_VIEW_CONSOLE_SAVE_REQUIRED:PLZ_ROM_VIEW_NONE;
         }
@@ -143,7 +166,7 @@ PlzRomViewAction plz_rom_view_command(PlzRomView*v,PlzRomViewCommand cmd){
 }
 static const PlzRect back={28,618,140,48},search={180,618,140,48},refresh={332,618,140,48},prev={487,618,140,48},next={641,618,140,48};
 static const PlzRect layout_button={804,618,236,48};
-static const PlzRect remember_button={804,458,448,48};
+static const PlzRect remember_button={804,458,448,48},console_pin_button={804,518,448,48};
 static const PlzRect favourite={804,458,198,48},pin={1016,458,236,48},link={804,518,448,48};
 static PlzRect row_rect(size_t row){return (PlzRect){28,112+(int)row*68,744,60};}
 static PlzRect app_rect(size_t i){return (PlzRect){28+(int)(i%2)*376,112+(int)(i/2)*122,368,112};}
@@ -158,7 +181,7 @@ PlzRomViewAction plz_rom_view_touch(PlzRomView*v,int x,int y){
     if(hit(prev,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_PREV);
     if(hit(next,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PAGE_NEXT);
     if(!v->folders&&hit(layout_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_LAYOUT);
-    if(v->folders&&plz_rom_view_console_focus(v)!=PLZ_ROM_UNKNOWN&&hit(remember_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE);
+    if(v->folders&&plz_rom_view_console_focus(v)!=PLZ_ROM_UNKNOWN){if(hit(remember_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE);if(hit(console_pin_button,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PIN);}
     if(!v->folders&&plz_rom_view_selected(v)){
         if(hit(favourite,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_FAVOURITE);
         if(hit(pin,x,y))return plz_rom_view_command(v,PLZ_ROM_VIEW_PIN);
@@ -264,7 +287,8 @@ void plz_rom_view_paint(const PlzRomView*v,const PlzPaint*p,PlzStyle style,const
         if(v->folders){Category c=v->categories[start+i];app_icon(p,r.x+10,r.y+12,c.key,surface!=0x202020&&surface!=0x000000);
             label(p,(PlzRect){r.x+108,r.y+10,r.w-120,42},21,fg,category_name(c.key));
             snprintf(line,sizeof line,"%zu local titles",c.count);label(p,(PlzRect){r.x+108,r.y+52,r.w-120,24},18,fg,line);
-            label(p,(PlzRect){r.x+108,r.y+78,r.w-120,24},17,fg,c.key>0?(c.key==(int)plz_rom_preference_console(v->prefs)?"Remembered console":"Library | Runtime unverified"):"Collection");continue;}
+            bool remembered=c.key==(int)plz_rom_preference_console(v->prefs),pinned=c.key>0&&plz_rom_preference_console_pinned(v->prefs,(PlzRomSystem)c.key);
+            label(p,(PlzRect){r.x+108,r.y+78,r.w-120,24},17,fg,c.key>0?(pinned?(remembered?"Pinned + remembered":"Pinned console library"):remembered?"Remembered console":"Library | Runtime unverified"):"Collection");continue;}
         else if(v->grid){game_card(p,r,&v->rows[start+i],surface,fg);continue;}
         else{const Row*row=&v->rows[start+i];label(p,(PlzRect){r.x+20,r.y+4,470,31},22,fg,row->e->title);
             label(p,(PlzRect){r.x+20,r.y+35,620,22},17,fg,status_name(row->e->status));const char*ext=strrchr(row->e->path,'.');
@@ -296,13 +320,15 @@ void plz_rom_view_paint(const PlzRomView*v,const PlzPaint*p,PlzStyle style,const
         if(focus!=PLZ_ROM_UNKNOWN){
             bool remembered=focus==plz_rom_preference_console(v->prefs);
             button(p,remember_button,remembered?accent:surface,fg,remembered?"Y Forget console":"Y Remember console");
-            label(p,(PlzRect){814,516,418,35},17,fg,"Restore focus when opening Emulators.");
+            bool pinned=plz_rom_preference_console_pinned(v->prefs,focus);
+            button(p,console_pin_button,pinned?accent:surface,fg,pinned?"ZR Unpin library":"ZR Pin library");
+            label(p,(PlzRect){814,424,418,28},17,fg,"Pinned libraries appear first.");
         }
     }
     if(v->notice[0])label(p,(PlzRect){814,570,418,23},15,fg,v->notice);
     button(p,back,surface,fg,"Back");button(p,search,surface,fg,"Search");button(p,refresh,surface,fg,"Refresh");button(p,prev,surface,fg,start?"< Previous":v->grid&&!v->folders?"First":"First page");button(p,next,surface,fg,start+page<n?"Next >":v->grid&&!v->folders?"Last":"Last page");
     if(!v->folders)button(p,layout_button,surface,fg,v->grid?"ZL List view":"ZL Grid view");
     PlzRomSystem focus=plz_rom_view_console_focus(v);
-    const char*category_hint=focus==PLZ_ROM_UNKNOWN?"A Open library   B Back   L/R Page   X Search":focus==plz_rom_preference_console(v->prefs)?"A Open library   B Back   L/R Page   X Search   Y Forget console":"A Open library   B Back   L/R Page   X Search   Y Remember console";
+    const char*category_hint=focus==PLZ_ROM_UNKNOWN?"A Open library   B Back   L/R Page   X Search":"A Open library   B Back   L/R Page   X Search   Y Remember/forget   ZR Pin/unpin";
     p->text(p->ctx,(PlzRect){28,676,1224,30},18,fg,PLZ_TEXT_CENTER,v->folders?category_hint:v->grid&&!v->folders?"D-pad Select   A Open / details   B Back   L/R Page   X Search   Y Favorite   ZR Pin   - Backend":"A Open / details   B Back   L/R Page   X Search   Y Favorite   ZR Pin   - Backend");
 }

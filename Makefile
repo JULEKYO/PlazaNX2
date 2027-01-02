@@ -472,6 +472,14 @@ $(BUILD)/test_rom_catalog: src/discovery/rom_catalog.c src/discovery/rom_catalog
 $(BUILD)/test_rom_view: src/ui/menu_view.c $(wildcard src/ui/console_art/*.inc) src/ui/rom_view.c src/ui/rom_view.h src/discovery/rom_catalog.c src/discovery/rom_catalog.h src/core/sha256.c tests/test_rom_view.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Isrc/discovery tests/test_rom_view.c src/ui/rom_view.c src/ui/menu_view.c src/discovery/rom_catalog.c src/core/sha256.c -o $@
+# Metadata-only ROM Collection browse/rebind CPU profile.
+.PHONY: bench-rom-rebuild
+bench-rom-rebuild: $(BUILD)/bench_rom_rebuild
+	./$(BUILD)/bench_rom_rebuild
+$(BUILD)/bench_rom_rebuild: src/ui/menu_view.c src/ui/rom_view.c src/ui/raster.c src/discovery/rom_catalog.c src/core/sha256.c tests/bench_rom_rebuild.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/core -Isrc/ui -Isrc/discovery $^ -Wl,--wrap=plz_rom_catalog_count,--wrap=plz_rom_catalog_at,--wrap=plz_rom_catalog_stats,--wrap=plz_rom_preference -o $@
+
 
 $(BUILD)/test_developer_overlay: src/ui/developer_overlay.c src/ui/menu_view.c tests/test_developer_overlay.c
 	@mkdir -p $(BUILD)

@@ -24,4 +24,7 @@ PlzAppearanceResult plz_appearance_save(const PlzAppearance *appearance,const ch
 /* One immutable local palette snapshot per menu style. No asset paths or overwrite. */
 PlzAppearanceResult plz_palette_preset_read(const char*,PlzStyle,PlzCustomColors*);
 PlzAppearanceResult plz_palette_preset_save(const char*,const PlzAppearance*);
+typedef struct {unsigned char slots[PLZ_STYLE_COUNT];} PlzWallpaperChoices;
+PlzAppearanceResult plz_wallpaper_choices_load(const char*,PlzWallpaperChoices*);
+PlzAppearanceResult plz_wallpaper_choices_save(const char*,const PlzWallpaperChoices*);
 #endif

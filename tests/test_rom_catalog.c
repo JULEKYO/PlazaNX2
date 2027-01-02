@@ -212,6 +212,24 @@ int main(void){
     CHECK(plz_rom_preferences_load(loaded,p)==PLZ_ROM_PREF_BACKUP);CHECK(plz_rom_preference(loaded,nes.id)->backend_id[0]);CHECK(plz_rom_preference_console(loaded)==PLZ_ROM_NES);
     CHECK(plz_rom_preferences_save(loaded,p)==PLZ_ROM_PREF_OK);
     CHECK(plz_rom_preference_favourite(prefs,nes.id,false)==PLZ_ROM_PREF_OK);CHECK(plz_rom_preference_pin(prefs,nes.id,false)==PLZ_ROM_PREF_OK);CHECK(plz_rom_preference(prefs,nes.id)==NULL);
+    CHECK(plz_rom_preference_pin_console(loaded,PLZ_ROM_UNKNOWN,true)==PLZ_ROM_PREF_INVALID);
+    CHECK(plz_rom_preference_pin_console(loaded,PLZ_ROM_SYSTEM_COUNT,true)==PLZ_ROM_PREF_INVALID);
+    CHECK(plz_rom_preference_pin_console(loaded,PLZ_ROM_SNES,true)==PLZ_ROM_PREF_OK);
+    CHECK(plz_rom_preference_pin_console(loaded,PLZ_ROM_WII,true)==PLZ_ROM_PREF_OK);
+    CHECK(plz_rom_preferences_save(loaded,p)==PLZ_ROM_PREF_OK);
+    CHECK(plz_rom_preferences_load(prefs,p)==PLZ_ROM_PREF_OK&&plz_rom_preference_console(prefs)==PLZ_ROM_NES);
+    CHECK(plz_rom_preference_console_pinned(prefs,PLZ_ROM_SNES)&&plz_rom_preference_console_pinned(prefs,PLZ_ROM_WII)&&!plz_rom_preference_console_pinned(prefs,PLZ_ROM_NES));
+    v=plz_rom_preference(prefs,nes.id);CHECK(v&&v->favourite&&v->pinned&&!strcmp(v->backend_id,"ra-fceumm"));
+    clone=plz_rom_preferences_clone(prefs);CHECK(clone&&plz_rom_preference_console_pinned(clone,PLZ_ROM_SNES)&&plz_rom_preference_console_pinned(clone,PLZ_ROM_WII));plz_rom_preferences_free(clone);
+    /* Rewrite a valid digest over an invalid reserved bit; parser must
+     * reject even a checksummed malformed pin set, independently of digest. */
+    unsigned char malformed[12+1+4+PREF_RECORD+32];FILE*bad=fopen(dest,"rb");CHECK(bad&&fread(malformed,1,sizeof malformed,bad)==sizeof malformed&&fclose(bad)==0);
+    CHECK(!memcmp(malformed,PREF_MAGIC,8));malformed[13]|=1;PlzSha256 invalid_hash;plz_sha256_init(&invalid_hash);plz_sha256_update(&invalid_hash,malformed,sizeof malformed-32);plz_sha256_final(&invalid_hash,malformed+sizeof malformed-32);
+    char invalid[ROM_HOST_CAP];host("plz-config/invalid.tmp",invalid);bad=fopen(invalid,"wb");CHECK(bad&&fwrite(malformed,1,sizeof malformed,bad)==sizeof malformed&&fclose(bad)==0);CHECK(pref_validate(invalid)==PLZ_REPLACE_INVALID);
+    CHECK(plz_rom_preference_pin_console(prefs,PLZ_ROM_SNES,false)==PLZ_ROM_PREF_OK);CHECK(plz_rom_preference_console_pinned(prefs,PLZ_ROM_WII));
+    CHECK(plz_rom_preference_pin_console(prefs,PLZ_ROM_WII,false)==PLZ_ROM_PREF_OK);
+    CHECK(plz_rom_preferences_save(prefs,p)==PLZ_ROM_PREF_OK);CHECK(plz_rom_preferences_load(loaded,p)==PLZ_ROM_PREF_OK&&plz_rom_preference_console(loaded)==PLZ_ROM_NES&&!plz_rom_preference_console_pinned(loaded,PLZ_ROM_WII));
+    v=plz_rom_preference(loaded,nes.id);CHECK(v&&v->favourite&&v->pinned);
     plz_rom_preferences_free(prefs);plz_rom_preferences_free(loaded);
     printf("ROM catalog: %u checks, %llu recognized, %llu ambiguous, %llu malformed, %llu duplicate visits\n",checks,(unsigned long long)stats.recognized,(unsigned long long)stats.ambiguous,(unsigned long long)stats.malformed,(unsigned long long)stats.duplicates);
     return 0;

@@ -20,6 +20,9 @@ PlzBackgroundWorker *plz_background_worker_open(const char *root,const char *leg
  * because themes can share a global/legacy wallpaper. custom_relative_path is optional, root-relative PNG/JPEG;
  * NULL uses existing Custom -> style -> global -> legacy priority. */
 bool plz_background_worker_request(PlzBackgroundWorker*w,PlzStyle style,bool custom,const char*custom_relative_path,unsigned target_w,unsigned target_h,bool force_reload);
+/* Fixed inbox slot. strict preview never substitutes a fallback image; applied
+ * user selection falls back to stock if the file disappears or fails validation. */
+bool plz_background_worker_inbox(PlzBackgroundWorker*,PlzStyle,bool custom,unsigned slot,bool strict,unsigned target_w,unsigned target_h,bool force);
 /* Borrowed immutable image; never free its rgba. Valid until the next request
  * or close on the render thread. A loading/missing/invalid key returns zeros. */
 PlzBackground plz_background_worker_get(PlzBackgroundWorker*w);
