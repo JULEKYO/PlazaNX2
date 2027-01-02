@@ -11,6 +11,9 @@
 /* Exact public release publication dates (UTC), not inferred from version labels.
  * Chronological order. Same-day entries retain their actual UTC timestamps. */
 static const PlzHistoryEntry history[]={
+ RECORD("smilebasic-origins","2019-05-23","SmileBASIC before Switch 2",
+ "SmileBoom released its Japanese console programming tool on 23 May 2019; an international version followed on 23 April 2020. These commercial creative tools predated their later relevance to research.",
+ PLZ_HISTORY_SMILEBOOM,PLZ_HISTORY_SWITCH1_CONTEXT,PLZ_HISTORY_PUBLICATION,"SmileBoom, Petit Computer 4 anniversary news, 23 May 2026; international release announcement, 23 Apr 2020"),
  RECORD("switch2hacks-founded","2024-12-26","A gathering place before launch",
  "Reddit records the creation of r/switch2hacks before Nintendo revealed its successor. A community dedicated to future research already existed; working homebrew or a jailbreak was not established by its creation.",
  PLZ_HISTORY_COMMUNITY,PLZ_HISTORY_SWITCH2,PLZ_HISTORY_PUBLICATION,"Reddit public community metadata, created_utc 1735239359; https://www.reddit.com/r/switch2hacks/about.json"),
@@ -26,6 +29,9 @@ static const PlzHistoryEntry history[]={
  RECORD("console-launch","2025-06-05","Launch day",
  "Nintendo released Switch 2. Researchers and hobbyists began to learn about a new platform, but broad native homebrew was not established by launch itself.",
  PLZ_HISTORY_NINTENDO,PLZ_HISTORY_SWITCH2,PLZ_HISTORY_ANNOUNCEMENT,"Nintendo official Switch 2 launch information, 5 Jun 2025"),
+ RECORD("civilization-vii-release","2025-06-05","Civilization VII on Switch 2",
+ "After the original Switch edition appeared on 11 February 2025, the enhanced Switch 2 edition launched on 5 June. This commercial game release was not a research discovery.",
+ PLZ_HISTORY_2K,PLZ_HISTORY_SWITCH2,PLZ_HISTORY_PUBLICATION,"Nintendo official Civilization VII - Switch 2 Edition listing, 5 Jun 2025; Take-Two launch record, 11 Feb 2025"),
  RECORD("first-graphics-demo","2025-06-05","A limited public graphics demonstration",
  "David Buchanan publicly demonstrated a limited visual result on launch day. A narrow demonstration is important historical evidence, not proof of a complete or persistent homebrew environment.",
  PLZ_HISTORY_COMMUNITY,PLZ_HISTORY_SWITCH2,PLZ_HISTORY_ANNOUNCEMENT,"David Buchanan, public demonstration announcement, 5 Jun 2025"),
@@ -39,9 +45,15 @@ static const PlzHistoryEntry history[]={
  "Sammy Hajhamid publicly documented NS2JB research. Available records differ by one day; the work is a milestone, not proof of persistent access or every firmware working. No procedures are preserved here.",
  PLZ_HISTORY_NS2JB,PLZ_HISTORY_SWITCH2,PLZ_HISTORY_PUBLICATION,"Sammy Hajhamid, jailbreaking the switch 2; author index Oct 21, public announcement Oct 22, internal dateline Oct 18 (conflicting)"),
 
+ RECORD("smilebasic-services","2026-10-21/2026-11-18","SmileBASIC service notices",
+ "SmileBoom issued service notices on 21, 22 and 26 October and 18 November 2026. They document maintenance and restoration notices, not evidence that console research caused service disruptions.",
+ PLZ_HISTORY_SMILEBOOM,PLZ_HISTORY_SWITCH1_CONTEXT,PLZ_HISTORY_ANNOUNCEMENT,"SmileBoom official news archive, notices 21, 22, 26 Oct and 18 Nov 2026; https://petc4.smilebasic.com/news?lang=en"),
  RELEASE("seedsow-013","2026-10-28T04:56:03Z","Seedsow Lua Editor 0.1.3",
  "A public software editor was published. It represented a narrower form of experimentation than a complete native homebrew ecosystem.",
  PLZ_HISTORY_SEEDSOW,PLZ_HISTORY_BOTH,"Seedsow Lua Editor v0.1.3, publication record, 28 Oct 2026"),
+ RECORD("civswitch-milestone","2026-11-01","CivSwitch in the public record",
+ "Gezine published a named community research project associated with Civilization VII. The release marks another chapter of the early scene but does not establish a universal jailbreak. No reproduction method is preserved.",
+ PLZ_HISTORY_GEZINE,PLZ_HISTORY_BOTH,PLZ_HISTORY_RELEASE,"Gezine, CivSwitch, initial public release metadata, 1 Nov 2026"),
  RELEASE("artemis-v1","2026-11-02T04:02:11Z","Artemis Launcher v1",
  "Alula published a launcher version containing a Seedsow port. This is a dated project release, not evidence that every console firmware was compatible.",
  PLZ_HISTORY_ALULA,PLZ_HISTORY_SWITCH2,"Artemis Launcher v1, public release record, 2 Nov 2026"),
@@ -103,11 +115,11 @@ static const PlzHistoryEntry history[]={
 size_t plz_history_count(void){return sizeof history/sizeof *history;}
 const PlzHistoryEntry*plz_history_at(size_t n){return n<plz_history_count()?&history[n]:NULL;}
 const char*plz_history_source_name(PlzHistorySource s){
-    static const char*const names[]={"All sources","Seedsow","Alula","kaiHEN","OunceVK","Toronja","RetroArch-S2","NX2 BreRun","Ultrahand","Dolphin-nx","Plaza-NX2","Nintendo","Community","NS2JB","Aniplex"};
+    static const char*const names[]={"All sources","Seedsow","Alula","kaiHEN","OunceVK","Toronja","RetroArch-S2","NX2 BreRun","Ultrahand","Dolphin-nx","Plaza-NX2","Nintendo","Community","NS2JB","Aniplex","SmileBoom","2K","Gezine"};
     return (unsigned)s<PLZ_HISTORY_SOURCE_COUNT?names[s]:"Unknown source";
 }
 const char*plz_history_platform_name(PlzHistoryPlatform p){
-    static const char*const names[]={"All platforms","Switch 2 focused","Switch 1 + Switch 2"};
+    static const char*const names[]={"All platforms","Switch 2 focused","Switch 1 + Switch 2","Switch 1 context"};
     return (unsigned)p<PLZ_HISTORY_PLATFORM_COUNT?names[p]:"Unknown platform";
 }
 const char*plz_history_evidence_name(PlzHistoryEvidence e){switch(e){case PLZ_HISTORY_RELEASE:return "Release record";case PLZ_HISTORY_SOURCE_COMMIT:return "Public source commit";case PLZ_HISTORY_ANNOUNCEMENT:return "Public announcement";case PLZ_HISTORY_PUBLICATION:return "Primary publication";case PLZ_HISTORY_COMMUNITY_REPORT:return "Community report";case PLZ_HISTORY_ARCHIVE_GAP:return "Archival gap";default:return "Unknown evidence";}}
@@ -130,7 +142,7 @@ static bool timestamp(const char*s){
     for(size_t i=0;i<19;i++)if(i!=4&&i!=7&&i!=10&&i!=13&&i!=16&&(s[i]<'0'||s[i]>'9'))return false;
     unsigned y=number(s,4),m=number(s+5,2),d=number(s+8,2);
     static const unsigned days[]={31,28,31,30,31,30,31,31,30,31,30,31};
-    if(y<2024||y>2100||m<1||m>12||!d)return false;
+    if(y<2019||y>2100||m<1||m>12||!d)return false;
     unsigned max=days[m-1]+(m==2&&y%4==0&&(y%100!=0||y%400==0));
     return d<=max&&number(s+11,2)<24&&number(s+14,2)<60&&number(s+17,2)<60;
 }

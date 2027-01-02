@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <switch.h>
 #include "store_view.h"
+#include "plaza_catalog.h"
 #include "sha256.h"
 #include <assert.h>
 #include <stdio.h>
@@ -29,7 +30,18 @@ int main(void){
  path(package,inbox,"demo.plzaddon");pack(package,"1.0","first");path(save,sd,"save");plain(save,"unchanged");
  path(p,store,"core.json");
  plain(p,"{\"name\":\"Core\",\"packages\":[{\"name\":\"sample\",\"version\":\"1.0\",\"title\":\"Test App\",\"category\":\"Tools\",\"file\":\"sample.nro\",\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\",\"size\":3,\"direct_url\":\"https://hpak.ouncebrew.org/core/packages/sample/1.0\"}]}");
- PlzStoreView v={0};assert(plz_store_view_open(&v,config,addons,sd));wait_view(&v);
+ assert(PLZ_PLAZA_COUNT==24);
+ for(size_t i=0;i<PLZ_PLAZA_COUNT;i++){const PlzPlazaEntry*e=&plz_plaza_catalog[i];assert(*e->title&&*e->author&&*e->category&&*e->description&&strchr(e->repository,'/')&&*e->license&&*e->version);for(size_t j=0;j<i;j++)assert(strcmp(e->repository,plz_plaza_catalog[j].repository));}
+ PlzStoreView clean={0};assert(plz_store_view_open(&clean,sd,addons,sd));assert(clean.count==PLZ_PLAZA_COUNT&&clean.tab==PLZ_STORE_INDEPENDENT);wait_view(&clean);assert(clean.count==PLZ_PLAZA_COUNT&&clean.snapshot->source[0]==PLZ_STORE_SOURCE_MISSING&&clean.snapshot->source[1]==PLZ_STORE_SOURCE_MISSING);plz_store_view_close(&clean);
+ PlzStoreView v={0};assert(plz_store_view_open(&v,config,addons,sd));assert(v.tab==PLZ_STORE_INDEPENDENT&&v.count==PLZ_PLAZA_COUNT);paint(&v);wait_view(&v);
+ assert(v.count==PLZ_PLAZA_COUNT&&v.category_count==9);
+ for(size_t i=0;i<PLZ_PLAZA_COUNT;i++){assert(v.selected==i);paint(&v);if(i+1<PLZ_PLAZA_COUNT)plz_store_view_command(&v,PLZ_STORE_CMD_DOWN);}
+ plz_store_view_command(&v,PLZ_STORE_CMD_PAGE_PREV);assert(v.selected==PLZ_PLAZA_COUNT-7);plz_store_view_touch(&v,50,570);assert(v.selected==PLZ_PLAZA_COUNT-13);
+ size_t total=0;for(unsigned i=1;i<v.category_count;i++){plz_store_view_command(&v,PLZ_STORE_CMD_MINUS);assert(v.category==i&&v.count);total+=v.count;paint(&v);}assert(total==PLZ_PLAZA_COUNT);
+ plz_store_view_command(&v,PLZ_STORE_CMD_MINUS);assert(!v.category&&v.count==PLZ_PLAZA_COUNT);
+ assert(plz_plaza_matches(&plz_plaza_catalog[0],"bErNaRdO","Games")&&!plz_plaza_matches(&plz_plaza_catalog[0],"2048","Media"));
+ plz_store_view_command(&v,PLZ_STORE_CMD_Y);plz_store_view_command(&v,PLZ_STORE_CMD_ACCEPT);assert(!strcmp(v.query,"A")&&v.count>=1);plz_store_view_command(&v,PLZ_STORE_CMD_BACK);
+ plz_store_view_command(&v,PLZ_STORE_CMD_PREV);assert(v.tab==PLZ_STORE_CATALOG);
  assert(v.snapshot&&v.count==1&&v.snapshot->source[0]==PLZ_STORE_SOURCE_READY&&v.snapshot->source[1]==PLZ_STORE_SOURCE_MISSING);assert(v.category_count==2&&!strcmp(v.categories[1],"Tools"));plz_store_view_command(&v,PLZ_STORE_CMD_MINUS);assert(v.category==1&&v.count==1);plz_store_view_command(&v,PLZ_STORE_CMD_MINUS);assert(v.category==0);paint(&v);
  plz_store_view_command(&v,PLZ_STORE_CMD_Y);assert(v.keyboard);paint(&v);
  /* A key filters title or name, and B returns without launching. */

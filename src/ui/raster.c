@@ -51,11 +51,48 @@ static PlzRect clip_view(const PlzRaster*r,PlzRect p){
  int y0=max_i(p.y,r->offset_y),y1=min_i(p.y+p.h,r->offset_y+r->view_h);
  return (PlzRect){x0,y0,max_i(0,x1-x0),max_i(0,y1-y0)};
 }
+static void mix_pixel(uint8_t*p,uint32_t c,unsigned a);
+/* Exact 4x4 supersample coverage for partially covered corner pixels.
+ * Full interior uses the original row fill; no offscreen surface, heap,
+ * or full tile supersampling. Bounds keep fixed-point products safe. */
+static unsigned corner_coverage(int dx,int dy,int radius){
+ int rr=radius*8,rr2=rr*rr;
+ int x=dx*8,y=dy*8;
+ if((x+8)*(x+8)+(y+8)*(y+8)<=rr2)return 255;
+ if(x*x+y*y>=rr2)return 0;
+ unsigned hits=0;
+ for(int sy=1;sy<8;sy+=2)for(int sx=1;sx<8;sx+=2)if((x+sx)*(x+sx)+(y+sy)*(y+sy)<=rr2)hits++;
+ return (hits*255u+8u)/16u;
+}
+static void corner_pixel(uint8_t*p,uint32_t color,unsigned a){
+ if(a==255){p[0]=(uint8_t)(color>>16);p[1]=(uint8_t)(color>>8);p[2]=(uint8_t)color;p[3]=255;}
+ else if(a)mix_pixel(p,color,a);
+}
+static void smooth_rect(PlzRaster*r,PlzRect p,PlzRect q,int radius,uint32_t color){
+ for(int y=q.y;y<q.y+q.h;y++){
+  int ly=y-p.y,dy=ly<radius?radius-1-ly:ly>=p.h-radius?ly-(p.h-radius):-1;
+  if(dy<0){fill(r,q.x,y,q.w,color);continue;}
+  /* Interior between the corner squares is fully covered. Only two
+   * thin corners get coverage calculations. */
+  int x0=max_i(q.x,p.x+radius),x1=min_i(q.x+q.w,p.x+p.w-radius);
+  if(x1>x0)fill(r,x0,y,x1-x0,color);
+  for(int x=q.x;x<min_i(q.x+q.w,p.x+radius);x++){
+   unsigned a=corner_coverage(radius-1-(x-p.x),dy,radius);
+   corner_pixel(r->pixels+(size_t)y*r->stride+(size_t)x*4,color,a);
+  }
+  for(int x=max_i(q.x,p.x+p.w-radius);x<q.x+q.w;x++){
+   unsigned a=corner_coverage(x-(p.x+p.w-radius),dy,radius);
+   corner_pixel(r->pixels+(size_t)y*r->stride+(size_t)x*4,color,a);
+  }
+ }
+}
 static void draw_rect(void*ctx,PlzRect logical,int radius,uint32_t color){
  PlzRaster*r=ctx;PlzRect p;if(!r||!r->pixels||!map_rect(r,logical,&p))return;
- int round=max_i(0,min_i(radius,8192))*r->view_h/PLZ_VIEW_H;
+ bool smooth=radius<0;int logical_radius=smooth?(radius< -8192?8192:-radius):min_i(radius,8192);
+ int round=logical_radius*r->view_h/PLZ_VIEW_H;
  round=min_i(round,min_i(p.w,p.h)/2);
  PlzRect q=clip_view(r,p);
+ if(smooth&&round){smooth_rect(r,p,q,round,color);return;}
  for(int y=q.y;y<q.y+q.h;y++){
   int inset=0,local=y-p.y;
   int dy=local<round?round-1-local:local>=p.h-round?local-(p.h-round):0;

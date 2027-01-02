@@ -11,7 +11,7 @@ static PlzRect box,modules[9];static unsigned calls,labels;
 static uint32_t wanted;
 static void check_rect(void*c,PlzRect r,int radius,uint32_t color){
  (void)c;assert(r.w>0&&r.h>0&&r.x>=box.x&&r.y>=box.y&&r.x+r.w<=box.x+box.w&&r.y+r.h<=box.y+box.h);
- if(color==wanted){assert(calls<9&&radius>=1);modules[calls++]=r;}
+ if(color==wanted){assert(calls<9&&radius<=-1);modules[calls++]=r;}
 }
 static void check_text(void*c,PlzRect r,int px,uint32_t color,PlzTextAlign a,const char*s){
  (void)c;(void)color;assert(px>0&&r.h>0&&r.w>0&&r.x>=box.x&&r.y>=box.y&&r.x+r.w<=box.x+box.w&&r.y+r.h<=box.y+box.h);
@@ -23,7 +23,7 @@ int main(int argc,char**argv){
  const uint32_t colors[]={0xe4b827,0x27b646,0x1dadd2,0xd9474c,0x925bca};
  PlzPaint trace={check_rect,check_text,NULL,NULL};
  for(int d=32;d<=230;d+=3)for(unsigned j=0;j<5;j++){
-  box=(PlzRect){50,50,d,d};calls=labels=0;wanted=mix_white(colors[j]);plz_folder_grid_paint(&trace,box,colors[j],"Apps");assert(calls==9&&labels==2);
+  box=(PlzRect){50,50,d,d};calls=labels=0;wanted=mix_white(colors[j]);plz_folder_grid_paint(&trace,box,colors[j],"Apps");assert(calls==9&&labels==1);
   int stride=modules[1].x-modules[0].x;assert(stride>modules[0].w);
   for(unsigned i=0;i<9;i++){assert(modules[i].w==modules[0].w&&modules[i].h==modules[0].h);assert(modules[i].x==modules[0].x+(int)(i%3)*stride&&modules[i].y==modules[0].y+(int)(i/3)*stride);}
  }

@@ -3,7 +3,7 @@
 #define PLZ_STORE_VIEW_H
 #include "store_worker.h"
 #include "menu_view.h"
-typedef enum { PLZ_STORE_CATALOG,PLZ_STORE_INBOX,PLZ_STORE_INSTALLED } PlzStoreTab;
+typedef enum { PLZ_STORE_INDEPENDENT,PLZ_STORE_INBOX,PLZ_STORE_INSTALLED,PLZ_STORE_CATALOG } PlzStoreTab;
 typedef enum { PLZ_STORE_CMD_NONE,PLZ_STORE_CMD_UP,PLZ_STORE_CMD_DOWN,PLZ_STORE_CMD_LEFT,PLZ_STORE_CMD_RIGHT,PLZ_STORE_CMD_PREV,PLZ_STORE_CMD_NEXT,PLZ_STORE_CMD_PAGE_PREV,PLZ_STORE_CMD_PAGE_NEXT,PLZ_STORE_CMD_ACCEPT,PLZ_STORE_CMD_BACK,PLZ_STORE_CMD_REFRESH,PLZ_STORE_CMD_Y,PLZ_STORE_CMD_PLUS,PLZ_STORE_CMD_MINUS } PlzStoreCommand;
 typedef struct {
  bool active,busy,keyboard,confirm;PlzStoreTab tab;size_t selected,key;unsigned category,category_count;char categories[33][64];

@@ -3,7 +3,7 @@ CFLAGS ?= -O2
 WARN = -std=c11 -pedantic -Wall -Wextra -Werror
 BUILD = build-host
 .PHONY: test test-sanitize clean
-test: $(BUILD)/test_virtual_apps $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_folder_card_art $(BUILD)/test_nine_block_folders $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native $(BUILD)/test_brerun_association $(BUILD)/test_icon_observer $(BUILD)/test_home_toolbar $(BUILD)/test_direct_drag $(BUILD)/test_discovery_r41 $(BUILD)/test_plugins_switch2 $(BUILD)/test_file_ops $(BUILD)/test_file_ops_fat $(BUILD)/test_file_ops_panel $(BUILD)/test_cpu_metrics $(BUILD)/test_cpu_native $(BUILD)/test_rom_catalog $(BUILD)/test_rom_view $(BUILD)/test_developer_overlay $(BUILD)/test_pc_runtime $(BUILD)/test_pc_runtime_worker $(BUILD)/test_time_capsule $(BUILD)/test_visual_qa $(BUILD)/test_local_update $(BUILD)/test_local_update_native_guard $(BUILD)/plaza_updatectl
+test: $(BUILD)/test_virtual_apps $(BUILD)/test_library $(BUILD)/test_scan $(BUILD)/test_library_config $(BUILD)/test_session $(BUILD)/test_menu_view $(BUILD)/test_appearance $(BUILD)/test_launch $(BUILD)/test_library_view $(BUILD)/test_raster $(BUILD)/test_mixer $(BUILD)/test_game_library $(BUILD)/test_update_center $(BUILD)/test_organization $(BUILD)/test_installed_titles $(BUILD)/test_system_status $(BUILD)/test_icon_metadata $(BUILD)/test_audio_preferences $(BUILD)/test_layout_config $(BUILD)/test_nup_metadata $(BUILD)/test_pointer_input $(BUILD)/test_background $(BUILD)/test_music_source $(BUILD)/test_sd_fallback $(BUILD)/test_config_fat_replace $(BUILD)/test_home_view $(BUILD)/test_menu_r36 $(BUILD)/test_folder_card_art $(BUILD)/test_nine_block_folders $(BUILD)/test_folder_antialias $(BUILD)/test_polished_art $(BUILD)/test_museum_articles $(BUILD)/test_raster_sampling $(BUILD)/test_accessibility $(BUILD)/test_controls_tutorial $(BUILD)/test_search $(BUILD)/test_virtual_folders $(BUILD)/test_artwork_cache $(BUILD)/test_background_worker $(BUILD)/test_background_worker_real $(BUILD)/test_async_scan $(BUILD)/test_navigation_state $(BUILD)/test_raster_glyph_cache $(BUILD)/test_home_placement $(BUILD)/test_file_browser $(BUILD)/test_diagnostics $(BUILD)/test_cartridge $(BUILD)/test_icon_state $(BUILD)/test_system_icons $(BUILD)/test_home_placement_view $(BUILD)/test_pointer_drag $(BUILD)/test_title_catalog $(BUILD)/test_catalog_cover $(BUILD)/test_quick_startup $(BUILD)/test_raster_japanese $(BUILD)/test_raster_perf $(BUILD)/test_system_temperature $(BUILD)/test_raster_worker $(BUILD)/test_raster_worker_native $(BUILD)/test_brerun_association $(BUILD)/test_icon_observer $(BUILD)/test_home_toolbar $(BUILD)/test_direct_drag $(BUILD)/test_discovery_r41 $(BUILD)/test_plugins_switch2 $(BUILD)/test_file_ops $(BUILD)/test_file_ops_fat $(BUILD)/test_file_ops_panel $(BUILD)/test_cpu_metrics $(BUILD)/test_cpu_native $(BUILD)/test_rom_catalog $(BUILD)/test_rom_view $(BUILD)/test_developer_overlay $(BUILD)/test_pc_runtime $(BUILD)/test_pc_runtime_worker $(BUILD)/test_time_capsule $(BUILD)/test_visual_qa $(BUILD)/test_local_update $(BUILD)/test_local_update_native_guard $(BUILD)/plaza_updatectl
 	./$(BUILD)/test_virtual_apps
 	./$(BUILD)/test_library
 	./$(BUILD)/test_scan
@@ -33,6 +33,9 @@ test: $(BUILD)/test_virtual_apps $(BUILD)/test_library $(BUILD)/test_scan $(BUIL
 	./$(BUILD)/test_menu_r36
 	./$(BUILD)/test_folder_card_art
 	./$(BUILD)/test_nine_block_folders
+	./$(BUILD)/test_folder_antialias
+	./$(BUILD)/test_polished_art
+	./$(BUILD)/test_museum_articles
 	./$(BUILD)/test_raster_sampling parallel
 	./$(BUILD)/test_accessibility
 	./$(BUILD)/test_controls_tutorial
@@ -449,7 +452,7 @@ $(BUILD)/test_addon_package: src/addons/addon_package.c src/addons/addon_package
 $(BUILD)/test_hpak_catalog: src/addons/hpak_catalog.c src/addons/hpak_catalog.h src/core/sha256.c tests/test_hpak_catalog.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/addons -Isrc/core src/addons/hpak_catalog.c src/core/sha256.c tests/test_hpak_catalog.c -o $@
-$(BUILD)/test_store_view: src/platform/store_worker.c src/platform/store_worker.h src/ui/store_view.c src/ui/store_view.h src/addons/addon_package.c src/addons/addon_package.h src/addons/hpak_catalog.c src/addons/hpak_catalog.h src/core/sha256.c src/ui/menu_view.c tests/test_store_view.c tests/background_worker_thread_stub.h
+$(BUILD)/test_store_view: src/platform/store_worker.c src/platform/store_worker.h src/ui/store_view.c src/ui/store_view.h src/addons/plaza_catalog.h src/addons/addon_package.c src/addons/addon_package.h src/addons/hpak_catalog.c src/addons/hpak_catalog.h src/core/sha256.c src/ui/menu_view.c tests/test_store_view.c tests/background_worker_thread_stub.h
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_STORE_TEST -D_POSIX_C_SOURCE=200809L -Itests/native_graphics_stub -Itests -Isrc/addons -Isrc/core -Isrc/platform -Isrc/ui src/platform/store_worker.c src/ui/store_view.c src/addons/addon_package.c src/addons/hpak_catalog.c src/core/sha256.c src/ui/menu_view.c tests/test_store_view.c -o $@
 
@@ -472,9 +475,17 @@ $(BUILD)/test_pc_runtime_worker: $(PC_RUNTIME_CORE) src/platform/pc_runtime_work
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -DPLZ_HOST_RECORDING -pthread -Itests/native_graphics_stub -Itests -Isrc/app -Isrc/core -Isrc/discovery -Isrc/platform -Isrc/ui $^ -o $@
 
-$(BUILD)/test_time_capsule: src/app/time_capsule.c src/ui/time_capsule_view.c tests/test_time_capsule.c
+$(BUILD)/test_time_capsule: src/app/time_capsule.c src/app/museum_articles.c src/ui/time_capsule_view.c src/ui/museum_media.c src/ui/icon_decode.c tests/test_time_capsule.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/ui $^ -o $@
+# Actual CPU-rendered exhibit media tests, including read-only local image decoding.
+.PHONY: test-museum-media
+test-museum-media:
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/app -Isrc/ui -Isrc/core -Itests src/app/time_capsule.c src/app/museum_articles.c src/ui/time_capsule_view.c src/ui/museum_media.c src/ui/icon_decode.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c src/ui/raster.c tests/test_museum_media.c -o $(BUILD)/test_museum_media
+	$(BUILD)/test_museum_media
+test: test-museum-media
+
 $(BUILD)/test_visual_qa: src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_visual_qa.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core $^ -o $@
@@ -664,3 +675,15 @@ $(BUILD)/test_virtual_apps: src/core/library.c src/app/library_view.c src/app/vi
 $(BUILD)/test_nine_block_folders: src/ui/menu_view.c src/ui/raster.c tests/test_nine_block_folders.c
 	mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_nine_block_folders.c -o $@
+
+$(BUILD)/test_folder_antialias: src/ui/menu_view.c src/ui/raster.c tests/test_folder_antialias.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_folder_antialias.c -o $@
+
+$(BUILD)/test_museum_articles: src/app/museum_articles.c tests/test_museum_articles.c
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/app src/app/museum_articles.c tests/test_museum_articles.c -o $@
+
+$(BUILD)/test_polished_art: src/ui/menu_view.c src/ui/raster.c tests/test_polished_art.c $(wildcard src/ui/polished_art/*.inc)
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui src/ui/menu_view.c src/ui/raster.c tests/test_polished_art.c -o $@

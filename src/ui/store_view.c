@@ -1,17 +1,20 @@
 /* SPDX-License-Identifier: ISC */
 #include "store_view.h"
+#include "plaza_catalog.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <inttypes.h>
 #define PAGE 6
+_Static_assert(PLZ_PLAZA_COUNT<=PLZ_HPAK_CAP,"Plaza catalog exceeds filtered index capacity");
 static const char*const keys[]={"A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9","Space","-","Clear","Back","Done"};
-static const char*const tabs[]={"Homebrew catalog","Add-on inbox","Installed add-ons"};
+static const char*const tabs[]={"Plaza catalog","Add-on inbox","Installed add-ons","Optional HPAK"};
 static void category_refresh(PlzStoreView*v){
  char prior[64]="";if(v->category<v->category_count)strcpy(prior,v->categories[v->category]);
  v->category=0;v->category_count=1;v->categories[0][0]=0;
- if(v->snapshot)for(size_t i=0;i<v->snapshot->catalog.count;i++){
-  const char*name=v->snapshot->catalog.row[i].category;if(!*name)continue;bool found=false;
+ size_t n=v->tab==PLZ_STORE_INDEPENDENT?PLZ_PLAZA_COUNT:v->tab==PLZ_STORE_CATALOG&&v->snapshot?v->snapshot->catalog.count:0;
+ for(size_t i=0;i<n;i++){
+  const char*name=v->tab==PLZ_STORE_INDEPENDENT?plz_plaza_catalog[i].category:v->snapshot->catalog.row[i].category;if(!*name)continue;bool found=false;
   for(unsigned k=1;k<v->category_count;k++)if(!strcmp(v->categories[k],name)){found=true;break;}
   if(found)continue;
   if(v->category_count>=sizeof v->categories/sizeof v->categories[0])break;
@@ -22,7 +25,8 @@ static void category_refresh(PlzStoreView*v){
 }
 static void filter(PlzStoreView*v){
  v->count=0;
- if(v->snapshot){
+ if(v->tab==PLZ_STORE_INDEPENDENT){for(size_t i=0;i<PLZ_PLAZA_COUNT;i++)if(plz_plaza_matches(&plz_plaza_catalog[i],v->query,v->categories[v->category]))v->filtered[v->count++]=i;}
+ else if(v->snapshot){
   if(v->tab==PLZ_STORE_CATALOG){for(size_t i=0;i<v->snapshot->catalog.count;i++)if((!v->category||!strcmp(v->snapshot->catalog.row[i].category,v->categories[v->category]))&&plz_hpak_matches(&v->snapshot->catalog.row[i],v->query,NULL))v->filtered[v->count++]=i;}
   else v->count=v->tab==PLZ_STORE_INBOX?v->snapshot->inbox_count:v->snapshot->installed_count;
  }
@@ -35,7 +39,7 @@ static void submit(PlzStoreView*v,PlzStoreRequest q){
 }
 bool plz_store_view_open(PlzStoreView*v,const char*c,const char*a,const char*sd){
  if(!v||v->active)return false;
- memset(v,0,sizeof *v);v->active=true;category_refresh(v);v->worker=plz_store_worker_new(c,a,sd);
+ memset(v,0,sizeof *v);v->active=true;category_refresh(v);filter(v);v->worker=plz_store_worker_new(c,a,sd);
  if(v->worker)submit(v,(PlzStoreRequest){.op=PLZ_STORE_REFRESH});else strcpy(v->notice,"Background worker unavailable");
  return true;
 }
@@ -55,7 +59,7 @@ void plz_store_view_tick(PlzStoreView*v){
 }
 static size_t shift(size_t value,int d,size_t n){if(!n)return 0;if(d<0)return value?value-1:0;return value+1<n?value+1:n-1;}
 static void page(PlzStoreView*v,int direction){if(direction<0)v->selected=v->selected>=PAGE?v->selected-PAGE:0;else v->selected=v->selected+PAGE<v->count?v->selected+PAGE:v->count?v->count-1:0;}
-static void set_tab(PlzStoreView*v,PlzStoreTab t){if(t>PLZ_STORE_INSTALLED)return;v->tab=t;v->selected=0;filter(v);}
+static void set_tab(PlzStoreView*v,PlzStoreTab t){if(t>PLZ_STORE_CATALOG)return;v->tab=t;v->selected=0;v->category=0;v->query[0]=0;category_refresh(v);filter(v);}
 static void key_accept(PlzStoreView*v){
  if(v->key==40){v->keyboard=false;return;}
  size_t n=strlen(v->query);
@@ -73,7 +77,7 @@ static void confirm_op(PlzStoreView*v,PlzStoreOp op){
  v->pending=(PlzStoreRequest){.op=op,.confirmed=true,.expected=r->state};strcpy(v->pending.id,r->id);v->confirm=true;
 }
 void plz_store_view_command(PlzStoreView*v,PlzStoreCommand cmd){
- if(!v||!v->active||v->busy)return;
+ if(!v||!v->active||(v->busy&&v->tab!=PLZ_STORE_INDEPENDENT))return;
  if(v->preview){
   if(cmd==PLZ_STORE_CMD_BACK){plz_store_reply_free(v->preview);v->preview=NULL;return;}
   if(cmd==PLZ_STORE_CMD_ACCEPT){
@@ -99,16 +103,16 @@ void plz_store_view_command(PlzStoreView*v,PlzStoreCommand cmd){
  }
  switch(cmd){
  case PLZ_STORE_CMD_BACK:plz_store_view_close(v);break;
- case PLZ_STORE_CMD_PREV:set_tab(v,(PlzStoreTab)((v->tab+2)%3));break;
- case PLZ_STORE_CMD_NEXT:set_tab(v,(PlzStoreTab)((v->tab+1)%3));break;
+ case PLZ_STORE_CMD_PREV:set_tab(v,(PlzStoreTab)((v->tab+3)%4));break;
+ case PLZ_STORE_CMD_NEXT:set_tab(v,(PlzStoreTab)((v->tab+1)%4));break;
  case PLZ_STORE_CMD_UP:v->selected=shift(v->selected,-1,v->count);break;
  case PLZ_STORE_CMD_DOWN:v->selected=shift(v->selected,1,v->count);break;
  case PLZ_STORE_CMD_LEFT:case PLZ_STORE_CMD_PAGE_PREV:page(v,-1);break;
  case PLZ_STORE_CMD_RIGHT:case PLZ_STORE_CMD_PAGE_NEXT:page(v,1);break;
  case PLZ_STORE_CMD_REFRESH:submit(v,(PlzStoreRequest){.op=PLZ_STORE_REFRESH});break;
- case PLZ_STORE_CMD_MINUS:if(v->tab==PLZ_STORE_CATALOG){v->category=(v->category+1)%v->category_count;v->selected=0;filter(v);}break;
+ case PLZ_STORE_CMD_MINUS:if(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT){v->category=(v->category+1)%v->category_count;v->selected=0;filter(v);}break;
  case PLZ_STORE_CMD_Y:
-  if(v->tab==PLZ_STORE_CATALOG){v->keyboard=true;v->key=0;}
+  if(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT){v->keyboard=true;v->key=0;}
   else if(v->tab==PLZ_STORE_INSTALLED)confirm_op(v,PLZ_STORE_REMOVE);
   break;
  case PLZ_STORE_CMD_PLUS:
@@ -122,16 +126,16 @@ void plz_store_view_command(PlzStoreView*v,PlzStoreCommand cmd){
  default:break;
  }
 }
-static PlzRect tab_rect(size_t i){return (PlzRect){40+(int)i*400,78,390,48};}
+static PlzRect tab_rect(size_t i){return (PlzRect){40+(int)i*300,78,290,48};}
 static PlzRect row_rect(size_t i){return (PlzRect){40,145+(int)i*68,565,62};}
 static PlzRect key_rect(size_t i){return (PlzRect){44+(int)(i%7)*168,170+(int)(i/7)*65,158,56};}
 static PlzRect footer(size_t i){return (PlzRect){40+(int)i*200,652,190,52};}
 static bool hit(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
 void plz_store_view_touch(PlzStoreView*v,int x,int y){
- if(!v||v->busy)return;
+ if(!v||(v->busy&&v->tab!=PLZ_STORE_INDEPENDENT))return;
  if(v->confirm||v->preview){if(hit((PlzRect){200,540,420,65},x,y))plz_store_view_command(v,PLZ_STORE_CMD_ACCEPT);else if(hit((PlzRect){660,540,420,65},x,y))plz_store_view_command(v,PLZ_STORE_CMD_BACK);return;}
  if(v->keyboard){for(size_t i=0;i<sizeof keys/sizeof *keys;i++)if(hit(key_rect(i),x,y)){v->key=i;key_accept(v);return;}if(hit(footer(5),x,y))plz_store_view_command(v,PLZ_STORE_CMD_BACK);return;}
- for(size_t i=0;i<3;i++)if(hit(tab_rect(i),x,y)){set_tab(v,(PlzStoreTab)i);return;}
+ for(size_t i=0;i<4;i++)if(hit(tab_rect(i),x,y)){set_tab(v,(PlzStoreTab)i);return;}
  size_t start=v->selected/PAGE*PAGE;
  for(size_t i=0;i<PAGE&&start+i<v->count;i++)if(hit(row_rect(i),x,y)){bool same=v->selected==start+i;v->selected=start+i;if(same)plz_store_view_command(v,PLZ_STORE_CMD_ACCEPT);return;}
  if(hit((PlzRect){40,558,180,48},x,y)){page(v,-1);return;}
@@ -181,18 +185,29 @@ void plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle style,c
   for(size_t i=0;i<sizeof keys/sizeof *keys;i++)button(p,key_rect(i),i==v->key,surf,fg,ac,keys[i]);
   button(p,footer(5),false,surf,fg,ac,"B Done");return;
  }
- for(size_t i=0;i<3;i++)button(p,tab_rect(i),v->tab==(PlzStoreTab)i,surf,fg,ac,tabs[i]);
+ for(size_t i=0;i<4;i++)button(p,tab_rect(i),v->tab==(PlzStoreTab)i,surf,fg,ac,tabs[i]);
  size_t start=v->selected/PAGE*PAGE;
  for(size_t i=0;i<PAGE&&start+i<v->count;i++){
   size_t row=start+i;PlzRect r=row_rect(i);const char*name="";char b[128]="";
-  if(v->tab==PLZ_STORE_CATALOG){const PlzHpakEntry*e=&v->snapshot->catalog.row[v->filtered[row]];name=e->title;snprintf(b,sizeof b,"%s  |  %s%s",e->version,e->category,e->conflict?"  |  conflict":"");}
+  if(v->tab==PLZ_STORE_INDEPENDENT){const PlzPlazaEntry*e=&plz_plaza_catalog[v->filtered[row]];name=e->title;snprintf(b,sizeof b,"%s  |  %s",e->category,e->license);}
+  else if(v->tab==PLZ_STORE_CATALOG){const PlzHpakEntry*e=&v->snapshot->catalog.row[v->filtered[row]];name=e->title;snprintf(b,sizeof b,"%s  |  %s%s",e->version,e->category,e->conflict?"  |  conflict":"");}
   else if(v->tab==PLZ_STORE_INBOX){const PlzStoreInbox*e=&v->snapshot->inbox[row];name=e->filename;snprintf(b,sizeof b,"%" PRIu64 " bytes  |  A inspect",e->size);}
   else {const PlzAddonListing*e=&v->snapshot->installed[row];name=*e->name?e->name:e->id;snprintf(b,sizeof b,"%s  |  %s",e->version,e->status!=PLZ_ADDON_OK?plz_addon_result_name(e->status):e->state.enabled?"Enabled":e->state.current[0]?"Disabled":"Removed");}
   p->rect(p->ctx,r,8,row==v->selected?ac:surf);if(row==v->selected)p->rect(p->ctx,(PlzRect){r.x+3,r.y+3,r.w-6,r.h-6},6,surf);
   txt(p,(PlzRect){r.x+15,r.y+3,r.w-30,31},22,fg,PLZ_TEXT_LEFT,name);txt(p,(PlzRect){r.x+15,r.y+34,r.w-30,24},17,fg,PLZ_TEXT_LEFT,b);
  }
  p->rect(p->ctx,(PlzRect){620,145,620,461},12,surf);char b[180];
- if(v->tab==PLZ_STORE_CATALOG){
+ if(v->tab==PLZ_STORE_INDEPENDENT){
+  snprintf(b,sizeof b,"Filter: %s | Search: %.60s",*v->categories[v->category]?v->categories[v->category]:"All",*v->query?v->query:"All");details(p,fg,148,b);
+  snprintf(b,sizeof b,"%zu projects | Offline curated source index",PLZ_PLAZA_COUNT);details(p,fg,195,b);
+  if(v->count){const PlzPlazaEntry*e=&plz_plaza_catalog[v->filtered[v->selected]];
+   details(p,fg,242,e->title);snprintf(b,sizeof b,"%s | %s",e->author,e->license);details(p,fg,289,b);
+   details(p,fg,336,e->description);snprintf(b,sizeof b,"GitHub: %s",e->repository);txt(p,(PlzRect){635,383,585,43},17,fg,PLZ_TEXT_LEFT,b);
+   snprintf(b,sizeof b,"Version: %s | %s",e->version,e->switch2_documented?"Switch 2 listed upstream":"Switch 1 documented");details(p,fg,430,b);
+   details(p,fg,477,e->switch2_documented?"Switch 2: upstream claim; not Plaza-tested":"Switch 2 compatibility: unverified");
+  }else details(p,fg,242,"No matching Plaza projects");
+  details(p,fg,528,"Download unavailable: no verified package.");
+ }else if(v->tab==PLZ_STORE_CATALOG){
   snprintf(b,sizeof b,"Filter: %s  |  Search: %.60s",*v->categories[v->category]?v->categories[v->category]:"All",*v->query?v->query:"All");details(p,fg,148,b);
   if(v->snapshot){snprintf(b,sizeof b,"Local indexes: core %s | community %s",source_text(v->snapshot->source[0]),source_text(v->snapshot->source[1]));details(p,fg,195,b);}
   if(v->count){const PlzHpakEntry*e=&v->snapshot->catalog.row[v->filtered[v->selected]];details(p,fg,242,e->title);snprintf(b,sizeof b,"%s  |  %.80s",e->version,e->author);details(p,fg,289,b);details(p,fg,336,e->description);snprintf(b,sizeof b,"%" PRIu64 " bytes  |  %s",e->size,e->kind==PLZ_HPAK_NRO?"NRO":e->kind==PLZ_HPAK_ZIP?"ZIP":"Other");details(p,fg,383,b);snprintf(b,sizeof b,"SHA-256 %.32s",e->sha256);details(p,fg,430,b);details(p,fg,477,e->sha256+32);}
@@ -215,7 +230,7 @@ void plz_store_view_paint(const PlzStoreView*v,const PlzPaint*p,PlzStyle style,c
  button(p,(PlzRect){40,558,180,48},false,surf,fg,ac,"ZL Previous");
  button(p,(PlzRect){425,558,180,48},false,surf,fg,ac,"ZR Next");
  snprintf(b,sizeof b,"%zu / %zu pages",v->count?start/PAGE+1:0,(v->count+PAGE-1)/PAGE);txt(p,(PlzRect){222,558,200,48},20,fg,PLZ_TEXT_CENTER,b);
- txt(p,(PlzRect){40,610,1200,35},19,fg,PLZ_TEXT_LEFT,v->busy?"Working on background thread; navigation resumes when ready":v->notice);
- const char*buttons[]={v->tab==PLZ_STORE_CATALOG?"Details":v->tab==PLZ_STORE_INBOX?"A Inspect":"A Toggle","X Refresh",v->tab==PLZ_STORE_CATALOG?"Y Search":v->tab==PLZ_STORE_INSTALLED?"Y Remove":"",v->tab==PLZ_STORE_CATALOG?"+ Open HPAK":v->tab==PLZ_STORE_INSTALLED?"+ Rollback":"",v->tab==PLZ_STORE_CATALOG?"- Category":"","B Back"};
+ txt(p,(PlzRect){40,610,1200,35},19,fg,PLZ_TEXT_LEFT,v->busy?"Optional data loading on background thread":v->notice);
+ const char*buttons[]={(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"":v->tab==PLZ_STORE_INBOX?"A Inspect":"A Toggle","X Refresh",(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"Y Search":v->tab==PLZ_STORE_INSTALLED?"Y Remove":"",v->tab==PLZ_STORE_CATALOG?"+ Open HPAK":v->tab==PLZ_STORE_INSTALLED?"+ Rollback":"",(v->tab==PLZ_STORE_CATALOG||v->tab==PLZ_STORE_INDEPENDENT)?"- Category":"","B Back"};
  for(size_t i=0;i<6;i++)if(*buttons[i]&&(i||v->tab!=PLZ_STORE_CATALOG))button(p,footer(i),false,surf,fg,ac,buttons[i]);
 }

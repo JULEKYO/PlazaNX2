@@ -12,22 +12,22 @@ static void button(const PlzPaint*p,PlzRect r,uint32_t bg,uint32_t fg,const char
 static const char*kind(PlzBrowserKind k){return k==PLZ_BROWSER_FOLDER?"Folder":k==PLZ_BROWSER_PROTECTED?"Protected folder":"File";}
 static const char*state_text(PlzBrowserState s){return s==PLZ_BROWSER_LOADING?"Loading directory...":s==PLZ_BROWSER_TRUNCATED?"Listing limit reached; choose another folder":s==PLZ_BROWSER_UNAVAILABLE?"Directory unavailable or protected":"Read-only SD card";}
 static void path_label(const char*s,char*out,size_t cap){size_t n=strlen(s);if(n<cap){memcpy(out,s,n+1);return;}size_t tail=cap-12;const char*p=s+n-tail;while(*p&&((unsigned char)*p&0xc0)==0x80)p++;snprintf(out,cap,"sdmc:/.../%s",p);}
-void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){
+void plz_file_browser_paint_mode(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal,bool read_only_app){
  if(!b||!p||!p->rect||!p->text)return;
  uint32_t bg=plz_theme_color(st,pal,PLZ_BG),surface=plz_theme_color(st,pal,PLZ_SURFACE),fg=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
- p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);text(p,(PlzRect){44,17,1192,56},31,fg,PLZ_TEXT_LEFT,"Plaza-NX2 / SD File Browser");
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);text(p,(PlzRect){44,17,1192,56},31,fg,PLZ_TEXT_LEFT,read_only_app?"File Manager / Read-only SD":"Plaza-NX2 / SD File Browser");
  char path[128],line[160];path_label(plz_file_browser_path(b),path,sizeof path);
  if(plz_file_browser_info(b)){
   const PlzBrowserRow*r=plz_file_browser_info(b);p->rect(p->ctx,(PlzRect){44,90,1192,500},14,surface);
   text(p,(PlzRect){70,110,1140,48},27,fg,PLZ_TEXT_LEFT,r->display);text(p,(PlzRect){70,169,1140,40},20,fg,PLZ_TEXT_LEFT,path);
   snprintf(line,sizeof line,"Type: %s",kind(r->kind));text(p,(PlzRect){70,220,1140,42},22,fg,PLZ_TEXT_LEFT,line);
   snprintf(line,sizeof line,"Size: %" PRIu64 " bytes",r->bytes);text(p,(PlzRect){70,270,1140,42},22,fg,PLZ_TEXT_LEFT,line);
-  text(p,(PlzRect){70,346,1140,42},21,fg,PLZ_TEXT_LEFT,"File details from directory listing. NRO refresh explicitly checks its header.");
-  text(p,(PlzRect){70,390,1140,42},21,fg,PLZ_TEXT_LEFT,"Read-only default. Optional actions only for approved user files.");
+  text(p,(PlzRect){70,346,1140,42},21,fg,PLZ_TEXT_LEFT,read_only_app?"File details from directory listing. No file contents opened.":"File details from directory listing. NRO refresh explicitly checks its header.");
+  text(p,(PlzRect){70,390,1140,42},21,fg,PLZ_TEXT_LEFT,read_only_app?"Read-only inspection. No file modification or launch.":"Read-only default. Optional actions only for approved user files.");
   const char*reason=plz_file_browser_discovery_status(b);
   if(*reason)text(p,(PlzRect){70,432,1140,42},21,fg,PLZ_TEXT_LEFT,reason);
-  if(plz_file_browser_discovery_action(b))button(p,discovery,accent,fg,"X Refresh this NRO");
-  button(p,prev,surface,fg,"Back");text(p,(PlzRect){44,666,700,36},20,fg,PLZ_TEXT_LEFT,"A / B Back to directory");button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");return;
+  if(!read_only_app&&plz_file_browser_discovery_action(b))button(p,discovery,accent,fg,"X Refresh this NRO");
+  button(p,prev,surface,fg,"Back");text(p,(PlzRect){44,666,700,36},20,fg,PLZ_TEXT_LEFT,"A / B Back to directory");if(!read_only_app){button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");}return;
  }
  button(p,parent,surface,fg,"Parent / Back");button(p,refresh,surface,fg,"Refresh");text(p,(PlzRect){216,90,848,50},24,fg,PLZ_TEXT_CENTER,path);
  size_t count=plz_file_browser_count(b),selected=plz_file_browser_selected(b),start=(selected/PLZ_FILE_BROWSER_PAGE_ROWS)*PLZ_FILE_BROWSER_PAGE_ROWS;
@@ -44,8 +44,9 @@ void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,
  size_t pages=(count+PLZ_FILE_BROWSER_PAGE_ROWS-1)/PLZ_FILE_BROWSER_PAGE_ROWS;snprintf(line,sizeof line,"Page %zu of %zu  |  %zu items",count?start/PLZ_FILE_BROWSER_PAGE_ROWS+1:0,pages,count);text(p,(PlzRect){236,598,808,25},20,fg,PLZ_TEXT_CENTER,line);
  const char*notice=plz_file_browser_notice(b);text(p,(PlzRect){236,625,808,24},17,fg,PLZ_TEXT_CENTER,*notice?notice:state_text(plz_file_browser_state(b)));
  button(p,prev,surface,fg,start?"< Previous":"First page");button(p,next,surface,fg,start+PLZ_FILE_BROWSER_PAGE_ROWS<count?"Next >":"Last page");
- text(p,(PlzRect){44,666,700,36},18,fg,PLZ_TEXT_LEFT,"A Info  B Back  X Refresh  L/R Page  | Read-only default");button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");
+ text(p,(PlzRect){44,666,700,36},18,fg,PLZ_TEXT_LEFT,"A Info  B Back  X Refresh  L/R Page  | Read-only default");if(!read_only_app){button(p,(PlzRect){760,660,235,54},surface,fg,"Y File actions");button(p,(PlzRect){1000,660,236,54},surface,fg,"+ Trash restore");}
 }
+void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle st,const PlzCustomColors*pal){plz_file_browser_paint_mode(b,p,st,pal,false);}
 PlzBrowserTouch plz_file_browser_touch(PlzFileBrowser*b,int x,int y){
  if(!b)return PLZ_BROWSER_TOUCH_NONE;
  if(plz_file_browser_info(b)){if(plz_file_browser_discovery_action(b)&&inside(discovery,x,y))return PLZ_BROWSER_TOUCH_REFRESH;return inside(prev,x,y)?PLZ_BROWSER_TOUCH_BACK:PLZ_BROWSER_TOUCH_NONE;}

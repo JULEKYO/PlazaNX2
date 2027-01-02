@@ -13,7 +13,7 @@ static void t(void*c,PlzRect b,int f,uint32_t rgb,PlzTextAlign a,const char*s){
  x->boxes[x->n++]=b;
 }
 static void preview_text(void*c,PlzRect b,int f,uint32_t rgb,PlzTextAlign a,const char*s){(void)a;assert(f>0&&s);r(c,b,0,rgb);assert(b.x>=642&&b.y>=173&&b.x+b.w<=1192&&b.y+b.h<=482);}
-static void preview_image(void*c,PlzRect b,int radius,const uint8_t*rgba,unsigned w,unsigned h){r(c,b,radius,0);assert(rgba&&w<=64&&h<=64);assert(b.x>=642&&b.y>=173&&b.x+b.w<=1192&&b.y+b.h<=482);}
+static void preview_image(void*c,PlzRect b,int radius,const uint8_t*rgba,unsigned w,unsigned h){r(c,b,radius,0);assert(rgba&&((w<=64&&h<=64)||(w==96&&h==96&&plz_polished_art_index(rgba,w,h)>=0)));assert(b.x>=642&&b.y>=173&&b.x+b.w<=1192&&b.y+b.h<=482);}
 int main(void){
  PlzUpdateCenter c;plz_update_init(&c);assert(c.row[0].status==PLZ_UPDATE_UNCHECKED);
  assert(plz_update_release(&c,PLZ_UPDATE_BRERUN,"v1.3")&&c.row[1].status==PLZ_UPDATE_UNKNOWN_INSTALLED);

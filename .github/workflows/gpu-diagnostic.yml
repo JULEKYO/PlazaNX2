@@ -39,6 +39,10 @@ jobs:
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-progress
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_ART -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_fallback_art.c -lEGL -lGLESv2 -o /tmp/plz-gpu-fallback-art
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-fallback-art
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_AA -Isrc/ui src/ui/gpu_paint.c src/ui/menu_view.c src/ui/raster.c tests/test_folder_antialias.c -lEGL -lGLESv2 -o /tmp/plz-aa-test
+          EGL_PLATFORM=surfaceless /tmp/plz-aa-test
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_ART -Isrc/ui src/ui/gpu_paint.c src/ui/menu_view.c src/ui/raster.c tests/test_polished_art.c -lEGL -lGLESv2 -o /tmp/plz-art-test
+          EGL_PLATFORM=surfaceless /tmp/plz-art-test
           python3 tests/test_gpu_full_host.py
           make test-original-music
           make test-original-hbc

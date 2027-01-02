@@ -9,23 +9,27 @@ static void rect(void*ctx,PlzRect r,int radius,uint32_t color){(void)ctx;(void)r
 static void text(void*ctx,PlzRect r,int px,uint32_t c,PlzTextAlign a,const char*s){(void)ctx;(void)c;(void)a;CHECK(s&&px>0&&r.x>=0&&r.y>=0&&r.w>0&&r.h>0&&r.x+r.w<=1280&&r.y+r.h<=720);labels++;}
 uint32_t plz_theme_color(PlzStyle st,const PlzCustomColors*p,PlzColorSlot sl){(void)st;(void)p;return (uint32_t)sl;}
 int main(void){
-    CHECK(plz_history_validate());size_t total=plz_history_count();CHECK(total==29&&total<=PLZ_HISTORY_MAX);CHECK(!plz_history_at(total));
-    unsigned months[PLZ_HISTORY_MONTH_MAX];size_t month_count=plz_history_months(months);CHECK(month_count==8);
-    CHECK(months[0]==202701&&months[month_count-1]==202412);
+    CHECK(plz_history_validate());size_t total=plz_history_count();CHECK(total==33&&total<=PLZ_HISTORY_MAX);CHECK(!plz_history_at(total));
+    unsigned months[PLZ_HISTORY_MONTH_MAX];size_t month_count=plz_history_months(months);CHECK(month_count==9);
+    CHECK(months[0]==202701&&months[month_count-1]==201905);
     char label[32];CHECK(plz_history_month_label(202610,label,sizeof label)&&!strcmp(label,"Oct 2026"));
     CHECK(!plz_history_month_label(202613,label,sizeof label));CHECK(!plz_history_month_label(202610,label,2));
     PlzHistoryResults r;PlzHistoryFilter f={0};CHECK(plz_history_filter(f,&r)&&r.count==total);
-    CHECK(!strcmp(plz_history_at(r.index[0])->id,"plaza-r42"));CHECK(!strcmp(plz_history_at(r.index[total-1])->id,"switch2hacks-founded"));
-    f.oldest_first=true;CHECK(plz_history_filter(f,&r)&&!strcmp(plz_history_at(r.index[0])->id,"switch2hacks-founded"));
-    bool ns2jb=false,gap=false,day=false,range=false,community_growth=false;
+    CHECK(!strcmp(plz_history_at(r.index[0])->id,"plaza-r42"));CHECK(!strcmp(plz_history_at(r.index[total-1])->id,"smilebasic-origins"));
+    f.oldest_first=true;CHECK(plz_history_filter(f,&r)&&!strcmp(plz_history_at(r.index[0])->id,"smilebasic-origins"));
+    bool ns2jb=false,gap=false,day=false,range=false,community_growth=false;unsigned new_records=0;
     for(size_t i=0;i<total;i++){const PlzHistoryEntry*e=plz_history_at(i);size_t n=strlen(e->utc);day|=n==10;range|=n==21;
         if(e->source==PLZ_HISTORY_NS2JB){CHECK(!strncmp(e->url,"Sammy Hajhamid",14)&&n==21);ns2jb=true;}
         if(!strcmp(e->id,"community-growth")){CHECK(!strcmp(e->utc,"2025-06-18")&&e->source==PLZ_HISTORY_COMMUNITY&&e->evidence==PLZ_HISTORY_ANNOUNCEMENT);community_growth=true;}
         if(!strcmp(e->id,"early-record-gap")){CHECK(strstr(e->summary,"PICO-8")&&e->evidence==PLZ_HISTORY_ARCHIVE_GAP);gap=true;}
+        if(!strcmp(e->id,"smilebasic-origins")){CHECK(n==10&&!strcmp(e->utc,"2019-05-23")&&e->source==PLZ_HISTORY_SMILEBOOM&&e->platform==PLZ_HISTORY_SWITCH1_CONTEXT);new_records|=1u;}
+        if(!strcmp(e->id,"civilization-vii-release")){CHECK(n==10&&!strcmp(e->utc,"2025-06-05")&&e->source==PLZ_HISTORY_2K&&e->evidence==PLZ_HISTORY_PUBLICATION);new_records|=2u;}
+        if(!strcmp(e->id,"smilebasic-services")){CHECK(n==21&&!strcmp(e->utc,"2026-10-21/2026-11-18")&&e->source==PLZ_HISTORY_SMILEBOOM&&e->evidence==PLZ_HISTORY_ANNOUNCEMENT);new_records|=4u;}
+        if(!strcmp(e->id,"civswitch-milestone")){CHECK(n==10&&!strcmp(e->utc,"2026-11-01")&&e->source==PLZ_HISTORY_GEZINE&&e->evidence==PLZ_HISTORY_RELEASE&&!strstr(e->url,"http"));new_records|=8u;}
     }
-    CHECK(ns2jb&&gap&&day&&range&&community_growth);
-    CHECK(!strcmp(plz_history_at(0)->utc,"2024-12-26")&&plz_history_at(0)->source==PLZ_HISTORY_COMMUNITY);
-    CHECK(plz_history_filter((PlzHistoryFilter){.month=202412,.source=PLZ_HISTORY_COMMUNITY},&r)&&r.count==1&&r.index[0]==0);
+    CHECK(ns2jb&&gap&&day&&range&&community_growth&&new_records==15u);
+    CHECK(!strcmp(plz_history_at(1)->utc,"2024-12-26")&&plz_history_at(1)->source==PLZ_HISTORY_COMMUNITY);
+    CHECK(plz_history_filter((PlzHistoryFilter){.month=202412,.source=PLZ_HISTORY_COMMUNITY},&r)&&r.count==1&&r.index[0]==1);
     for(unsigned source=1;source<PLZ_HISTORY_SOURCE_COUNT;source++){
         f=(PlzHistoryFilter){.source=(PlzHistorySource)source};CHECK(plz_history_filter(f,&r)&&r.count);
         for(size_t i=0;i<r.count;i++)CHECK(plz_history_at(r.index[i])->source==(PlzHistorySource)source);
@@ -55,7 +59,7 @@ int main(void){
         CHECK(v.entrance&&v.entrance_focus==room);
         for(int st=PLZ_WII;st<PLZ_STYLE_COUNT;st++)plz_history_view_paint(&v,&entrance_paint,(PlzStyle)st,NULL);
         CHECK(plz_history_view_command(&v,PLZ_HVIEW_ACCEPT)==PLZ_HVIEW_STAY&&!v.entrance&&v.room==room&&v.results.count>0);
-        if(room==0)CHECK(v.results.count==8);
+        if(room==0)CHECK(v.results.count==10);
         room_total+=v.results.count;
         for(size_t i=0;i<v.results.count;i++){
             v.selected=i;unsigned m=plz_history_month(plz_history_view_selected(&v));

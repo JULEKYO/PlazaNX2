@@ -5,7 +5,9 @@
 #include <string.h>
 static const PlzVirtualApp apps[]={
  {PLZ_VAPP_MUSIC,"music","Plaza Music","Local audio library and playlist",PLZ_VAPP_ROUTE_PLAYER},
- {PLZ_VAPP_HISTORY,"history","Time Capsule","Offline museum archive",PLZ_VAPP_ROUTE_HISTORY}
+ {PLZ_VAPP_HISTORY,"history","Time Capsule","Offline museum archive",PLZ_VAPP_ROUTE_HISTORY},
+ {PLZ_VAPP_FILES,"files","File Manager","Read-only SD file browser",PLZ_VAPP_ROUTE_FILE_BROWSER},
+ {PLZ_VAPP_MONITOR,"monitor","System Monitor","Read-only measured system diagnostics",PLZ_VAPP_ROUTE_DIAGNOSTICS}
 };
 size_t plz_virtual_app_count(void){return sizeof apps/sizeof apps[0];}
 const PlzVirtualApp*plz_virtual_app_at(size_t i){return i<plz_virtual_app_count()?&apps[i]:NULL;}
@@ -14,7 +16,7 @@ bool plz_virtual_app_activate(PlzVirtualAppId id,bool recovery,PlzVirtualAppOpen
  const PlzVirtualApp*a=plz_virtual_app_find(id);return a&&!recovery&&open&&open(ctx,a->route);
 }
 
-/* Two reserved virtual IDs are the only published projections. Pin mask is
+/* Published virtual IDs retain their pin bits; new IDs append to the registry. Pin mask is
  * stable versioned metadata, not a physical file identity. */
 unsigned plz_virtual_app_home_bit(PlzVirtualAppId id){for(size_t i=0;i<plz_virtual_app_count();i++)if(apps[i].id==id)return 1u<<(unsigned)i;return 0;}
 #define VP_FILE "virtual-apps.v1"
@@ -33,7 +35,8 @@ static PlzReplaceState read_pin(const char*path,unsigned*out){
  struct stat st;if(plz_config_stat(path,&st))return errno==ENOENT?PLZ_REPLACE_MISSING:PLZ_REPLACE_IO;if(!S_ISREG(st.st_mode)||st.st_size!=16)return PLZ_REPLACE_INVALID;
  FILE*f=fopen(path,"rb");if(!f)return PLZ_REPLACE_IO;unsigned char b[16];bool ok=fread(b,1,sizeof b,f)==sizeof b&&fgetc(f)==EOF;bool io=ferror(f);if(fclose(f))io=true;
  if(io)return PLZ_REPLACE_IO;
- if(!ok||memcmp(b,"PLZVAPP1",8)||get32(b+12)!=crc32(b,12)||(get32(b+8)&~PLZ_VAPP_HOME_ALL))return PLZ_REPLACE_INVALID;
+ unsigned bits=get32(b+8);bool old=!memcmp(b,"PLZVAPP1",8),newer=!memcmp(b,"PLZVAPP2",8);
+ if(!ok||(!old&&!newer)||get32(b+12)!=crc32(b,12)||(bits&~(old?3u:PLZ_VAPP_HOME_ALL)))return PLZ_REPLACE_INVALID;
  if(out)*out=get32(b+8);
  return PLZ_REPLACE_VALID;
 }
@@ -45,6 +48,6 @@ PlzConfigResult plz_virtual_home_load(const char*d,unsigned*mask){char p[VP_PATH
 PlzConfigResult plz_virtual_home_save(const char*d,unsigned mask){char p[VP_PATH],b[VP_PATH],t[VP_PATH],bad[VP_PATH];
  if((mask&~PLZ_VAPP_HOME_ALL)||!make_path(p,d,VP_FILE)||!make_path(b,d,VP_FILE ".bak")||!make_path(t,d,VP_FILE ".tmp")||!make_path(bad,d,VP_FILE ".corrupt"))return PLZ_CONFIG_INVALID;
  PlzReplaceState prep=plz_config_prepare(d,p,b,t,bad,validate);if(prep!=PLZ_REPLACE_VALID)return translate(prep);
- unsigned char data[16]={0};memcpy(data,"PLZVAPP1",8);put32(data+8,mask);put32(data+12,crc32(data,12));
+ unsigned char data[16]={0};memcpy(data,mask&~3u?"PLZVAPP2":"PLZVAPP1",8);put32(data+8,mask);put32(data+12,crc32(data,12));
  FILE*f=fopen(t,"wbx");if(!f)return PLZ_CONFIG_IO;bool ok=fwrite(data,1,sizeof data,f)==sizeof data;if(ok&&fflush(f))ok=false;if(ok&&fsync(fileno(f)))ok=false;if(fclose(f))ok=false;if(!ok){remove(t);return PLZ_CONFIG_IO;}return plz_config_commit(d,p,b,t,bad,validate)?PLZ_CONFIG_OK:PLZ_CONFIG_IO;
 }

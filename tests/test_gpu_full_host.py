@@ -15,8 +15,8 @@ incs=[patched/'src/ui',lab/'src/ui',lab/'src/platform',*[root/p for p in ['tests
 incs.extend(Path(x) for x in os.environ.get('PLZ_GL_HEADERS','').split(':') if x)
 with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  d=Path(tmp);exe=d/'graphics'
- stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n__attribute__((destructor)) static void report_virtual(void){if(mode("vapp_library")||mode("vapp_resume")){assert(virtual_music_frames&&virtual_history_frames&&history_opens==1&&!loads&&!system_launches);printf("VAPPS real Music frames=%u History frames=%u\\n",virtual_music_frames,virtual_history_frames);}if(mode("vapp_toolbar_open")){assert(virtual_history_frames&&history_opens==1&&!loads&&!system_launches);puts("VAPP toolbar history opened");}if(mode("vapp_music_toolbar_open")){assert(virtual_music_frames&&!loads&&!system_launches);puts("VAPP toolbar music opened");}}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
- subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_PROGRESS_TRACE','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_refresh_selected_nro','-Wl,--wrap=plz_icon_override_read_report','-Wl,--wrap=plz_org_paint_artwork','-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_menu_paint_status','-Wl,--wrap=plz_rom_view_paint','-Wl,--wrap=plz_local_view_paint_art','-Wl,--wrap=plz_history_view_paint','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,--wrap=plz_store_view_tick','-Wl,--wrap=plz_addon_list','-Wl,--wrap=plz_addon_inspect','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-lm','-o',str(exe)],check=True)
+ stub=d/'stub_driver.c';stub.write_text('#include \"'+str(root/'tests/native_graphics_stub/stub.c')+'\"\nunsigned plz_test_gpu_loads(void){return loads;}\n__attribute__((destructor)) static void report_virtual(void){if(mode("vapp_library")||mode("vapp_resume")){assert(virtual_music_frames&&virtual_history_frames&&history_opens==1&&!loads&&!system_launches);printf("VAPPS real Music frames=%u History frames=%u\\n",virtual_music_frames,virtual_history_frames);}if(mode("vapp_toolbar_open")){assert(virtual_history_frames&&history_opens==1&&!loads&&!system_launches);puts("VAPP toolbar history opened");}if(mode("vapp_music_toolbar_open")){assert(virtual_music_frames&&!loads&&!system_launches);puts("VAPP toolbar music opened");}if(mode("vapp_tools_library")||mode("vapp_tools_resume")){assert(file_app_frames>=5&&file_info_frames>=4&&monitor_app_frames>=6&&(monitor_pages&(1u<<6))&&!loads&&!system_launches);puts("VAPP_TOOLS real read-only");}if(mode("vapp_files_toolbar_open")){assert(file_app_frames&&!loads&&!system_launches);puts("VAPP File Manager toolbar opened");}if(mode("vapp_monitor_toolbar_open")){assert(monitor_app_frames&&!loads&&!system_launches);puts("VAPP System Monitor toolbar opened");}if(mode("vapp_search_monitor")){assert(monitor_app_frames&&!loads&&!system_launches);puts("VAPP search monitor opened");}if(mode("vapp_search_files")){assert(file_app_frames&&!loads&&!system_launches);puts("VAPP search files opened");}if(mode("time_capsule_media")){assert(history_opens==1&&!loads&&!system_launches&&museum_article_frames&&museum_gallery_frames&&museum_zoom_frames&&museum_video_frames);puts("TIME_CAPSULE_MEDIA article gallery zoom video unavailable verified");}}\n');files=[str(stub) if f.endswith('/tests/native_graphics_stub/stub.c') else f for f in files]
+ subprocess.run(['cc','-pthread','-O0','-D_POSIX_C_SOURCE=200809L','-D__SWITCH2__','-DPLZ_HOST_RECORDING','-DPLZ_PROGRESS_TRACE','-DPLZ_HAVE_COMPRESSED','-DPLZ_RASTER_PARALLEL','-DPLZ_GPU_RENDERER','-std=c11','-pedantic','-Wall','-Wextra','-Werror',*['-I'+str(p) for p in incs],*files,'-Wl,--wrap=plz_session_refresh_selected_nro','-Wl,--wrap=plz_icon_override_read_report','-Wl,--wrap=plz_org_paint_artwork','-Wl,--wrap=plz_session_rescan','-Wl,--wrap=plz_menu_paint_status','-Wl,--wrap=plz_rom_view_paint','-Wl,--wrap=plz_local_view_paint_art','-Wl,--wrap=plz_file_browser_paint_mode','-Wl,--wrap=plz_diagnostics_view_paint','-Wl,--wrap=plz_search_panel_paint','-Wl,--wrap=plz_history_view_paint','-Wl,--wrap=plz_file_browser_accept','-Wl,--wrap=plz_file_browser_back','-Wl,--wrap=plz_plugins_new','-Wl,--wrap=plz_runtime_review_root','-Wl,--wrap=plz_history_view_open','-Wl,--wrap=plz_store_view_tick','-Wl,--wrap=plz_addon_list','-Wl,--wrap=plz_addon_inspect','-Wl,-l:libEGL.so.1','-Wl,-l:libGLESv2.so.2','-lm','-o',str(exe)],check=True)
  (d/'sdmc:/switch').mkdir(parents=True)
  nro=d/'sdmc:/switch/test.nro';data=bytearray(128);data[16:20]=b'NRO0';struct.pack_into('<I',data,24,len(data));# Share the CPU recorder's real synthetic identity metadata: its controller
  # steers by the displayed filename/title rather than a fixed grid position.
@@ -41,6 +41,7 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  def reset(name):
   for suffix in ('','.bak','.tmp','.corrupt','.bak.tmp'):(cfg/(name+suffix)).unlink(missing_ok=True)
  run('tutorial',0);assert (cfg/'tutorial.v1').exists()
+ run('time_capsule_media',0,'TIME_CAPSULE_MEDIA article gallery zoom video unavailable verified')
  # Actual full GPU host rendering path for Store; local synthetic data only.
  inbox=cfg.parent/"addon-inbox";inbox.mkdir()
  content=b"synthetic optional package data";digest=hashlib.sha256(content).hexdigest()
@@ -193,4 +194,21 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run("vapp_music_toolbar_assign",0)
  assert toolbar.read_bytes().startswith(b"PLZTBR01") and toolbar.read_bytes()[record:record+3]==bytes([0,10,27])
  run("vapp_music_toolbar_open",0,"VAPP toolbar music opened")
+ reset("navigation.v1");reset("toolbar.v1")
+ original=nro.read_bytes();readonly=d/"sdmc:/safe-readonly.txt";readonly.write_bytes(b"synthetic untouched file")
+ diagnostics_before={p.name for p in cfg.iterdir() if p.name.startswith("diagnostic")}
+ run("vapp_tools_library",0,"VAPP_TOOLS real read-only")
+ pins=(cfg/"virtual-apps.v1").read_bytes()
+ assert pins[:8]==b"PLZVAPP2" and struct.unpack_from("<I",pins,8)[0]==15
+ reset("navigation.v1");run("vapp_tools_resume",0,"VAPP_TOOLS real read-only")
+ assert pins==(cfg/"virtual-apps.v1").read_bytes()
+ reset("navigation.v1");run("vapp_files_toolbar_assign",0)
+ assert toolbar.read_bytes().startswith(b"PLZTBR03") and toolbar.read_bytes()[record:record+3]==bytes([0,13,27])
+ run("vapp_files_toolbar_open",0,"VAPP File Manager toolbar opened")
+ run("vapp_monitor_toolbar_assign",0)
+ assert toolbar.read_bytes().startswith(b"PLZTBR03") and toolbar.read_bytes()[record:record+3]==bytes([0,14,27])
+ run("vapp_monitor_toolbar_open",0,"VAPP System Monitor toolbar opened")
+ reset("navigation.v1");run("vapp_search_files",0,"VAPP search files opened")
+ reset("navigation.v1");run("vapp_search_monitor",0,"VAPP search monitor opened")
+ assert readonly.read_bytes()==b"synthetic untouched file" and nro.read_bytes()==original and {p.name for p in cfg.iterdir() if p.name.startswith("diagnostic")}==diagnostics_before
  print('Full launcher GPU host pbuffer lifecycle: scripted flows PASS, real pixels and ordinary NRO loader recording')
