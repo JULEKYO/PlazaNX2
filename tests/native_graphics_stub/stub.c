@@ -145,6 +145,10 @@ void framebufferClose(Framebuffer*f){
  assert(f->ready&&!f->in_frame&&begins==ends);
  if(mode("controller_status")){assert(controller_queries>=18&&controller_power_queries>=2&&!loads&&!system_launches);printf("CONTROLLER_STATUS real UI read-only queries=%u power=%u\n",controller_queries,controller_power_queries);}
  if(mode("toolbar_kaihen")||mode("settings_kaihen"))assert(plugin_opens==1);
+ if(mode("runtime_doom_open")||mode("runtime_doom_changed"))assert(atomic_load(&runtime_reads)==2);
+ if(mode("runtime_doom_bad_hash"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_NRO_HASH_MISMATCH);
+ if(mode("runtime_doom_bad_wad"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_INVALID_WAD);
+ if(mode("runtime_doom_aux"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_AUX_MISSING);
  if(mode("runtime_open")||mode("runtime_changed"))assert(atomic_load(&runtime_reads)==2);
  if(mode("runtime_missing"))assert(atomic_load(&runtime_reads)==1&&atomic_load(&runtime_last)==PLZ_RT_MARKER_MISSING);
  if(mode("runtime_cancel"))assert(atomic_load(&runtime_reads)==1);
@@ -222,6 +226,8 @@ static const char*script(void){
  if(stream_mode())return "PUUAUUUUA...............A..A";
 
 
+ if(mode("runtime_doom_open")||mode("runtime_doom_changed"))return "PUUAUUADDDDDDDDAA.......A...........";
+ if(mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux"))return "PUUAUUADDDDDDDDAA...................";
  if(mode("runtime_open")||mode("runtime_changed"))return "PUUAUUAAA.......A...........";
  if(mode("runtime_missing"))return "PUUAUUAAA...............";
  if(mode("runtime_cancel"))return "PUUAUUAAA.......B...........";
@@ -319,12 +325,14 @@ u64 padGetButtonsDown(PadState*p){
 bool appletMainLoop(void){
  if(mode("progress_status"))svcSleepThread(8000000);
  if(mode("idle_artwork"))svcSleepThread(8000000);
+ if(mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")){svcSleepThread(15000000);if(mode("runtime_doom_changed")&&loops==23){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/doom/default.cfg","ab");assert(f&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")){svcSleepThread(15000000);if(mode("runtime_changed")&&loops==15){assert(atomic_load(&runtime_reads)==1);FILE*f=fopen("sdmc:/switch/butterscotch/butterscotch.nro","r+b");assert(f&&fseek(f,60,SEEK_SET)==0&&fputc(77,f)!=EOF&&!fclose(f));}}
  if(local_update_mode()||rom_mode()||mode("store_ui")||stream_mode()||mode("local_player")||mode("local_playlist")||mode("album_player")||mode("audio")||mode("icon")||mode("customicon")||mode("background")||hot_mode())svcSleepThread(8000000);
- return ++loops<=(mode("browser_selected")?25u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
+ return ++loops<=(mode("browser_selected")?25u:mode("controller_status")?29u:mode("idle_artwork")?70u:mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")?50u:mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")?35u:(mode("overlay_save")||mode("overlay_cancel")||mode("overlay_defaults"))?23u:local_update_mode()?38u:rom_mode()?65u:mode("store_ui")?70u:stream_mode()?55u:mode("album_player")?144u:mode("local_playlist")?96u:mode("local_player")?70u:mode("toolbar_assign_kaihen")||mode("toolbar_assign_app")||mode("settings_diagnostics")?25u:hot_mode()?30u:(mode("placement")||mode("direct_hold")||mode("direct_undo")||mode("direct_cancel")||mode("folder_out_cancel")||mode("folder_out")||mode("folder_out_undo"))?26u:mode("audio")||mode("system")||mode("layout")||mode("updates")||mode("org")||mode("search")||mode("multi_move")||mode("browser")||mode("diagnostics")?22u:14u);
 }
-bool envHasNextLoad(void){return mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
+bool envHasNextLoad(void){return mode("runtime_doom_open")||mode("runtime_doom_changed")||mode("runtime_doom_bad_hash")||mode("runtime_doom_bad_wad")||mode("runtime_doom_aux")||mode("runtime_open")||mode("runtime_changed")||mode("runtime_missing")||mode("runtime_cancel")||rom_mode()||mode("stream_launch")||mode("stream_rejected")||mode("stream_changed")||mode("stream_cancel")||mode("stream_cancel_verify")||mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")||mode("brerun_launch")||mode("brerun_changed")||mode("brerun_missing")||mode("brerun_unlinked")||mode("placement_resume")||mode("launch")||mode("launch_rejected")||mode("mouse")||mode("joymouse")||mode("touch")||mode("controls_restart")||mode("search")||mode("ds_pages")||mode("folder_back")||mode("folder_resume")||mode("search_resume")||mode("nav_resume");}
 Result envSetNextLoad(const char*p,const char*a){
+ if(mode("runtime_doom_open")){assert(!strcmp(p,"sdmc:/switch/doom/doom.nro")&&!strcmp(a,"\"sdmc:/switch/doom/doom.nro\""));handoff_attempts++;loads++;return 0;}
  if(mode("runtime_open")){assert(!strcmp(p,"sdmc:/switch/butterscotch/butterscotch.nro")&&!strcmp(a,"\"sdmc:/switch/butterscotch/butterscotch.nro\""));handoff_attempts++;loads++;return 0;}
  if(mode("toolbar_launch")||mode("toolbar_custom_launch")||mode("toolbar_custom_touch")){assert(!strcmp(p,"sdmc:/switch/test.nro")&&!strcmp(a,"\"sdmc:/switch/test.nro\""));handoff_attempts++;loads++;return 0;}
  if(mode("rom_gc_launch")){assert(!strcmp(p,"sdmc:/switch/dolphin/plz_test_dolphin.nro"));assert(!strcmp(a,"\"sdmc:/switch/dolphin/plz_test_dolphin.nro\" --game \"sdmc:/roms/A Synthetic GC.gcm\""));handoff_attempts++;loads++;return 0;}

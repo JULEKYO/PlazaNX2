@@ -20,7 +20,7 @@ with tempfile.TemporaryDirectory() as temp:
         raise AssertionError("accepted invalid test")
     base=[(NRO,data),("BUILD-COMMIT.txt","a"*40+"\n"),("SHA256SUMS.txt",manifest)]
     build(base);assert verify(path,"a"*40)[2]=="diagnostic"
-    sd=[(NRO,data),(APP+"notices/BUILD-COMMIT.txt","a"*40+"\n"),(APP+"notices/SHA256SUMS.txt",manifest),(APP+"builtin/quiet-orbit.opus",b"fixture")]
+    sd=[(NRO,data),(APP+"notices/BUILD-COMMIT.txt","a"*40+"\n"),(APP+"notices/SHA256SUMS.txt",manifest),(APP+"builtin/quiet-orbit.opus",b"fixture"),(APP+"builtin/click.wav",b"fixture")]
     build(sd);assert verify(path)[2]=="SD-ready"
     bad(sd+[("hbmenu.nro",data)])
     bad(base+[("../bad",b"x")])

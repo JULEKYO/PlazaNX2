@@ -637,3 +637,7 @@ test-album-art:
 	python3 tests/test_album_art.py
 test-album-art-sanitize:
 	ASAN_OPTIONS=detect_leaks=0 PLZ_HOST_SANITIZE=1 python3 tests/test_album_art.py
+
+.PHONY: test-standalone-music
+test-standalone-music:
+	python3 tests/test_standalone_music.py

@@ -1,0 +1,35 @@
+# SPDX-License-Identifier: ISC
+# Optional separate ordinary NRO; never replaces launcher or hbmenu.
+.DEFAULT_GOAL := all
+ifeq ($(strip $(DEVKITPRO)),)
+$(error Set DEVKITPRO to an official ounce-devkit installation)
+endif
+ifeq ($(wildcard $(DEVKITPRO)/libounce/switch2_rules),)
+$(error Missing official Switch 2 libounce SDK)
+endif
+include $(DEVKITPRO)/libounce/switch2_rules
+CROSS := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-
+BUILD := build/switch2-music
+TARGET := $(BUILD)/Plaza-Music
+ARCH := $(SWITCH2_CPU) -mtp=soft -fPIE
+SOURCES := src/platform/music_player_switch2.c src/platform/audio_switch2.c src/platform/album_art_worker.c src/audio/mixer.c src/audio/compressed_source.c src/audio/vorbis_source.c src/audio/track_tags.c src/audio/album_art.c src/audio/music_source.c src/audio/local_player.c src/audio/local_catalog.c src/audio/local_playlist.c src/ui/local_player_view.c src/ui/menu_view.c src/ui/appearance.c src/ui/raster.c src/ui/raster_worker.c src/ui/icon_decode.c
+OBJECTS := $(patsubst src/%.c,$(BUILD)/%.o,$(SOURCES))
+CPPFLAGS += -DPLZ_HAVE_OPUSFILE -DPLZ_HAVE_COMPRESSED -I$(DEVKITPRO)/portlibs/switch/include -I$(DEVKITPRO)/portlibs/switch/include/opus -I$(LIBNX)/include -Isrc/core -Isrc/ui -Isrc/platform -Isrc/audio
+CFLAGS += $(ARCH) -std=gnu11 -Wall -Wextra -O2 -ffunction-sections -fdata-sections -MMD -MP
+LDFLAGS += $(ARCH) -specs=$(LIBNX)/switch.specs -Wl,--gc-sections
+LIBS := -L$(DEVKITPRO)/portlibs/switch/lib -lopusfile -lopus -logg -lm -L$(LIBNX)/lib -lnx
+.PHONY: all clean
+all: $(TARGET).nro
+$(BUILD)/%.o: src/%.c
+	mkdir -p $(@D)
+	$(CROSS)gcc $(CPPFLAGS) $(CFLAGS) -c $< -o $@
+$(TARGET).elf: $(OBJECTS)
+	$(CROSS)gcc $(LDFLAGS) $^ $(LIBS) -o $@
+$(TARGET).nacp:
+	mkdir -p $(@D)
+	$(DEVKITPRO)/tools/bin/nacptool --create "Plaza Music" "Plaza-NX2" "0.1.0" $@
+$(TARGET).nro: $(TARGET).elf $(TARGET).nacp
+	$(DEVKITPRO)/tools/bin/elf2nro $(TARGET).elf $@ --nacp=$(TARGET).nacp
+clean:
+	rm -rf $(BUILD)
+-include $(OBJECTS:.o=.d)

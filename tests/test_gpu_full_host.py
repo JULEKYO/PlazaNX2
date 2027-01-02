@@ -121,6 +121,15 @@ with tempfile.TemporaryDirectory(prefix='plz-gpu-full-') as tmp:
  run("rom_ps2_disabled",0);assert not prefs.exists() and disc.read_bytes()==gc_data;disc.unlink()
  reset("navigation.v1");reset("plz-library.v1")
 
+ runtime=d/"sdmc:/switch/doom";runtime.mkdir();native=runtime/"doom.nro";marker=runtime/"doom2.wad";cfg1=runtime/"default.cfg";cfg2=runtime/"chocolate-doom.cfg"
+ fake=bytearray(128);fake[16:20]=b"NRO0";struct.pack_into("<I",fake,24,128);native.write_bytes(fake)
+ wad=bytearray(64);wad[:4]=b"IWAD";struct.pack_into("<II",wad,4,3,16);wad[24:29]=b"MAP01";struct.pack_into("<II",wad,32,12,1);wad[40:47]=b"PLAYPAL";struct.pack_into("<II",wad,48,13,1);wad[56:64]=b"COLORMAP";marker.write_bytes(wad)
+ run("runtime_doom_aux",0);cfg1.write_bytes(b"cfg");cfg2.write_bytes(b"cfg")
+ wad[32]=99;marker.write_bytes(wad);run("runtime_doom_bad_wad",0);wad[32]=12;marker.write_bytes(wad)
+ fake[60]=77;native.write_bytes(fake);run("runtime_doom_bad_hash",0);fake[60]=0;native.write_bytes(fake)
+ run("runtime_doom_open",1);assert marker.read_bytes()==wad and native.read_bytes()==fake
+ run("runtime_doom_changed",0);assert cfg1.read_bytes()==b"cfgM" and marker.read_bytes()==wad
+ native.unlink();marker.unlink();cfg1.unlink();cfg2.unlink();runtime.rmdir();reset("navigation.v1");reset("plz-library.v1")
  run('tutorial_reopen',0);run('themegrid',0);assert 'columns=6' in (cfg/'layout.v1').read_text()
  reset('plz-appearance.v1');reset('layout.v1');run('lr_pages',0);assert not (cfg/'plz-appearance.v1').exists()
  run('normal',0);reset('plz-appearance.v1');reset('layout.v1')

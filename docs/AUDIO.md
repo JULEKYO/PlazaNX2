@@ -121,3 +121,5 @@ also supported through the bounded [Vorbis adapter](VORBIS-AUDIO.md).
 Bounded original metadata extraction now displays title/artist/album
 from MP3 ID3v2 and native FLAC/Ogg Vorbis comments on the catalog worker.
 See [TRACK-TAGS.md](TRACK-TAGS.md). Bounded MP3/FLAC front-cover artwork is provided; see [ALBUM-ART.md](ALBUM-ART.md).
+
+Clean SD-ready includes the original click at the reserved `builtin/click.wav` path. Per-event and user legacy/custom click files remain higher priority. The packaged fallback never replaces `sfx/click.wav`.

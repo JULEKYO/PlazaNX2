@@ -31,7 +31,7 @@ with tempfile.TemporaryDirectory() as temp:
     assert all(p.is_relative_to(out / APP) for p in out.rglob("*") if p.is_file())
     assert not (out / APP / "sfx/click.wav").exists()
     assert (out / APP / "builtin/quiet-orbit.opus").read_bytes() == b"synthetic-original-fixture"
-    assert (out / APP / "notices/optional-click.wav").read_bytes() == b"fixture"
+    assert (out / APP / "builtin/click.wav").read_bytes() == b"fixture"
     assert (out / APP / "notices/LICENSE.md").read_text() == "fixture"
     assert run(out).returncode != 0
     (source / "hbmenu.nro").write_bytes(b"bad")
@@ -42,4 +42,4 @@ with tempfile.TemporaryDirectory() as temp:
     (source / "link").unlink()
     (source / APP / "Plaza-NX2.nro").write_bytes(b"changed")
     assert run(root / "mismatch").returncode != 0
-print("PASS SD-ready: only switch/Plaza-NX2, exact NRO/hash, bundled required notices in app folder, optional click, rejects root/symlink/overwrites")
+print("PASS SD-ready: only switch/Plaza-NX2, exact NRO/hash, bundled required notices in app folder, builtin fallback click, rejects root/symlink/overwrites")

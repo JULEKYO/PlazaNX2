@@ -1,0 +1,9 @@
+Host GLES: llvmpipe (LLVM 19.1.7, 256 bits) | OpenGL ES 3.2 Mesa 25.0.7-2+deb13u1
+scene dx=0 dy=0 slab=0 | blend MAE=0.00000 moving=0.00000 changed=0 | compensated MAE=0.00000 moving=0.00000 changed=0 fallback=0 wrong-unflagged=0
+scene dx=320 dy=0 slab=0 | blend MAE=5.90074 moving=59.47223 changed=82944 | compensated MAE=0.00000 moving=0.00000 changed=0 fallback=0 wrong-unflagged=0
+scene dx=-180 dy=96 slab=0 | blend MAE=5.98129 moving=65.32146 changed=77088 | compensated MAE=0.00000 moving=0.00000 changed=0 fallback=0 wrong-unflagged=0
+scene dx=320 dy=0 slab=1 | blend MAE=4.88275 moving=58.95238 changed=67680 | compensated MAE=0.29731 moving=1.89199 changed=2528 fallback=15264 wrong-unflagged=0
+scene dx=-640 dy=0 slab=0 | blend MAE=7.00420 moving=58.25237 changed=73728 | compensated MAE=4.67410 moving=0.00000 changed=36864 fallback=36864 wrong-unflagged=0
+Host blend interpolation draw 0.8229 ms/frame (24, endpoints pre-rendered)
+Host motion-compensated interpolation draw 3.6281 ms/frame (24, endpoints pre-rendered)
+PASS actual GLES midpoint reference, motion compensation, flagged occlusion, invalid-motion fallback, FBO present

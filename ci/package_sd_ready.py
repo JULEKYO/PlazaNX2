@@ -53,13 +53,13 @@ def stage(source: pathlib.Path, out: pathlib.Path):
     files = {NRO: data}
     for name in (*NOTICES, *META):
         files[APP / "notices" / name] = regular(source / name, 512 * 1024)
-    files[APP / "notices" / "optional-click.wav"] = regular(source / OPTIONAL_CLICK, 512 * 1024)
+    files[APP / "builtin" / "click.wav"] = regular(source / OPTIONAL_CLICK, 512 * 1024)
     files[APP / "builtin" / "quiet-orbit.opus"] = regular(source / ORIGINAL_MUSIC, 1024 * 1024)
     files[APP / "notices" / "QUIET-ORBIT.txt"] = regular(source / MUSIC_NOTICE, 512 * 1024)
     files[APP / "notices" / "START-HERE.txt"] = (
         "Extract the switch folder to your SD card. This is a separate Plaza-NX2 test, not a root hbmenu replacement.\n"
         "Back up an existing Plaza-NX2.nro before replacing it. This package includes no configuration or saves.\n"
-        "Optional click: copy notices/optional-click.wav to sfx/click.wav only if you have no custom click.\n"
+        "Built-in click is an original last-resort navigation sound; custom sfx files retain priority.\n"
         "Original Quiet Orbit is a last-resort fallback only, never overrides your user music.\n"
         "Required license notices and source/build information are kept here. See TEST-PL.md.\n"
         "Use the original diagnostic ZIP, not this SD-ready layout, for local updater staging.\n"

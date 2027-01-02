@@ -66,6 +66,7 @@ static void sound(PlzAudioDevice*d,PlazaAudioMixer*m,SoundCommand cmd){
  /* Prefer the user's original single click, then bundled original procedural fallback. */
  if(try_sound(d,m,cmd,LEGACY "/click.wav"))return;
  if(try_sound(d,m,cmd,ROOT "/sfx/click.wav"))return;
+ if(try_sound(d,m,cmd,ROOT "/builtin/click.wav"))return;
  d->sfx_checked[cmd.style][cmd.event]=true;
 }
 static size_t visible_count(const PlzAudioDevice*d){return d->playlist.selected?d->playlist.count:d->catalog_status.count;}

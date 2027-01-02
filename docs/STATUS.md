@@ -355,3 +355,28 @@ See [PC runtime research](PC-RUNTIME-RESEARCH.md).
   path, no directory walk, validates header/metadata and updates existing
   library transactionally with identity/favourites/folders preserved.
   Protected/non-NRO/symlink/invalid entries refused. No new launch route.
+
+### R53 separate foreground music player
+
+- Actual standalone ordinary Plaza Music NRO source reuses real local
+  catalog, five audio codec paths, output worker, persistent playlist
+  and selected/playing cover UI. Host actual raster/PCM, pause/resume,
+  seek, gain, stop, playlist and exit test PASS (28 paired frames).
+  No cross-title/background audio or global overlay claim. Native build
+  and physical playback pending; separate from root hbmenu.
+- Separate synthetic motion-compensated halfway-frame proof: actual GLES3
+  endpoint render plus known integer translation, exact midpoint in clean
+  cases and explicit original-A fallback for invalid motion/disocclusion.
+  No external capture or game integration. Host software Mesa warm
+  interpolation cost ~3.63 ms vs simple blend ~0.82 ms: negative
+  performance result, no FPS gain. Retained separately for research only.
+- Verified pinned native Chocolate Doom Switch 2 source-engine release
+  (20261114) is a second narrow local runtime profile, not Windows
+  executable translation. Explicit review of exact local doom.nro SHA,
+  bounded Doom II IWAD metadata and required adjacent configs, fresh
+  rechecks and existing ordinary loader handoff. No proprietary game
+  material bundled or downloaded; no content/save modification by Plaza.
+- Clean SD-ready now includes original click at reserved builtin path.
+  Actual output test distinguishes existing user custom click (1500
+  mixed PCM) from builtin fallback (1800); user custom files retain
+  priority, zero synthetic underruns during separate event-burst test.

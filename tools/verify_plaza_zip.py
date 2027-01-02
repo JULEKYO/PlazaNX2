@@ -21,6 +21,8 @@ NRO_PATHS = {
     "switch/Plaza-NX2-GPU-scale-lab/PlazaNX2-GPU-scale-lab.nro",
     "switch/Plaza-NX2-FTP-experimental/PlazaNX2-FTP-experimental.nro",
     "switch/Plaza-NX2-HTTPS-diagnostic/PlazaNX2-HTTPS-metadata-diagnostic.nro",
+    "switch/Plaza-Music/Plaza-Music.nro",
+    "switch/Plaza-NX2-Interpolation-Lab/PlazaNX2-Synthetic-Interpolation-Lab.nro",
 }
 class Invalid(ValueError):
     pass
@@ -82,7 +84,7 @@ def verify(path, expected_commit=None, expected_sha=None):
         if sd:
             manifest = APP + "notices/SHA256SUMS.txt"
             commit_file = APP + "notices/BUILD-COMMIT.txt"
-            if any(not (n == APP + "Plaza-NX2.nro" or n == APP + "builtin/quiet-orbit.opus"
+            if any(not (n == APP + "Plaza-NX2.nro" or n in (APP + "builtin/quiet-orbit.opus", APP + "builtin/click.wav")
                         or (n.startswith(APP + "notices/") and "/" not in n[len(APP+"notices/"):] and (n.endswith((".txt",".md")) or n == APP+"notices/optional-click.wav")))
                    for n in names):
                 raise Invalid("Unexpected contents in clean SD layout.")

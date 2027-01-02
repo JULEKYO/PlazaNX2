@@ -45,7 +45,11 @@ jobs:
           PLZ_TEST_OPUS_CFLAGS="$(pkg-config --cflags opusfile)" PLZ_TEST_OPUS_LIBS="$(pkg-config --libs opusfile)" make test-vorbis-audio
           PLZ_TEST_OPUS_CFLAGS="$(pkg-config --cflags opusfile)" PLZ_TEST_OPUS_LIBS="$(pkg-config --libs opusfile)" make test-track-tags
           make test-album-art
+          PLZ_TEST_OPUS_CFLAGS="$(pkg-config --cflags opusfile)" PLZ_TEST_OPUS_LIBS="$(pkg-config --libs opusfile)" make test-standalone-music
           python3 tests/test_spatial_scale_gpu.py
+          mkdir -p /tmp/plz-interpolation
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Iextras/frame-interpolation-lab/src extras/frame-interpolation-lab/src/frame_interp_lab.c extras/frame-interpolation-lab/tests/test_frame_interp.c -lEGL -lGLESv2 -o /tmp/plz-interp-test
+          EGL_PLATFORM=surfaceless /tmp/plz-interp-test /tmp/plz-interpolation
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -Isrc/ui -Isrc/core src/ui/gpu_scale.c src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_gpu_scale.c -lEGL -lGLESv2 -o /tmp/plz-scale-test
           EGL_PLATFORM=surfaceless /tmp/plz-scale-test
           cc -O1 -g -std=c11 -pedantic -Wall -Wextra -Werror -fsanitize=address,undefined -Isrc/ui -Isrc/core src/core/library.c src/ui/icon_cache.c src/ui/icon_decode.c tests/test_icon_observer.c -o /tmp/plz-icon-observer
@@ -130,6 +134,25 @@ jobs:
             test -s build/direct-native-release-diagnostic/PlazaNX2-HTTPS-metadata-diagnostic.nro
             sha256sum build/direct-native-release-diagnostic/PlazaNX2-HTTPS-metadata-diagnostic.nro
           '
+      - name: Compile optional separate foreground music player
+        id: music_lab
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-gpu-sdk sh -ec '
+            dkp-pacman -S --noconfirm switch-opusfile
+            make -f Makefile.music-player
+            test -s build/switch2-music/Plaza-Music.nro
+            sha256sum build/switch2-music/Plaza-Music.nro
+          '
+      - name: Compile optional synthetic interpolation proof (not framegen)
+        id: interpolation_lab
+        continue-on-error: true
+        run: |
+          docker run --rm -v "$GITHUB_WORKSPACE:/src" -w /src plaza-gpu-sdk sh -ec '
+            make -f Makefile.frame-interpolation-lab
+            test -s build/frame-interpolation-lab/PlazaNX2-Synthetic-Interpolation-Lab.nro
+            sha256sum build/frame-interpolation-lab/PlazaNX2-Synthetic-Interpolation-Lab.nro
+          '
       - name: Collect exact pinned OunceVK source license notices
         run: |
           git clone --depth=1 --branch 20261123.1 --filter=blob:none --no-checkout https://github.com/ouncebrew/ouncevk.git "$RUNNER_TEMP/ouncevk-notices"
@@ -146,6 +169,7 @@ jobs:
           SCALE_LAB_OK: ${{ steps.scale_lab.outcome }}
           FTP_LAB_OK: ${{ steps.ftp_lab.outcome }}
           HTTPS_LAB_OK: ${{ steps.https_lab.outcome }}
+          MUSIC_LAB_OK: ${{ steps.music_lab.outcome }}
         if: ${{ (github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test) }}
         run: |
           mkdir -p gpu-diagnostic/switch/Plaza-NX2-GPU-lab gpu-diagnostic/switch/Plaza-NX2-GPU-experimental gpu-diagnostic/switch/Plaza-NX2-CPU-diagnostic
@@ -166,6 +190,11 @@ jobs:
             mkdir -p gpu-diagnostic/switch/Plaza-NX2-HTTPS-diagnostic
             cp build/direct-native-release-diagnostic/PlazaNX2-HTTPS-metadata-diagnostic.nro gpu-diagnostic/switch/Plaza-NX2-HTTPS-diagnostic/
             cp extras/native-https-lab/direct/DIAGNOSTIC.md gpu-diagnostic/HTTPS-DIAGNOSTIC.md
+          fi
+          if test "$MUSIC_LAB_OK" = success; then
+            mkdir -p gpu-diagnostic/switch/Plaza-Music
+            cp build/switch2-music/Plaza-Music.nro gpu-diagnostic/switch/Plaza-Music/
+            cp docs/STANDALONE-MUSIC.md gpu-diagnostic/
           fi
           cp LICENSE.md licenses/DEJAVU-FONT.txt licenses/PLAZA-JP-OFL.txt gpu-diagnostic/
           cp third_party/lucide/LICENSE gpu-diagnostic/LUCIDE-LICENSE.txt
@@ -211,5 +240,23 @@ jobs:
         with:
           name: Plaza-NX2-SD-ready-from-GPU-${{ github.sha }}
           path: gpu-sd-ready/
+          if-no-files-found: error
+          retention-days: 1
+      - name: Retain separate synthetic interpolation proof only
+        if: ${{ steps.interpolation_lab.outcome == 'success' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test)) }}
+        run: |
+          mkdir -p interpolation-diagnostic/switch/Plaza-NX2-Interpolation-Lab
+          cp build/frame-interpolation-lab/PlazaNX2-Synthetic-Interpolation-Lab.nro interpolation-diagnostic/switch/Plaza-NX2-Interpolation-Lab/
+          cp LICENSE.md interpolation-diagnostic/
+          cp -R gpu-notices interpolation-diagnostic/
+          cp extras/frame-interpolation-lab/docs/FRAME-INTERPOLATION.md interpolation-diagnostic/
+          printf '%s\n' "$GITHUB_SHA" > interpolation-diagnostic/BUILD-COMMIT.txt
+          (cd interpolation-diagnostic && find switch -name '*.nro' -type f -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS)
+      - name: Upload optional interpolation diagnostic
+        if: ${{ steps.interpolation_lab.outcome == 'success' && ((github.event_name == 'push' && contains(github.event.head_commit.message, '[gpu-test]')) || (github.event_name == 'workflow_dispatch' && inputs.retain_device_test)) }}
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: Plaza-NX2-interpolation-lab-${{ github.sha }}
+          path: interpolation-diagnostic/
           if-no-files-found: error
           retention-days: 1

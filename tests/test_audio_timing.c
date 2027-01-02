@@ -6,11 +6,13 @@
 #include <assert.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <time.h>
 #define N 6u
 #define NS_PER_BLOCK UINT64_C(21333334)
 static AudioOutBuffer* queue[N];static unsigned count,submits,flushes,releases,underruns,peak;
 static uint64_t deadline;static bool delayed,stopped;static const void*flushed;
+static int expected_sfx,other_sfx;static bool seen_sfx,seen_other;
 static uint64_t ns(void){struct timespec t;assert(!clock_gettime(CLOCK_MONOTONIC,&t));return (uint64_t)t.tv_sec*UINT64_C(1000000000)+(uint64_t)t.tv_nsec;}
 static void sleepns(uint64_t n){struct timespec t={(time_t)(n/1000000000u),(long)(n%1000000000u)};nanosleep(&t,NULL);}
 static void*start(void*p){Thread*t=p;t->entry(t->arg);return NULL;}
@@ -32,7 +34,7 @@ Result audoutAppendAudioOutBuffer(AudioOutBuffer*b){
  for(unsigned i=0;i<count;i++)assert(queue[i]!=b);
  if(!count){if(submits&&ns()>deadline)++underruns;deadline=ns()+NS_PER_BLOCK;}
  queue[count++]=b;if(count>peak)peak=count;submits++;
- int16_t*p=b->buffer;if(submits>6){bool nonzero=false;for(unsigned i=0;i<2048;i++)if(p[i])nonzero=true;assert(nonzero);}
+ int16_t*p=b->buffer;if(expected_sfx){for(unsigned i=0;i<2048;i++){if(p[i]==expected_sfx)seen_sfx=true;if(p[i]==other_sfx)seen_other=true;}}if(submits>6){bool nonzero=false;for(unsigned i=0;i<2048;i++)if(p[i])nonzero=true;assert(nonzero);}
  return 0;
 }
 Result audoutGetReleasedAudioOutBuffer(AudioOutBuffer**b,u32*n){
@@ -43,7 +45,9 @@ Result audoutGetReleasedAudioOutBuffer(AudioOutBuffer**b,u32*n){
 }
 Result audoutFlushAudioOutBuffers(bool*f){count=0;*f=true;return 0;}
 int main(void){
+ const char*e=getenv("PLZ_EXPECT_SFX");if(e){expected_sfx=atoi(e);other_sfx=expected_sfx==1500?1800:1500;}
  PlzAudioDevice*d=plz_audio_device_open((PlzStyle)0,(PlzAudioPreferences){100,100,true,false});assert(d);
+ if(expected_sfx){sleepns(UINT64_C(400000000));plz_audio_device_event(d,(PlzStyle)0,PLZ_AUDIO_SELECT);sleepns(UINT64_C(400000000));plz_audio_device_close(d);assert(seen_sfx&&!seen_other&&stopped);printf("PASS actual SFX PCM priority %d; other source absent\n",expected_sfx);return 0;}
  for(unsigned i=0;i<120;i++){plz_audio_device_event(d,(PlzStyle)0,PLZ_AUDIO_SELECT);sleepns(UINT64_C(4000000));}
  PlzAudioDeviceStatus status=plz_audio_device_status(d);assert(status.state==PLZ_DEVICE_READY&&status.music_active&&!status.stream_errors);
  plz_audio_device_close(d);
