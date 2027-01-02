@@ -609,6 +609,13 @@ test-toolbar-focus-motion:
 	./$(BUILD)/test_toolbar_focus_motion
 test: test-toolbar-focus-motion
 
+.PHONY: test-flagship-dock
+test-flagship-dock:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/ui -Isrc/core src/ui/menu_view.c src/ui/raster.c src/ui/home_toolbar.c src/core/library.c tests/test_flagship_dock.c -o $(BUILD)/test_flagship_dock
+	./$(BUILD)/test_flagship_dock
+test: test-flagship-dock
+
 .PHONY: test-vorbis-audio test-vorbis-audio-sanitize
 test-vorbis-audio:
 	python3 tests/test_vorbis_audio.py
@@ -621,6 +628,15 @@ test-controller-status:
 	$(CC) $(CFLAGS) $(WARN) -Itests/native_graphics_stub -Isrc/platform -Isrc/ui src/platform/controller_status_switch2.c src/ui/controller_status_view.c tests/test_controller_status.c -o $(BUILD)/test_controller_status
 	./$(BUILD)/test_controller_status
 test: test-controller-status
+
+# Actual renderer with synthetic HID fixtures; optional Mesa path lives in the same source.
+.PHONY: test-controller-render
+test-controller-render:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Itests/native_graphics_stub -Isrc/platform -Isrc/ui -Dmain=controller_fixture_main -Dplz_theme_color=fixture_theme_color -c tests/test_controller_status.c -o $(BUILD)/controller_fixture.o
+	$(CC) $(CFLAGS) $(WARN) -Itests/native_graphics_stub -Isrc/platform -Isrc/ui src/platform/controller_status_switch2.c src/ui/controller_status_view.c src/ui/raster.c src/ui/menu_view.c src/ui/appearance.c tests/test_controller_render.c $(BUILD)/controller_fixture.o -o $(BUILD)/test_controller_render
+	./$(BUILD)/test_controller_render
+test: test-controller-render
 
 test: test-rom-standalone
 .PHONY: test-rom-standalone
@@ -728,3 +744,10 @@ test-worker-core:
 	$(CC) $(CFLAGS) $(WARN) -DPLZ_WORKER_CORE_TEST -DPLZ_GPU_RENDERER -Itests/raster_worker_native_stub -Isrc/platform tests/test_worker_core.c -o $(BUILD)/test_worker_core_gpu
 	./$(BUILD)/test_worker_core_gpu
 test: test-worker-core
+.PHONY: test-music-search-visual
+test-music-search-visual: $(BUILD)/test_music_search_visual
+	./$(BUILD)/test_music_search_visual
+test: test-music-search-visual
+$(BUILD)/test_music_search_visual: src/ui/local_player_view.c src/ui/menu_view.c src/ui/raster.c tests/test_music_search_visual.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -Isrc/audio -Isrc/core -Isrc/ui $^ -o $@

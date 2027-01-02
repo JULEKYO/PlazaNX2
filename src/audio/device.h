@@ -24,5 +24,7 @@ PlzAudioDeviceStatus plz_audio_device_status(PlzAudioDevice*d);
 bool plz_audio_device_local_refresh(PlzAudioDevice*);
 bool plz_audio_device_local_command(PlzAudioDevice*,PlzLocalCommand);
 void plz_audio_device_local_snapshot(PlzAudioDevice*,size_t first,PlzLocalDeviceSnapshot*);
+/* Search projection computed only on query/generation changes, with original row identities. */
+void plz_audio_device_local_browse(PlzAudioDevice*,PlzLocalBrowse*,size_t first,PlzLocalDeviceSnapshot*);
 void plz_audio_device_close(PlzAudioDevice*d);
 #endif

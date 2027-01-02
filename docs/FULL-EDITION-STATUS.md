@@ -16,8 +16,8 @@ evidence levels. A fixture does not establish hardware or account compatibility.
 
 | Application | Actual implementation | Registration / entry | Unfinished / evidence limit |
 |---|---|---|---|
-| Plaza Store | Independent 24-project metadata catalog, search/categories/details; optional local HPAK; existing opt-in data-only workflow | Built-in All/search/pin/toolbar from R60 | Live native release checks, executable download/install/update not verified. Host metadata proof returned timeout/403. |
-| Local Music | Local codecs, streaming mixer/playlist, tags and supported embedded covers, separate original menu music and authorized user music support | Built-in All/search/pin/toolbar | Physical audio output, album/artist organization completeness and cross-app playback unverified. |
+| Plaza Store | Independent 24-project metadata catalog, original 3×2 browsing grid, category sidebar, live search and detailed metadata; optional local HPAK | Built-in All/search/pin/toolbar from R60 | Live native release checks, executable download/install/update not verified. Host metadata proof returned timeout/403. |
+| Local Music | Local codecs, streaming mixer/playlist, available tag and embedded-cover data, search by title/artist/album/filename while preserving playback identity, separate original menu and authorized local music | Built-in All/search/pin/toolbar | Physical audio output, album/artist organization completeness and cross-app playback unverified. |
 | Spotify | Separate authorized desktop-companion experiments; no fake local player | No completed native virtual app | Real account session, platform support, playback authorization, network and native interface unresolved. |
 | Discord | Separate approved-scope desktop-companion experiments | No completed native virtual app | Live authorized account session and supported native capabilities unresolved. |
 | Steam Library | Local manifest recognition and desktop URI companion | No completed native virtual app | Real authorized library/session and on-console integration unresolved. |
@@ -26,9 +26,9 @@ evidence levels. A fixture does not establish hardware or account compatibility.
 | File Manager | Genuine read-only virtual browser with folder-local name search, file/folder filters, sort, metadata, root/parent navigation and controller/touch keyboard | Built-in All/search/pin/toolbar | File writes and unrestricted protected directories are not part of this dedicated view; physical acceptance pending. |
 | File Transfer | Separate optional read-only FTP diagnostic and independent host protocol experiments | No completed bundled virtual app | USB transport and real native transfer, permission/lifecycle verification unresolved. |
 | Update Center | Dedicated read-only current-package and local manifest verification with exact version, bytes and SHA-256; manual background refresh | Built-in All/search/pin/toolbar from R62 | Live network checks and installation are not part of this dedicated view; physical acceptance pending. |
-| Theme Studio | Separate actual theme/layout preview and apply, existing settings configuration retained | Built-in All/search/pin/toolbar; existing Themes shortcut opens Studio | Full theme library, import/export and all customization interactions not complete. |
+| Theme Studio | Separate layout and palette preview, explicit Apply/Cancel, local asset status; existing settings configuration retained | Built-in All/search/pin/toolbar; existing Themes shortcut opens Studio | Full theme library, import/export and all customization interactions not complete. |
 | System Monitor | Dedicated read-only snapshot and measurement pages, unavailable readings N/A; frozen latest 120 actual pre-opening frame intervals and reciprocal FPS plot | Built-in All/search/pin/toolbar | Actual console sensor/counter availability remains unverified; CPU and temperature history unavailable through current interfaces. |
-| Controller Manager | Read-only connected-device information and live raw input test | Built-in All/search/pin/toolbar from R61; physical acceptance pending | No verified pairing/disconnect/forget/remapping/calibration controls. |
+| Controller Manager | Read-only connected-device information and original device-style live input schematic, actual pressed bits/stick displacement and N/A states | Built-in All/search/pin/toolbar from R61; physical acceptance pending | No verified pairing/disconnect/forget/remapping/calibration controls. |
 | Kaihena Manager | Existing partial provider/status UI and documented limitations | Not a completed standalone app | No new system-level feature or authorization mechanism included. |
 | Add-on Manager | Dedicated installed/inbox views, local data-only package search and validation, explicit confirmed data-only operations | Built-in All/search/pin/toolbar from R63 | No executable add-on installation or online catalog claim; physical acceptance pending. |
 | Emulator Collection | Real local category/ROM catalog; category art and compatibility states; ordinary supported backend availability where established | Virtual collection entry, not 15 verified independent engines | Original category artwork is included; no ROM/BIOS included, no guarantee of game/runtime compatibility, no claim of bundled complete engine ecosystem. |
@@ -36,10 +36,13 @@ evidence levels. A fixture does not establish hardware or account compatibility.
 
 ## Core and release gates
 
+- Flagship Switch 2-inspired style uses an original unified dock, reduced inactive artwork framing, preserved aspect ratios and unchanged hitboxes; other five styles remain unchanged.
+
 - R58 device feedback: startup improved, folders visible; long-name display,
   controls and visual refinement require retest.
 - R61 host tests exercise ordinary mixed virtual folder membership, favorites, restart recovery, selected-tile lifting and reduced motion. R63 adds controller/touch direct placement of built-in apps into ordinary folders with cancellation and Undo. Touch release now activates the same stable supported entry as controller Open, with visual press/release feedback; mouse and Joymouse retain click/hover/scroll/drag where supported. Search has explicit pointer Open, Back and page controls. NUP failures now show the local reason without changing launch support or saved games.
 - Existing icon and wallpaper decoding workers now prefer separate application-permitted cores when available, with safe fallback. Repeatable host contention tests demonstrate a workload reduction; actual console speedup remains to be measured.
+- The own native-resolution experimental GPU menu can fuse an initial opaque background with clear under a verified exact full-viewport contract; host pixel equivalence and frame-time improvement were measured, physical GPU speed remains unverified.
 - Native CPU and experimental GPU builds are separate test artifacts. Actual
   GPU utilization or stable 60 FPS must be verified on console at stock clocks.
 - Preserve existing original launcher, game data and user configuration. No

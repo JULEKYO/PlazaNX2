@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: ISC */
 #include "menu_view.h"
 #include <stdio.h>
+#include <stdlib.h>
 #include <inttypes.h>
 #include <string.h>
 #include "dock_icons.inc"
@@ -554,6 +555,47 @@ static PlzRect focus_glyph(const PlzMenuLayout*l,PlzRect r,unsigned remaining){
  unsigned limit=(unsigned)(r.w>8?(r.w-8)/2:0);if(shrink>limit)shrink=limit;
  r.x+=(int)shrink;r.y+=(int)shrink;r.w-=2*(int)shrink;r.h-=2*(int)shrink;return r;
 }
+/* Switch 2-inspired stock and user-configurable dock share a single original
+ * surface. No new hit areas: the frame is inscribed in the existing slots. */
+static bool modern_slot(const PlzMenuLayout*l,unsigned i,PlzRect*r,PlzSystemIcon*icon,const char**label,bool*available){
+ if(l->toolbar){if(i>=l->toolbar->count||i>=PLZ_TOOLBAR_MAX)return false;const PlzToolbarVisual*v=&l->toolbar->slot[i];*r=v->rect;*icon=v->icon;*label=v->label;*available=v->available;return true;}
+ PlzDockAction a;if(!plz_dock_item(l->style,i,r,&a))return false;*icon=(PlzSystemIcon)a;*label=plz_dock_name(a);*available=true;return true;
+}
+static void modern_label(const PlzPaint*p,const PlzMenuLayout*l,PlzRect q,uint32_t fg,const char*label){
+ /* Wrap ordinary multiword actions at a natural boundary; long arbitrary
+  * user app titles remain safely elided by the existing UTF-8 painter. */
+ const char*split=NULL;size_t len=strlen(label);
+ if(len>=12){for(const char*c=label;*c;c++)if(*c==' '&&c>label&&c[1]&&(size_t)(c-label)<28){if(!split||abs((int)(2*(c-label))-(int)len)<abs((int)(2*(split-label))-(int)len))split=c;}}
+ if(split){char first[32];size_t n=(size_t)(split-label);memcpy(first,label,n);first[n]=0;PlzRect line={q.x+5,q.y+70,q.w-10,21};
+  T(p,line.x,line.y,line.w,line.h,progress_font(l,line,first,16),fg,PLZ_TEXT_CENTER,first);
+  line.y+=21;T(p,line.x,line.y,line.w,line.h,progress_font(l,line,split+1,16),fg,PLZ_TEXT_CENTER,split+1);
+ }else{PlzRect line={q.x+5,q.y+73,q.w-10,35};int font=progress_font(l,line,label,17);if(font<12)font=12;T(p,line.x,line.y,line.w,line.h,font,fg,PLZ_TEXT_CENTER,label);}
+}
+static void modern_dock(const PlzMenuLayout*l,const PlzPaint*p,uint32_t bg,uint32_t card,uint32_t txt,uint32_t accent,uint32_t muted){
+ unsigned n=l->toolbar?l->toolbar->count:plz_dock_count(l->style);if(n>PLZ_TOOLBAR_MAX)n=PLZ_TOOLBAR_MAX;if(!n)return;
+ PlzRect first,last;PlzSystemIcon ignored;const char*unused;bool exists;
+ if(!modern_slot(l,0,&first,&ignored,&unused,&exists)||!modern_slot(l,n-1,&last,&ignored,&unused,&exists))return;
+ uint32_t panel=blend(card,muted,22),edge=blend(card,muted,38);
+ int w=last.x+last.w-first.x,h=first.h-12;if(h>118)h=118;
+ if(w<32||h<110)return;
+ R(p,first.x,first.y+4,w,h,-(h/2),edge);
+ R(p,first.x+1,first.y+5,w-2,h-2,-(h/2-1),panel);
+ /* No idle rings around every icon. A distinct focus capsule has geometry,
+  * not only a color change, and remains wholly inside its own hitbox. */
+ for(unsigned i=0;i<n;i++){
+  PlzRect q;PlzSystemIcon icon;const char*label;bool available;if(!modern_slot(l,i,&q,&icon,&label,&available))continue;
+  bool focus=l->dock_focus&&l->dock_selected==i;unsigned remaining=focus_remaining(l,focus);
+  uint32_t fg=available?txt:blend(txt,panel,105),fill=panel;
+  if(focus){int inset=2+(l->strong_outline?0:(int)(remaining*2/1000));int ring=l->strong_outline?4:3;
+   R(p,q.x+inset,q.y+7,q.w-2*inset,h-6,-24,accent);
+   fill=blend(panel,accent,20);R(p,q.x+inset+ring,q.y+7+ring,q.w-2*(inset+ring),h-6-2*ring,-21,fill);
+  }
+  int side=58;if(side>q.w-16)side=q.w-16;if(side<20)continue;
+  plz_system_icon_paint(p,icon,focus_glyph(l,(PlzRect){q.x+(q.w-side)/2,q.y+12,side,side},remaining),available?(focus?accent:txt):fg,fill,available?PLZ_SYS_NORMAL:PLZ_SYS_DISABLED);
+  modern_label(p,l,q,fg,label);
+ }
+ (void)bg;
+}
 static void custom_dock(const PlzMenuLayout*l,const PlzPaint*p,uint32_t card,uint32_t txt,uint32_t accent){
  if(!l->toolbar)return;
  for(unsigned i=0;i<l->toolbar->count&&i<PLZ_TOOLBAR_MAX;i++){
@@ -856,7 +898,7 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   T(p,900,30,335,42,22,txt,PLZ_TEXT_RIGHT,status);
   T(p,50,115,1180,54,32,txt,PLZ_TEXT_LEFT,l->dock_focus&&l->toolbar&&l->dock_selected<l->toolbar->count?l->toolbar->slot[l->dock_selected].label:title);
   unsigned n=plz_dock_count(s);
-  if(l->toolbar)custom_dock(l,p,card,txt,accent);else for(unsigned i=0;i<n;i++){
+  if(modern)modern_dock(l,p,bg,card,txt,accent,muted);else if(l->toolbar)custom_dock(l,p,card,txt,accent);else for(unsigned i=0;i<n;i++){
    PlzRect q;PlzDockAction a;if(!plz_dock_item(s,i,&q,&a))continue;
    bool focus=l->dock_focus&&l->dock_selected==i;
    int size=modern?66:76,x=q.x+(q.w-size)/2,y=q.y+12;
@@ -875,6 +917,22 @@ void plz_menu_paint_status(const PlzMenuLayout*l,const PlzCustomColors*c,const P
   if((s==PLZ_SWITCH||s==PLZ_SWITCH_2)&&i>=l->visible)continue;
   PlzRect r=l->tiles[i];const PlzVisualEntry*en=e&&l->start+i<count&&e[l->start+i].name?&e[l->start+i]:NULL;bool active=en&&!l->dock_focus&&l->start+i==l->selected;
   r=plz_menu_visual_tile_rect(l,i);if(r.w<40||r.h<40)continue;int radius=s==PLZ_DS?0:s==PLZ_SWITCH?3:s==PLZ_SWITCH_2?16:s==PLZ_WII?18:s==PLZ_WII_U?23:12;
+  /* Flagship application art is the tile: omit idle frame-on-frame chrome.
+   * Keep folder art/decorations, empty manual positions, custom grid and all
+   * other styles on their original geometry. A genuine picture still uses
+   * the existing aspect-preserving sampler (never stretch or crop). */
+  if(s==PLZ_SWITCH_2&&en&&!en->folder_shape){
+   int small=r.w<r.h?r.w:r.h,ring=l->strong_outline?6:4,available=small-2*(ring+2);
+   int d=scaled_icon(l,available-2,available);if(d<24)d=available;
+   PlzRect art={r.x+(r.w-d)/2,r.y+(r.h-d)/2,d,d};
+   if(active){
+    R(p,art.x-ring-2,art.y-ring-2,art.w+2*(ring+2),art.h+2*(ring+2),-19,accent);
+    R(p,art.x-2,art.y-2,art.w+4,art.h+4,-15,card);
+   }
+   draw_icon(p,art,en,14,muted);
+   if(en->favourite)favourite_badge(p,r,5);
+   continue;
+  }
   if(s==PLZ_WII||s==PLZ_WII_U||s==PLZ_3DS)R(p,r.x,r.y+4,r.w,r.h,radius,blend(bg,muted,72));
   R(p,r.x,r.y,r.w,r.h,radius,active?accent:line);
   int b=active?(l->strong_outline?8:5):2;R(p,r.x+b,r.y+b,r.w-2*b,r.h-2*b,radius>2?radius-2:0,en?card:blend(bg,card,125));

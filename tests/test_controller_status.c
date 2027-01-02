@@ -47,7 +47,14 @@ int main(void){
  plz_controller_status_tick(&s,100+PLZ_CONTROLLER_POLL_NS-1,false);assert(query==q);
  PlzControllerStatusView v={0};PlzPaint p={rect,text,NULL,NULL};plz_controller_view_paint(&v,&s,&p,PLZ_SWITCH_2,NULL);assert(strstr(text_log,"Player 1 slot")&&strstr(text_log,"3/4")&&strstr(text_log,"2/4 charging")&&strstr(text_log,"Not reported"));
  text_log[0]=0;assert(plz_controller_view_touch(&v,500,565)==PLZ_CTRL_VIEW_TEST);plz_controller_view_test(&v,true);plz_controller_view_sample(&v);
- for(int i=0;i<PLZ_STYLE_COUNT;i++){text_log[0]=0;plz_controller_view_paint(&v,&s,&p,(PlzStyle)i,NULL);assert(strstr(text_log,"Input test / Player 1")&&strstr(text_log,"X -12000")&&strstr(text_log,"B +")&&strstr(text_log,"Sample 42"));}
+ for(int i=0;i<PLZ_STYLE_COUNT;i++){text_log[0]=0;plz_controller_view_paint(&v,&s,&p,(PlzStyle)i,NULL);assert(strstr(text_log,"Input test / Player 1")&&strstr(text_log,"X -12000")&&strstr(text_log,"B +")&&strstr(text_log,"Sample 42"));assert(strstr(text_log,"Left controls")&&strstr(text_log,"Right controls")&&strstr(text_log,"Full pad")&&strstr(text_log,"Battery: 3/4")&&!strstr(text_log,"A N/A"));}
+ /* Single and half-connected input must show unavailable controls rather
+   than infer device presence. Exposed invalid bits may never be painted as held. */
+ v.input=(PlzControllerInput){.available=true,.style=PLZ_CTRL_LEFT,.left_known=true,.buttons=HidNpadButton_A|HidNpadButton_Left};text_log[0]=0;plz_controller_view_paint(&v,&s,&p,PLZ_SWITCH_2,NULL);assert(strstr(text_log,"A N/A")&&!strstr(text_log,"A +")&&strstr(text_log,"Left +")&&strstr(text_log,"Battery: N/A"));
+ v.input=(PlzControllerInput){.available=true,.style=PLZ_CTRL_RIGHT,.right_known=true,.buttons=HidNpadButton_B|HidNpadButton_Left};text_log[0]=0;plz_controller_view_paint(&v,&s,&p,PLZ_DS,NULL);assert(strstr(text_log,"B +")&&strstr(text_log,"Left N/A")&&!strstr(text_log,"Left +"));
+ v.input=(PlzControllerInput){.available=true,.style=PLZ_CTRL_DUAL,.left_known=true,.buttons=HidNpadButton_B|HidNpadButton_L};text_log[0]=0;plz_controller_view_paint(&v,&s,&p,PLZ_WII_U,NULL);assert(strstr(text_log,"L +")&&strstr(text_log,"B N/A")&&strstr(text_log,"Dual input"));
+ v.input=(PlzControllerInput){.available=true,.style=PLZ_CTRL_GENERIC,.buttons=HidNpadButton_B|HidNpadButton_ZR};text_log[0]=0;plz_controller_view_paint(&v,&s,&p,PLZ_SWITCH_2,NULL);assert(strstr(text_log,"Logical HID controls")&&strstr(text_log,"B +")&&strstr(text_log,"ZR N/A")&&!strstr(text_log,"ZR +"));
+ v.input=(PlzControllerInput){0};text_log[0]=0;plz_controller_view_paint(&v,&s,&p,PLZ_SWITCH_2,NULL);assert(strstr(text_log,"No connected input sample")&&strstr(text_log,"Battery: N/A")&&strstr(text_log,"B N/A"));
  assert(plz_controller_view_touch(&v,50,24)==PLZ_CTRL_VIEW_TEST_EXIT);
  plz_controller_view_test(&v,false);assert(!v.testing&&!v.input.available);
  plz_controller_view_move(&v,1);assert(v.row==1);plz_controller_view_move(&v,-1);assert(v.row==0);

@@ -13,4 +13,6 @@ void plz_local_catalog_close(PlzLocalCatalog*);
 PlzCatalogStatus plz_local_catalog_step(PlzLocalCatalog*,unsigned budget);
 PlzCatalogStatus plz_local_catalog_status(const PlzLocalCatalog*);
 const PlzLocalTrack*plz_local_catalog_track(const PlzLocalCatalog*,size_t index);
+/* Match available local metadata or relative filename, ASCII-case-insensitive. */
+bool plz_local_track_matches(const PlzLocalTrack*,const char*query);
 #endif

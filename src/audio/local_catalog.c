@@ -14,6 +14,18 @@ struct PlzLocalCatalog {
  char root[PLZ_LOCAL_PATH_LIMIT];unsigned next_root,depth;
  Cursor cursor[CATALOG_DEPTH];PlzCatalogStatus status;PlzLocalTrack track[PLZ_LOCAL_TRACK_LIMIT];
 };
+static unsigned char browse_lower(unsigned char c){return c>='A'&&c<='Z'?(unsigned char)(c-'A'+'a'):c;}
+static bool browse_contains(const char*text,const char*query){
+ if(!*query)return true;
+ for(;*text;text++){
+  size_t k=0;while(query[k]&&text[k]&&browse_lower((unsigned char)query[k])==browse_lower((unsigned char)text[k]))k++;
+  if(!query[k])return true;
+ }
+ return false;
+}
+bool plz_local_track_matches(const PlzLocalTrack*t,const char*q){
+ return t&&q&&(browse_contains(t->title,q)||browse_contains(t->artist,q)||browse_contains(t->album,q)||browse_contains(t->relative,q));
+}
 static const char*roots[]={"Music","switch/Plaza-NX2/music"};
 static bool good_name(const char*s){
  if(!s||!*s||s[0]=='.')return false;

@@ -7,6 +7,9 @@ typedef struct { PlzColorSlot slot; unsigned channel; } PlzColorEditor;
 typedef enum { PLZ_APPEAR_OK,PLZ_APPEAR_BACKUP,PLZ_APPEAR_MISSING,PLZ_APPEAR_INVALID,PLZ_APPEAR_IO } PlzAppearanceResult;
 void plz_appearance_defaults(PlzAppearance *appearance);
 bool plz_appearance_style(PlzAppearance *appearance,PlzStyle style);
+/* Preview-only copy of active-style palette. Zero is current, 1 light,
+ * 2 dark, 3 restores style defaults; no I/O and no mutation of source. */
+bool plz_appearance_palette_preview(const PlzAppearance*,unsigned choice,PlzAppearance*);
 void plz_color_editor_start(PlzColorEditor *editor);
 void plz_color_editor_slot(PlzColorEditor *editor,int direction);
 void plz_color_editor_channel(PlzColorEditor *editor,int direction);

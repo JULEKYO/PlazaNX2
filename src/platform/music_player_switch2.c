@@ -23,8 +23,8 @@ static bool directory(const char*p){
 }
 static void snapshot(Player*p,PlzLocalDeviceSnapshot*s){
  size_t page=plz_local_view_page(&p->view);
- plz_audio_device_local_snapshot(p->audio,page,s);plz_local_view_sync(&p->view,s);
- if(page!=plz_local_view_page(&p->view))plz_audio_device_local_snapshot(p->audio,plz_local_view_page(&p->view),s);
+ plz_audio_device_local_browse(p->audio,&p->view.browse,page,s);plz_local_view_sync(&p->view,s);
+ if(page!=plz_local_view_page(&p->view))plz_audio_device_local_browse(p->audio,&p->view.browse,plz_local_view_page(&p->view),s);
 }
 static void art_cancel(Player*p){
  if(p->worker)plz_album_worker_cancel(p->worker);

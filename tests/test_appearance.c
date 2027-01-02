@@ -20,6 +20,21 @@ int main(void){
  plz_color_editor_reset(&a,&e);assert(!(a.palettes[PLZ_WII].mask&(1u<<PLZ_SURFACE)));
  assert(plz_appearance_style(&a,PLZ_SWITCH_2));assert(a.palettes[a.style].mask==0);
  assert(plz_custom_color_set(&a.palettes[a.style],PLZ_ACCENT,"#FFB84C"));
+ PlzAppearance before=a,preview;
+ for(unsigned style=0;style<PLZ_STYLE_COUNT;style++){
+  a.style=(PlzStyle)style;PlzAppearance original=a;
+  for(unsigned choice=0;choice<4;choice++){
+   assert(plz_appearance_palette_preview(&a,choice,&preview));assert(!memcmp(&a,&original,sizeof a)&&preview.style==a.style);
+   for(unsigned j=0;j<PLZ_STYLE_COUNT;j++)if(j!=style)assert(!memcmp(&preview.palettes[j],&a.palettes[j],sizeof(PlzCustomColors)));
+   if(choice==1)assert(plz_theme_color(a.style,&preview.palettes[style],PLZ_BG)==0xf4f5f7);
+   else if(choice==2)assert(plz_theme_color(a.style,&preview.palettes[style],PLZ_BG)==0x242528);
+   else if(choice==3)assert(preview.palettes[style].mask==0);
+   else assert(!memcmp(&preview,&a,sizeof a));
+  }
+  assert(!plz_appearance_palette_preview(&a,4,&preview));
+ }
+ a=before;assert(access(main_path,F_OK)<0);
+
  unsigned cmds=0;PlzPaint paint={rect,text,&cmds,NULL};plz_color_editor_paint(&a,&e,&paint);assert(cmds>30);
  assert(plz_appearance_save(&a,dir)==PLZ_APPEAR_OK);assert(!access(main_path,F_OK));
  assert(plz_appearance_load(&b,dir)==PLZ_APPEAR_OK);

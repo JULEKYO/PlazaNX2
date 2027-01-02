@@ -40,5 +40,27 @@ int main(void){
  assert(plz_local_view_command(&v,&s,0,-1,0,false,false).kind==PLZ_PLAYER_NONE&&v.control==15);
  a=plz_local_view_command(&v,&s,0,0,0,true,false);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAYLIST_SOURCE);
 
+ PlzLocalView q;plz_local_view_open(&q);
+ PlzLocalDeviceSnapshot f={.catalog={.state=PLZ_CATALOG_DONE,.count=2},.generation=77,.available=true,.filtered=true,.count=2,.current=9,.active=true,.playlist_ready=true,.playlist_writable=true};
+ f.row_index[0]=4;f.row_index[1]=9;strcpy(f.row[0].title,"First match");strcpy(f.row[1].title,"Playing match");strcpy(f.current_relative,"Music/current.wav");
+ strcpy(q.browse.query,"B");
+ /* Controller can focus Search directly from top of the list. */
+ assert(plz_local_view_command(&q,&f,0,-1,0,false,false).kind==PLZ_PLAYER_NONE&&q.controls&&q.control==16);
+ assert(plz_local_view_command(&q,&f,0,0,0,true,false).kind==PLZ_PLAYER_NONE&&q.keyboard);
+ assert(plz_local_view_command(&q,&f,1,0,0,false,false).kind==PLZ_PLAYER_NONE&&q.key==1);
+ assert(plz_local_view_command(&q,&f,0,0,0,true,false).kind==PLZ_PLAYER_NONE&&!strcmp(q.browse.query,"BB"));
+ assert(plz_local_view_command(&q,&f,0,0,0,false,true).kind==PLZ_PLAYER_NONE&&!q.keyboard&&f.active);
+ assert(plz_local_view_touch(&q,&f,650,90).kind==PLZ_PLAYER_NONE&&q.keyboard);
+ assert(plz_local_view_touch(&q,&f,44+(38%7)*168+20,170+(38/7)*65+20).kind==PLZ_PLAYER_NONE&&!*q.browse.query);
+ assert(plz_local_view_touch(&q,&f,44+(2%7)*168+20,170+(2/7)*65+20).kind==PLZ_PLAYER_NONE&&!strcmp(q.browse.query,"C"));
+ assert(plz_local_view_touch(&q,&f,1020,650).kind==PLZ_PLAYER_NONE&&!q.keyboard);
+ assert(plz_local_view_touch(&q,&f,60,195).kind==PLZ_PLAYER_NONE&&q.selected==1);
+ a=plz_local_view_touch(&q,&f,60,195);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAY&&a.command.index==9&&a.command.catalog_generation==77);
+ f.row_missing[1]=true;assert(plz_local_view_touch(&q,&f,60,195).kind==PLZ_PLAYER_NONE);f.row_missing[1]=false;
+ f.active=false;f.playlist_selected=true;
+ a=plz_local_view_touch(&q,&f,660,600);assert(a.kind==PLZ_PLAYER_COMMAND&&a.command.kind==PLZ_LOCAL_CMD_PLAYLIST_ADD_REMOVE&&a.command.index==9);
+ assert(plz_local_view_touch(&q,&f,855,600).kind==PLZ_PLAYER_NONE);
+ assert(plz_local_view_touch(&q,&f,1045,600).kind==PLZ_PLAYER_NONE);
+
  printf("PASS player modal controller/touch, page boundaries, busy stale protection and bounded paint geometry\n");
 }

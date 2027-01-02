@@ -530,7 +530,7 @@ static void settings_enter_category(View*v,unsigned category){
  v->settings_selected=category;v->show_settings=false;
  switch(category){
  case 0:open_themes(v,true);break;
- case 1:v->show_theme_assets=true;v->theme_assets_from_settings=true;v->theme_asset_selected=0;break;
+ case 1:v->theme_virtual=false;v->show_theme_assets=true;v->theme_assets_from_settings=true;v->theme_asset_selected=0;break;
  case 2:v->layout_from_themes=false;v->layout_editing=v->layout;v->show_layout=true;v->layout_selected=0;v->layout_invalid=false;break;
  case 3:v->show_library_picker=true;v->library_from_settings=true;v->picker_selected=0;break;
  case 4:v->show_audio=true;v->audio_from_settings=true;v->audio_selected=0;v->notice[0]=0;break;
@@ -596,8 +596,8 @@ static void settings_set_row(View*v,unsigned category,size_t row){
 }
 static void player_snapshot(View*v,PlzLocalDeviceSnapshot*s){
  size_t page=plz_local_view_page(&v->player_view);
- plz_audio_device_local_snapshot(v->audio,page,s);plz_local_view_sync(&v->player_view,s);
- if(page!=plz_local_view_page(&v->player_view))plz_audio_device_local_snapshot(v->audio,plz_local_view_page(&v->player_view),s);
+ plz_audio_device_local_browse(v->audio,&v->player_view.browse,page,s);plz_local_view_sync(&v->player_view,s);
+ if(page!=plz_local_view_page(&v->player_view))plz_audio_device_local_browse(v->audio,&v->player_view.browse,plz_local_view_page(&v->player_view),s);
 }
 static void album_tick(View*v,const PlzLocalDeviceSnapshot*s){
  const char*path="";
@@ -1273,6 +1273,7 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
   return false;
  }
  if(v->show_themes){
+  if(v->theme_virtual&&(keys&HidNpadButton_R)){v->show_themes=false;v->show_theme_assets=true;v->theme_assets_from_settings=false;v->theme_asset_selected=0;return false;}
   if(keys&HidNpadButton_B){v->show_themes=false;v->theme_virtual=false;v->show_settings=v->theme_from_settings;return false;}
   if(keys&HidNpadButton_Up)v->theme_selected=(v->theme_selected+7)%8;
   if(keys&HidNpadButton_Down)v->theme_selected=(v->theme_selected+1)%8;
@@ -1346,6 +1347,22 @@ static bool handle(View*v,PlzSession*s,u64 keys,bool dir_ok){
  }
  if(v->show_about){if(keys&HidNpadButton_B){v->show_about=false;v->show_settings=true;}else if(keys&(HidNpadButton_Up|HidNpadButton_Down))v->about_selected=1-v->about_selected;else if(keys&HidNpadButton_A){v->show_about=false;if(v->about_selected){if(!plz_history_view_open(&v->history)){v->show_about=true;snprintf(v->notice,sizeof v->notice,"History data unavailable");}else history_media_setup(v);}else plz_tutorial_open(&v->tutorial,false);}return false;}
  if(v->show_theme_assets){
+  if(v->theme_virtual&&!v->theme_assets_from_settings){
+   if(keys&(HidNpadButton_B|HidNpadButton_L)){v->show_theme_assets=false;v->show_themes=true;return false;}
+   if(keys&HidNpadButton_Up)v->theme_asset_selected=(v->theme_asset_selected+4)%5;
+   if(keys&HidNpadButton_Down)v->theme_asset_selected=(v->theme_asset_selected+1)%5;
+   if(keys&HidNpadButton_A){
+    if(v->theme_asset_selected==4){background_request(v,true);plz_audio_device_music(v->audio,v->appearance.style,v->audio_pref);snprintf(v->notice,sizeof v->notice,"Wallpaper and music reload requested");}
+    else if(v->theme_asset_selected){PlzAppearance candidate;
+     if(plz_appearance_palette_preview(&v->appearance,v->theme_asset_selected,&candidate)){
+      PlzAppearanceResult r=dir_ok?plz_appearance_save(&candidate,CONFIG_DIR):PLZ_APPEAR_IO;
+      if(r==PLZ_APPEAR_OK){v->appearance=candidate;v->theme_asset_selected=0;snprintf(v->notice,sizeof v->notice,"Palette saved");}
+      else snprintf(v->notice,sizeof v->notice,"Palette not saved; current theme kept");
+     }
+    }
+   }
+   return false;
+  }
   if(keys&HidNpadButton_B){v->show_theme_assets=false;v->show_settings=v->theme_assets_from_settings;return false;}
   if(keys&HidNpadButton_Up)v->theme_asset_selected=(v->theme_asset_selected+3)%4;
   if(keys&HidNpadButton_Down)v->theme_asset_selected=(v->theme_asset_selected+1)%4;
@@ -1533,7 +1550,7 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
  }
  if(v->show_player){
   PlzLocalDeviceSnapshot snap;player_snapshot(v,&snap);
-  if(e->right)player_action(v,(PlzPlayerAction){.kind=PLZ_PLAYER_BACK},v->config_writable);
+  if(e->right)player_action(v,plz_local_view_command(&v->player_view,&snap,0,0,0,false,true),v->config_writable);
   else if(e->wheel)player_action(v,plz_local_view_command(&v->player_view,&snap,0,e->wheel>0?-1:1,0,false,false),v->config_writable);
   else if(mapped&&e->left)player_action(v,plz_local_view_touch(&v->player_view,&snap,x,y),v->config_writable);
   return 0;
@@ -1600,6 +1617,19 @@ static u64 handle_pointer(View*v,PlzSession*s,const PlzPointerEvent*e){
   else if(v->show_controls){for(size_t i=0;i<PLZ_CONTROL_ACTION_COUNT;i++)if(in_rect(x,y,64,82+58*(int)i,1152,54)){v->controls_selected=i;return x>930?HidNpadButton_Right:0;}if(y>=638)return x<640?HidNpadButton_A:HidNpadButton_B;}
   else if(v->category_reset_confirm){if(in_rect(x,y,65,437,555,85))return HidNpadButton_A;if(in_rect(x,y,660,437,555,85))return HidNpadButton_B;}
   else if(v->show_settings){for(unsigned i=0;i<10;i++)if(in_rect(x,y,65,92+52*(int)i,1150,47)){v->settings_selected=i;return HidNpadButton_A;}if(in_rect(x,y,680,635,350,40)&&plz_settings_can_reset(v->settings_selected))return HidNpadButton_X;if(in_rect(x,y,1050,635,165,40))return HidNpadButton_B;}
+  else if(v->theme_virtual&&v->show_theme_assets&&!v->theme_assets_from_settings){
+   if(in_rect(x,y,850,28,165,44)||in_rect(x,y,1015,635,200,40))return HidNpadButton_B;
+   if(in_rect(x,y,65,635,260,40))return HidNpadButton_A;
+   for(unsigned i=0;i<5;i++)if(in_rect(x,y,65,100+57*(int)i,650,51)){v->theme_asset_selected=i;return 0;}
+  }
+  else if(v->theme_virtual&&v->show_themes){
+   if(in_rect(x,y,1025,28,190,44))return HidNpadButton_R;
+   if(in_rect(x,y,65,635,220,40))return HidNpadButton_A;
+   if(in_rect(x,y,300,635,250,40))return HidNpadButton_X;
+   if(in_rect(x,y,565,635,250,40))return HidNpadButton_Y;
+   if(in_rect(x,y,1015,635,200,40))return HidNpadButton_B;
+   for(unsigned i=0;i<8;i++)if(in_rect(x,y,65,92+61*(int)i,530,55)){v->theme_selected=i;return 0;}
+  }
   else if(v->show_advanced||v->show_theme_assets){unsigned n=v->show_theme_assets?4:PLZ_ADVANCED_ROWS;for(unsigned i=0;i<n;i++)if(in_rect(x,y,65,100+(v->show_theme_assets?64:(PLZ_ADVANCED_ROWS==11u?44:49))*(int)i,v->show_theme_assets?650:1150,v->show_theme_assets?58:(PLZ_ADVANCED_ROWS==11u?40:45))){if(v->show_theme_assets)v->theme_asset_selected=i;else v->advanced_selected=i;return HidNpadButton_A;}}
   else if(v->show_library_picker||v->show_themes){unsigned n=v->show_themes?8:(unsigned)PICKER_COUNT;for(unsigned i=0;i<n;i++)if(in_rect(x,y,65,92+(v->show_themes?61:49)*(int)i,v->show_themes?530:1150,v->show_themes?55:45)){if(v->show_themes)v->theme_selected=i;else v->picker_selected=i;return HidNpadButton_A;}}
   else if(v->show_updates){if(v->local_update.stage!=PLZ_LUV_CLOSED){if(y>=632&&y<680)return x<640?HidNpadButton_A:HidNpadButton_B;return 0;}if(y>=635&&y<675)return x<430?HidNpadButton_X:x<865?HidNpadButton_A:HidNpadButton_B;for(unsigned i=0;i<PLZ_UPDATE_COUNT;i++)if(in_rect(x,y,65,112+124*(int)i,1150,112)){v->updates.selected=i;return 0;}}
@@ -1816,7 +1846,9 @@ static void settings_shell_paint(View*v,const PlzPaint*p,const PlzCustomColors*p
 static void picker_paint(View*v,const PlzPaint*p,bool themes){
  PlzStyle st=v->appearance.style;const PlzCustomColors*c=&v->appearance.palettes[st];
  uint32_t bg=plz_theme_color(st,c,PLZ_BG),card=plz_theme_color(st,c,PLZ_SURFACE),txt=plz_theme_color(st,c,PLZ_TEXT),accent=plz_theme_color(st,c,PLZ_ACCENT);
- p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);label(p,65,25,1150,53,32,txt,themes?(v->theme_virtual?"Theme Studio":"Choose theme and layout"):"Library");
+ bool studio=themes&&v->theme_virtual;
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);label(p,65,25,studio?700:1150,53,32,txt,themes?(studio?"Theme Studio":"Choose theme and layout"):"Library");
+ if(studio){p->rect(p->ctx,(PlzRect){850,28,165,44},10,accent);label(p,860,29,150,42,19,card,"Layouts");p->rect(p->ctx,(PlzRect){1025,28,190,44},10,card);label(p,1035,29,175,42,18,txt,"R  Palettes");}
  const char*names[]={"Original +","Original Grid +","Wii-inspired","DS-inspired","3DS-inspired","Wii U-inspired","Switch-inspired","Custom theme"};
  unsigned n=themes?8:(unsigned)PICKER_COUNT,selected=themes?v->theme_selected:v->picker_selected;
  for(unsigned i=0;i<n;i++){int h=themes?55:45,y=92+(themes?61:49)*(int)i,w=themes?530:1150;p->rect(p->ctx,(PlzRect){65,y,w,h},12,i==selected?accent:card);p->rect(p->ctx,(PlzRect){69,y+4,w-8,h-8},9,card);label(p,90,y+5,w-60,h-10,22,txt,themes?names[i]:i==PICKER_COUNT-1?"Emulators":i==PICKER_STANDARD?"Import HBMenu favourites":view_name(picker_views[i]));}
@@ -1831,9 +1863,35 @@ static void picker_paint(View*v,const PlzPaint*p,bool themes){
   label(p,642,535,550,32,15,txt,selected==7?"Local custom geometry until applied":"Select to apply without rescanning");
  }
 
- label(p,65,themes?655:680,1150,38,19,txt,themes?"A Apply   X Edit colors   Y Edit layout   B Cancel":"A Open category   B Back");
+ if(studio){const PlzRect button[]={{65,635,220,40},{300,635,250,40},{565,635,250,40},{1015,635,200,40}};
+  const char*const names[]={"A Apply","X Edit colors","Y Edit layout","B Close"};
+  for(unsigned i=0;i<4;i++){p->rect(p->ctx,button[i],9,i?card:accent);p->text(p->ctx,button[i],19,i?txt:card,PLZ_TEXT_CENTER,names[i]);}
+ }else label(p,65,themes?655:680,1150,38,19,txt,themes?"A Apply   X Edit colors   Y Edit layout   B Cancel":"A Open category   B Back");
+}
+/* Standalone Theme Studio palette tab. Preview is a stack copy; applying
+ * explicitly saves the active style's palette, not the layout or files. */
+static void studio_palette_paint(const View*v,const PlzPaint*p,const PlzCustomColors*pal){
+ PlzStyle st=v->appearance.style;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),card=plz_theme_color(st,pal,PLZ_SURFACE),txt=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
+ p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);label(p,65,25,700,53,32,txt,"Theme Studio");
+ p->rect(p->ctx,(PlzRect){850,28,165,44},10,card);label(p,860,29,150,42,18,txt,"L  Layouts");p->rect(p->ctx,(PlzRect){1025,28,190,44},10,accent);label(p,1035,29,175,42,19,card,"Palettes");
+ const char*const names[]={"Current palette","Light palette","Dark palette","Style default palette","Reload local wallpaper + music"};
+ for(unsigned i=0;i<5;i++){int y=100+57*(int)i;p->rect(p->ctx,(PlzRect){65,y,650,51},10,i==v->theme_asset_selected?accent:card);p->rect(p->ctx,(PlzRect){69,y+4,642,43},8,card);label(p,88,y+4,602,43,22,txt,names[i]);}
+ PlzAppearance preview;unsigned choice=v->theme_asset_selected<4?v->theme_asset_selected:0;
+ if(!plz_appearance_palette_preview(&v->appearance,choice,&preview))preview=v->appearance;
+ PlzCustomColors effective;plz_accessibility_effective_palette(st,&preview.palettes[st],&v->accessibility,&effective);
+ label(p,65,388,650,31,18,txt,choice?"Preview only - press A to save":"Current appearance preview");
+ plz_settings_style_preview(p,(PlzRect){180,424,300,169},st,&effective,&v->layout,v->visual,v->count);
+ uint32_t preview_card=plz_theme_color(st,&effective,PLZ_SURFACE),preview_txt=plz_theme_color(st,&effective,PLZ_TEXT);
+ p->rect(p->ctx,(PlzRect){750,92,465,470},18,preview_card);
+ theme_asset_preview(v,p,&effective,(PlzRect){766,110,433,450},true,v->layout.enabled&&!plz_layout_is_original_grid(&v->layout));
+ label(p,766,446,433,38,16,preview_txt,choice?"Palette swatches reflect preview":"Current wallpaper and palette");
+ label(p,766,485,433,38,15,preview_txt,v->accessibility.high_contrast?"High contrast overrides preview":"Assets are not changed by palette preview");
+ if(v->notice[0])label(p,65,597,1150,30,17,txt,v->notice);
+ PlzRect a={65,635,260,40},back={1015,635,200,40};p->rect(p->ctx,a,9,accent);p->text(p->ctx,a,19,card,PLZ_TEXT_CENTER,v->theme_asset_selected==4?"A Reload":"A Apply palette");
+ p->rect(p->ctx,back,9,card);p->text(p->ctx,back,19,txt,PLZ_TEXT_CENTER,"B Back");
 }
 static void section_paint(View*v,const PlzPaint*p,const PlzCustomColors*pal){
+ if(v->theme_virtual&&v->show_theme_assets&&!v->theme_assets_from_settings){studio_palette_paint(v,p,pal);return;}
  PlzStyle st=v->appearance.style;uint32_t bg=plz_theme_color(st,pal,PLZ_BG),card=plz_theme_color(st,pal,PLZ_SURFACE),txt=plz_theme_color(st,pal,PLZ_TEXT),accent=plz_theme_color(st,pal,PLZ_ACCENT);
  p->rect(p->ctx,(PlzRect){0,0,1280,720},0,bg);
  const char*advanced[]={"Updates","Refresh library","Reload kaiHEN","Developer performance overlay","Restore visual/audio defaults","Diagnostics & recovery","Host PC streaming","Store & add-ons","Local PC runtimes",
@@ -1956,7 +2014,9 @@ static bool frame(void *pixels,uint32_t stride,View*v,PlzSession*s){
  PlzMenuLayout layout;
 #ifdef PLZ_GPU_RENDERER
  (void)pixels;(void)stride;PlzGpuPaint*gpu=plz_gpu_window_paint(v->gpu);PlzBackground next=plz_background_worker_get(v->background_worker);if(next.rgba!=v->background.rgba){gpu_background_forget(v);if(next.rgba)(void)plz_gpu_image_register(gpu,next.rgba,next.w,next.h,1);}v->background=next;
- if(!plz_gpu_begin(gpu,frame_width,frame_height,0x141d2a))return false;
+ /* frame dimensions were queried from this actual EGL window surface.
+    Only the own main-menu renderer opts in; all modal/other paths unchanged. */
+ if(!(main_screen(v)?plz_gpu_begin_menu(gpu,frame_width,frame_height,0x141d2a):plz_gpu_begin(gpu,frame_width,frame_height,0x141d2a)))return false;
  PlzPaint p=plz_gpu_paint_callbacks(gpu);
 #else
  v->background=plz_background_worker_get(v->background_worker);

@@ -695,6 +695,18 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert toolbar.read_bytes().startswith(b"PLZTBR04") and toolbar.read_bytes()[record:record+3]==bytes([0,15,27])
     run("vapp_store_toolbar_open",0,"VAPP Store read-only opened")
     run("vapp_studio_toolbar_open",0,"VAPP Theme Studio opened")
+    reset("navigation.v1");before_palette=config.read_bytes();layout_before=(config.parent/"layout.v1").read_bytes() if (config.parent/"layout.v1").exists() else None
+    run("studio_palette_cancel",0,"STUDIO_PALETTE");assert config.read_bytes()==before_palette
+    reset("navigation.v1");run("studio_palette_apply",0,"STUDIO_PALETTE")
+    changed_palette=config.read_bytes();assert changed_palette!=before_palette
+    # Active style remains unchanged; only confirmed palette bytes change.
+    assert changed_palette[:12]==before_palette[:12] and bytes.fromhex("28252400") in changed_palette
+    assert ((config.parent/"layout.v1").read_bytes() if (config.parent/"layout.v1").exists() else None)==layout_before
+    config.write_bytes(before_palette)
+    reset("navigation.v1");run("studio_palette_touch",0,"STUDIO_PALETTE")
+    assert config.read_bytes()==changed_palette
+    config.write_bytes(before_palette)
+
     reset("navigation.v1");run("vapp_search_store",0,"VAPP Store read-only opened")
     reset("navigation.v1");run("vapp_search_studio",0,"VAPP Theme Studio opened")
     after={p.name:p.read_bytes() for p in (config.parent.parent/"addons").rglob("*") if p.is_file()} if (config.parent.parent/"addons").exists() else {}
@@ -745,7 +757,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     # Music was opened within A: restart must restore typed folder and selected app exactly.
     run("vapp_org_resume",0,"VAPP_ORG exact folder restart and remove")
     assert virtual_org_record()[0x504c0001]==(3,0)
-    reset("navigation.v1");run("touch_music",0,"TOUCH verified press=")
+    reset("navigation.v1");run("touch_music",0,"MUSIC_SEARCH_TOUCH keyboard=")
     reset("navigation.v1");run("touch_library",0,"TOUCH verified press=")
     # Actual held built-in gesture in explicit manual layout: cancel, controller Undo, touch into same ordinary folder, controller out.
     placement=config.parent/"home-placement.v1"

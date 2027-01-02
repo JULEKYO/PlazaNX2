@@ -16,6 +16,14 @@
 #define QUARANTINE FILE_NAME ".corrupt"
 void plz_appearance_defaults(PlzAppearance*a){if(a){memset(a,0,sizeof*a);a->style=PLZ_SWITCH_2;}}
 bool plz_appearance_style(PlzAppearance*a,PlzStyle s){if(!a||(unsigned)s>=PLZ_STYLE_COUNT)return false;a->style=s;return true;}
+bool plz_appearance_palette_preview(const PlzAppearance*source,unsigned choice,PlzAppearance*out){
+ if(!source||!out||(unsigned)source->style>=PLZ_STYLE_COUNT||choice>3)return false;
+ PlzAppearance copy=*source;PlzCustomColors*c=&copy.palettes[copy.style];
+ static const char*const colors[2][PLZ_COLOR_COUNT]={{"#F4F5F7","#FFFFFF","#252C39","#337CE5","#647287"},{"#242528","#34363B","#F5F6F7","#19D0C3","#A8AAB1"}};
+ if(choice==3)*c=(PlzCustomColors){0};
+ else if(choice)for(unsigned i=0;i<PLZ_COLOR_COUNT;i++)if(!plz_custom_color_set(c,(PlzColorSlot)i,colors[choice-1][i]))return false;
+ *out=copy;return true;
+}
 void plz_color_editor_start(PlzColorEditor*e){if(e)*e=(PlzColorEditor){PLZ_BG,0};}
 void plz_color_editor_slot(PlzColorEditor*e,int d){if(e&&d)e->slot=(PlzColorSlot)(((unsigned)e->slot+PLZ_COLOR_COUNT+(d<0?-1:1))%PLZ_COLOR_COUNT);}
 void plz_color_editor_channel(PlzColorEditor*e,int d){if(e&&d)e->channel=(e->channel+3+(d<0?-1:1))%3;}
