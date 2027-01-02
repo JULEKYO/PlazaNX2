@@ -9,4 +9,5 @@ void plz_file_browser_paint(const PlzFileBrowser*b,const PlzPaint*p,PlzStyle sty
 /* First tap selects a row; a tap on the already selected row returns ACCEPT.
  * Caller performs only the metadata-only folder/file action. */
 PlzBrowserTouch plz_file_browser_touch(PlzFileBrowser*b,int x,int y);
+PlzBrowserTouch plz_file_browser_touch_mode(PlzFileBrowser*b,int x,int y,bool read_only_app);
 #endif

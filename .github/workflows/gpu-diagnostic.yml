@@ -37,6 +37,8 @@ jobs:
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-focus
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_DRAG -Isrc/app -Isrc/core -Isrc/ui -Isrc/discovery src/app/direct_drag.c src/app/home_placement.c src/app/library_view.c src/app/virtual_apps.c src/core/library.c src/ui/menu_view.c src/ui/gpu_paint.c tests/test_drag_visual.c -lEGL -lGLESv2 -o /tmp/plz-gpu-drag
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-drag
+          cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -pthread -D_POSIX_C_SOURCE=200809L -DPLZ_TEST_GPU_ADDONS -Itests/native_graphics_stub -Itests -Isrc/addons -Isrc/core -Isrc/platform -Isrc/ui src/platform/store_worker.c src/ui/store_view.c src/addons/addon_package.c src/addons/hpak_catalog.c src/core/sha256.c src/ui/menu_view.c src/ui/gpu_paint.c tests/test_addon_manager.c -lEGL -lGLESv2 -o /tmp/plz-gpu-addons
+          EGL_PLATFORM=surfaceless /tmp/plz-gpu-addons
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_PROGRESS -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_menu_progress.c -lEGL -lGLESv2 -o /tmp/plz-gpu-progress
           EGL_PLATFORM=surfaceless /tmp/plz-gpu-progress
           cc -O2 -std=c11 -pedantic -Wall -Wextra -Werror -DPLZ_TEST_GPU_ART -Isrc/ui -Isrc/core src/ui/gpu_paint.c src/ui/menu_view.c src/ui/home_toolbar.c src/core/library.c tests/test_fallback_art.c -lEGL -lGLESv2 -o /tmp/plz-gpu-fallback-art

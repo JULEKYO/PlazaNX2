@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     d=Path(tmp);exe=d/"graphics"
     subprocess.run(["cc","-pthread",*(["-g","-no-pie","-fsanitize=address,undefined"] if os.environ.get("PLZ_HOST_SANITIZE")=="1" else []),"-D_POSIX_C_SOURCE=200809L","-D__SWITCH2__","-DPLZ_HOST_RECORDING","-DPLZ_PROGRESS_TRACE","-DPLZ_HAVE_COMPRESSED","-DPLZ_RASTER_PARALLEL","-std=c11","-pedantic","-Wall","-Wextra","-Werror",
       *["-I"+str(root/p) for p in ["tests/native_graphics_stub","src/app","src/core","src/discovery","src/ui","src/platform","src/audio","src/addons","src/updates"]],
-      *[str(root/p) for p in src],"-Wl,--wrap=plz_local_update_paint","-Wl,--wrap=plz_update_paint","-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
+      *[str(root/p) for p in src],"-Wl,--wrap=plz_local_update_paint","-Wl,--wrap=plz_update_paint","-Wl,--wrap=plz_controller_view_paint","-Wl,--wrap=plz_rom_view_paint","-Wl,--wrap=plz_session_refresh_selected_nro","-Wl,--wrap=plz_icon_override_read_report","-Wl,--wrap=plz_org_inventory_notice_paint","-Wl,--wrap=plz_org_paint_artwork","-Wl,--wrap=plz_session_rescan","-Wl,--wrap=plz_menu_paint_status","-Wl,--wrap=plz_pointer_feedback_paint","-Wl,--wrap=plz_menu_folder_decorations","-Wl,--wrap=plz_direct_drag_paint","-Wl,--wrap=plz_file_browser_accept","-Wl,--wrap=plz_file_browser_back","-Wl,--wrap=plz_plugins_new","-Wl,--wrap=plz_runtime_review_root","-Wl,--wrap=plz_history_view_open","-Wl,--wrap=plz_history_view_paint","-Wl,--wrap=plz_local_view_paint_art","-Wl,--wrap=plz_file_browser_paint_mode","-Wl,--wrap=plz_file_browser_paint","-Wl,--wrap=plz_diagnostics_view_paint","-Wl,--wrap=plz_search_panel_paint","-Wl,--wrap=plz_store_view_paint","-Wl,--wrap=plz_settings_style_preview","-Wl,--wrap=plz_store_view_tick","-Wl,--wrap=plz_addon_list","-Wl,--wrap=plz_addon_inspect","-lm","-o",str(exe)],check=True)
     (d/"sdmc:/switch").mkdir(parents=True)
     nro=d/"sdmc:/switch/test.nro";data=bytearray(128);data[16:20]=b"NRO0";struct.pack_into("<I",data,24,len(data))
     fixture=(root/"tests/icon_fixtures.h").read_text()
@@ -56,6 +56,31 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     run("tutorial",0,"begins=14 ends=14 loads=0")
     tutorial=config.parent/"tutorial.v1"
     assert tutorial.read_bytes().startswith(b"PLZTUT01") and tutorial.read_bytes()[8]==1
+    # Same completed touch release through every actual style, at this renderer's real dimensions.
+    appearance=config
+    prior_appearance=appearance.read_bytes() if appearance.exists() else None
+    def touch_style(style):
+        body=b"PLZPA001"+struct.pack("<I",style)+bytes(6*24);h=2166136261
+        for byte in body:h=((h^byte)*16777619)&0xffffffff
+        appearance.write_bytes(body+struct.pack("<I",h))
+    for touch_style_id in range(6):
+        reset("navigation.v1");touch_style(touch_style_id);run("touch",0,"TOUCH verified press=")
+    reset("navigation.v1");touch_style(5)
+    run("touch_search",0,"TOUCH verified press=")
+    reset("navigation.v1");run("mouse_search",0,"TOUCH verified press=")
+    reset("navigation.v1");run("touch_search_controls",0,"TOUCH verified press=")
+    reset("navigation.v1");run("mouse_search_controls",0,"TOUCH verified press=")
+    for mode in ("touch_cancel","touch_swipe","touch_hold","touch_compete"):
+        reset("navigation.v1");run(mode,0,"TOUCH verified press=")
+    reset("navigation.v1");run("mouse",0,"POINTER hover and click verified")
+    reset("navigation.v1");run("joymouse",0,"POINTER hover and click verified")
+    touch_style(1);extra=[]
+    for j in range(10):
+        f=nro.parent/f"z-touch-{j:02}.nro";f.write_bytes(nro.read_bytes());extra.append(f)
+    reset("navigation.v1");run("mouse_scroll",0,"MOUSE scroll actual page changed")
+    for f in extra:f.unlink()
+    for file in ("plz-library.v1","navigation.v1","plz-appearance.v1"):reset(file)
+    if prior_appearance is not None:appearance.write_bytes(prior_appearance)
     run("rom_virtual_home",0,"VIRTUAL HOME")
     run("idle_artwork",0,"begins=70 ends=70 loads=0")
     overlay=config.parent/"developer-overlay.v1"
@@ -411,7 +436,7 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert lib.read_bytes().startswith(b"PLZLIB04"), "accepted ordinary NRO request stores recent history"
     run("mouse",0,"begins=7 ends=7 loads=1")
     run("joymouse",0,"begins=7 ends=7 loads=1")
-    run("touch",0,"begins=6 ends=6 loads=1")
+    run("touch",0,"begins=4 ends=4 loads=1")
     run("search",0,"SEARCH_ROUTE exact query T;")
     kind,_,_,identity,query,_=nav_state()
     assert kind==11 and identity=="sdmc:/switch/test.nro" and query=="T"
@@ -694,6 +719,16 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     assert toolbar.read_bytes().startswith(b"PLZTBR06") and toolbar.read_bytes()[record:record+3]==bytes([0,17,27])
     run("vapp_updates_toolbar_open",0,"VAPP Update Center opened")
     reset("navigation.v1");run("vapp_search_updates",0,"VAPP Update Center opened")
+    reset("navigation.v1");reset("toolbar.v1");reset("layout.v1");reset("plz-appearance.v1")
+    run("vapp_addons_library",0,"VAPP Add-on Manager opened")
+    pins=(config.parent/"virtual-apps.v1").read_bytes()
+    assert pins[:8]==b"PLZVAPP4" and zlib.crc32(pins[:-4])==struct.unpack_from("<I",pins,len(pins)-4)[0]
+    assert (0x504c0009,1,0) in [struct.unpack_from("<III",pins,12+12*j) for j in range(struct.unpack_from("<I",pins,8)[0])]
+    reset("navigation.v1");run("vapp_addons_resume",0,"VAPP Add-on Manager opened")
+    reset("navigation.v1");run("vapp_addons_toolbar_assign",0)
+    assert toolbar.read_bytes().startswith(b"PLZTBR07") and toolbar.read_bytes()[record:record+3]==bytes([0,18,27])
+    run("vapp_addons_toolbar_open",0,"VAPP Add-on Manager opened")
+    reset("navigation.v1");run("vapp_search_addons",0,"VAPP Add-on Manager opened")
     for name in ("plz-library.v1","navigation.v1","virtual-apps.v1","home-placement.v1","toolbar.v1","layout.v1","plz-appearance.v1"):reset(name)
     run("org",0,"loads=0 system=0")
     library=config.parent/"plz-library.v1";assert struct.unpack_from("<I",library.read_bytes(),12)[0]==1
@@ -701,12 +736,32 @@ with tempfile.TemporaryDirectory(prefix="plz-graphics-") as tmp:
     def virtual_org_record():
         b=(config.parent/"virtual-apps.v1").read_bytes()
         assert b[:8]==b"PLZVAPP4" and zlib.crc32(b[:-4])==struct.unpack_from("<I",b,len(b)-4)[0]
-        n=struct.unpack_from("<I",b,8)[0];assert n==8
+        n=struct.unpack_from("<I",b,8)[0];assert n==9
         return {ident:(flags,folder) for ident,flags,folder in (struct.unpack_from("<III",b,12+12*j) for j in range(n))}
     assert virtual_org_record()[0x504c0001]==(2,1) and b"virtual:music" not in library.read_bytes()
+    nav_snapshot=(config.parent/"navigation.v1").read_bytes()
+    reset("navigation.v1");run("touch_folder",0,"TOUCH verified press=")
+    reset("navigation.v1");(config.parent/"navigation.v1").write_bytes(nav_snapshot)
     # Music was opened within A: restart must restore typed folder and selected app exactly.
     run("vapp_org_resume",0,"VAPP_ORG exact folder restart and remove")
     assert virtual_org_record()[0x504c0001]==(3,0)
+    reset("navigation.v1");run("touch_music",0,"TOUCH verified press=")
+    reset("navigation.v1");run("touch_library",0,"TOUCH verified press=")
+    # Actual held built-in gesture in explicit manual layout: cancel, controller Undo, touch into same ordinary folder, controller out.
+    placement=config.parent/"home-placement.v1"
+    manual=b"PLZHOM02"+struct.pack("<II",2,6)+struct.pack("<II",0,0)*5+struct.pack("<II",2,3)
+    manual+=struct.pack("<IIII",0,3,0x504c0001,0)+struct.pack("<IIII",1,2,0xfffffffc,0)+struct.pack("<IIII",2,2,1,0)
+    placement.write_bytes(manual+struct.pack("<I",zlib.crc32(manual)))
+    for drag_mode in ("vapp_drag_cancel","vapp_drag_savefail","vapp_drag_undo","vapp_drag_touch","vapp_drag_out","vapp_drag_mouse","vapp_drag_out"):
+        org_file=config.parent/"virtual-apps.v1";prior=org_file.read_bytes();blocked=config.parent/"virtual-apps.v1.tmp"
+        if drag_mode=="vapp_drag_savefail":blocked.mkdir()
+        reset("navigation.v1");run(drag_mode,0,"VAPP_DRAG actual typed lift and confirmation")
+        if drag_mode in ("vapp_drag_cancel","vapp_drag_savefail"):assert org_file.read_bytes()==prior
+        if drag_mode=="vapp_drag_savefail":assert blocked.is_dir();blocked.rmdir()
+        assert virtual_org_record()[0x504c0001]==((2,1) if drag_mode in ("vapp_drag_touch","vapp_drag_mouse") else (3,0)),drag_mode
+        assert struct.pack("<IIII",0,3,0x504c0001,0) in placement.read_bytes(),drag_mode
+    assert nro.read_bytes()==original and readonly.read_bytes()==b"synthetic untouched file"
+    reset("home-placement.v1")
     reset("navigation.v1");run("vapp_org_favourites",0,"VAPP_ORG real favourite entry")
     reset("navigation.v1");run("vapp_org_delete",0,"VAPP_ORG ordinary folder delete returns built-in to Home")
     assert struct.unpack_from("<I",library.read_bytes(),12)[0]==0 and virtual_org_record()[0x504c0001]==(3,0)

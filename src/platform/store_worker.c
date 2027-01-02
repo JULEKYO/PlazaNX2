@@ -13,7 +13,7 @@
 #include <fcntl.h>
 #include <unistd.h>
 struct PlzStoreWorker {
- Thread thread;Mutex lock;bool stop,pending,busy;
+ Thread thread;Mutex lock;bool stop,pending,busy,addons_only;
  PlzStoreRequest request;PlzStoreReply *done;
  char config[PLZ_STORE_PATH_CAP],addons[PLZ_STORE_PATH_CAP],sd[PLZ_STORE_PATH_CAP];
 };
@@ -68,12 +68,20 @@ static PlzAddonResult inbox(PlzStoreWorker*w,PlzStoreSnapshot*s){
  if(closedir(dir)&&r==PLZ_ADDON_OK)r=PLZ_ADDON_IO;
  qsort(s->inbox,s->inbox_count,sizeof s->inbox[0],inbox_cmp);return r;
 }
+static int installed_cmp(const void*a,const void*b){
+ const PlzAddonListing*x=a,*y=b;
+ int order=strcmp(*x->name?x->name:x->id,*y->name?y->name:y->id);
+ return order?order:strcmp(x->id,y->id);
+}
 static PlzStoreSnapshot*refresh(PlzStoreWorker*w){
  PlzStoreSnapshot*s=calloc(1,sizeof *s);if(!s)return NULL;
+ if(!w->addons_only){
  s->source[0]=catalog_load(w->config,"core.json",PLZ_HPAK_CORE,&s->catalog);
  s->source[1]=catalog_load(w->config,"community.json",PLZ_HPAK_COMMUNITY,&s->catalog);
+ }
  s->inbox_result=inbox(w,s);
  s->installed_result=plz_addon_list(w->addons,s->installed,PLZ_STORE_INSTALLED_CAP,&s->installed_count);
+ if(w->addons_only)qsort(s->installed,s->installed_count,sizeof s->installed[0],installed_cmp);
  return s;
 }
 static bool inbox_path(PlzStoreWorker*w,const char*name,char out[PLZ_STORE_PATH_CAP]){
@@ -189,15 +197,17 @@ static void main_worker(void*arg){
   mutexLock(&w->lock);w->done=r;w->busy=false;mutexUnlock(&w->lock);
  }
 }
-PlzStoreWorker*plz_store_worker_new(const char*c,const char*a,const char*sd){
+static PlzStoreWorker*worker_new(const char*c,const char*a,const char*sd,bool addons_only){
  PlzStoreWorker*w=calloc(1,sizeof*w);if(!w)return NULL;
  if(!copy(w->config,sizeof w->config,c)||!copy(w->addons,sizeof w->addons,a)||!copy(w->sd,sizeof w->sd,sd)){free(w);return NULL;}
- mutexInit(&w->lock);
+ w->addons_only=addons_only;mutexInit(&w->lock);
  if(R_FAILED(threadCreate(&w->thread,main_worker,w,NULL,0x20000,0x2e,-2))){free(w);return NULL;}
  if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);free(w);return NULL;}return w;
 }
+PlzStoreWorker*plz_store_worker_new(const char*c,const char*a,const char*sd){return worker_new(c,a,sd,false);}
+PlzStoreWorker*plz_store_worker_new_addons(const char*c,const char*a,const char*sd){return worker_new(c,a,sd,true);}
 bool plz_store_worker_request(PlzStoreWorker*w,const PlzStoreRequest*q){
- if(!w||!q||(unsigned)q->op>PLZ_STORE_HPAK||
+ if(!w||!q||(unsigned)q->op>PLZ_STORE_HPAK||(w->addons_only&&q->op==PLZ_STORE_HPAK)||
     !memchr(q->filename,0,sizeof q->filename)||!memchr(q->id,0,sizeof q->id)||
     !memchr(q->sha,0,sizeof q->sha)||!memchr(q->expected.current,0,sizeof q->expected.current)||
     !memchr(q->expected.previous,0,sizeof q->expected.previous))return false;

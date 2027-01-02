@@ -19,7 +19,7 @@ static bool get(const PlzLibraryView*v,const PlzLibrary*l,const size_t*rows,size
  if(slot>=count||rows[slot]==PLZ_HOME_EMPTY)return true;
  if(rows[slot]>=v->count)return false;
  const PlzFolder*f=plz_library_view_folder(v,l,rows[slot]);const PlzEntry*e=plz_library_view_entry(v,l,rows[slot]);
- const PlzVirtualApp*app=plz_library_view_virtual(v,rows[slot]);if(app){if(v->kind!=PLZ_VIEW_HOME)return false;out->virtual_id=app->id;return true;}if(f){if(v->kind!=PLZ_VIEW_HOME)return false;out->folder=f->id;return out->folder!=0;}
+ const PlzVirtualApp*app=plz_library_view_virtual(v,rows[slot]);if(app){if(v->kind!=PLZ_VIEW_HOME&&plz_library_view_virtual_folder_id(v,app->id)!=v->folder)return false;out->virtual_id=app->id;return true;}if(f){if(v->kind!=PLZ_VIEW_HOME)return false;out->folder=f->id;return out->folder!=0;}
  if(!e||!e->path[0]||e->hidden||e->content_only||(v->kind==PLZ_VIEW_FOLDER&&e->folder!=v->folder))return false;
  memcpy(out->path,e->path,strlen(e->path)+1);return true;
 }
@@ -81,7 +81,7 @@ PlzDirectDragAction plz_direct_drag_step(PlzDirectDrag*d,PlzStyle st,const PlzLi
   if(in->slot==SIZE_MAX||in->slot==d->from||!get(v,l,rows,n,in->slot,&d->target)){
    reset_gesture(d);return action(PLZ_DRAG_CANCEL,SIZE_MAX,0);
   }
-  d->to=in->slot;d->can_folder_drop=d->picked.path[0]&&custom_folder(l,d->target.folder);
+  d->to=in->slot;d->can_folder_drop=(d->picked.path[0]||(d->picked.virtual_id&&(v->virtual_home&plz_virtual_app_home_bit(d->picked.virtual_id))))&&custom_folder(l,d->target.folder);
   d->stage=PLZ_DRAG_CONFIRM;return action(PLZ_DRAG_DROP,d->to,0);
  }
  if(!in->down){reset_gesture(d);return action(PLZ_DRAG_CANCEL,SIZE_MAX,0);}
@@ -92,7 +92,7 @@ PlzDirectDragAction plz_direct_drag_step(PlzDirectDrag*d,PlzStyle st,const PlzLi
  if(in->slot!=SIZE_MAX&&in->slot<PLZ_HOME_SLOT_MAX&&in->slot!=d->to){d->to=in->slot;return action(PLZ_DRAG_SELECT,d->to,0);}
  return action(PLZ_DRAG_CONSUME,SIZE_MAX,0);
 }
-PlzResult plz_direct_drag_confirm(PlzDirectDrag*d,PlzDirectDropKind kind,PlzHomePlacement*p,PlzStyle st,const PlzLibraryView*v,PlzLibrary*l,const size_t*rows,size_t n){
+PlzResult plz_direct_drag_confirm(PlzDirectDrag*d,PlzDirectDropKind kind,PlzHomePlacement*p,PlzStyle st,PlzLibraryView*v,PlzLibrary*l,const size_t*rows,size_t n){
  if(!d||d->stage!=PLZ_DRAG_CONFIRM||st!=d->style||(unsigned)kind>PLZ_DROP_TO_HOME||
     !plz_direct_drag_scope(v,l)||!matches(v,l,rows,n,d->from,d->picked)){plz_direct_drag_cancel(d);return PLZ_INVALID;}
  bool out=d->scope_folder!=0;
@@ -101,7 +101,14 @@ PlzResult plz_direct_drag_confirm(PlzDirectDrag*d,PlzDirectDropKind kind,PlzHome
  PlzResult r=PLZ_INVALID;
  if(kind==PLZ_DROP_IN_FOLDER||kind==PLZ_DROP_TO_HOME){
   const PlzEntry*e=plz_entry_find(l,d->picked.path);uint32_t destination=out?0:d->target.folder;
-  if(e&&((out&&e->folder==d->scope_folder&&custom_folder(l,d->scope_folder))||(!out&&d->can_folder_drop&&custom_folder(l,d->target.folder)))){
+  if(d->picked.virtual_id){
+   PlzVirtualAppId id=d->picked.virtual_id;uint32_t old=plz_library_view_virtual_folder_id(v,id);
+   bool home=!!(v->virtual_home&plz_virtual_app_home_bit(id));
+   if((out&&old==d->scope_folder&&!home&&custom_folder(l,old))||(!out&&!old&&home&&d->can_folder_drop&&custom_folder(l,destination))){
+    r=plz_library_view_virtual_action(v,l,id,PLZ_VIRTUAL_MOVE,destination);
+    if(r==PLZ_OK){d->undo_folder=true;d->undo_old_folder=old;d->undo_new_folder=destination;d->undo_home=home;d->undo_after_home=!destination;}
+   }
+  }else if(e&&((out&&e->folder==d->scope_folder&&custom_folder(l,d->scope_folder))||(!out&&d->can_folder_drop&&custom_folder(l,d->target.folder)))){
    uint32_t old=e->folder;bool home=e->on_home;const char*paths[]={d->picked.path};r=plz_entries_move_to_folder(l,paths,1,destination);
    if(r==PLZ_OK){d->undo_folder=true;d->undo_old_folder=old;d->undo_new_folder=destination;d->undo_home=home;d->undo_after_home=e->on_home;}
   }
@@ -112,12 +119,17 @@ PlzResult plz_direct_drag_confirm(PlzDirectDrag*d,PlzDirectDropKind kind,PlzHome
  if(r==PLZ_OK){d->undo_valid=true;d->undo_style=st;d->undo_from=d->from;d->undo_to=d->to;d->undo_picked=d->picked;d->undo_target=d->target;}
  reset_gesture(d);return r;
 }
-PlzResult plz_direct_drag_undo(PlzDirectDrag*d,PlzHomePlacement*p,PlzStyle st,const PlzLibraryView*v,PlzLibrary*l,const size_t*rows,size_t n){
+PlzResult plz_direct_drag_undo(PlzDirectDrag*d,PlzHomePlacement*p,PlzStyle st,PlzLibraryView*v,PlzLibrary*l,const size_t*rows,size_t n){
  if(!d||!d->undo_valid||d->stage!=PLZ_DRAG_IDLE||d->undo_style!=st)return PLZ_INVALID;
  PlzResult r=PLZ_INVALID;
  if(d->undo_folder){
   const PlzEntry*e=plz_entry_find(l,d->undo_picked.path);
-  if(e&&!e->hidden&&!e->content_only&&e->folder==d->undo_new_folder&&e->on_home==d->undo_after_home&&(!d->undo_old_folder||custom_folder(l,d->undo_old_folder))&&
+  if(d->undo_picked.virtual_id){
+   PlzVirtualAppId id=d->undo_picked.virtual_id;uint32_t folder=plz_library_view_virtual_folder_id(v,id);
+   bool home=!!(v->virtual_home&plz_virtual_app_home_bit(id));
+   if(folder==d->undo_new_folder&&home==d->undo_after_home&&(!d->undo_old_folder||custom_folder(l,d->undo_old_folder)))
+    r=plz_library_view_virtual_action(v,l,id,PLZ_VIRTUAL_MOVE,d->undo_old_folder);
+  }else if(e&&!e->hidden&&!e->content_only&&e->folder==d->undo_new_folder&&e->on_home==d->undo_after_home&&(!d->undo_old_folder||custom_folder(l,d->undo_old_folder))&&
      (!d->undo_home||e->kind==PLZ_INSTALLED_TITLE||e->kind==PLZ_ROM_SHORTCUT||plz_inventory_path_allowed(e->path))){
    bool is_game=e->kind!=PLZ_HOME_BREW;
    r=plz_entry_folder(l,e->path,d->undo_old_folder);

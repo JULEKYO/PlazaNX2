@@ -27,8 +27,8 @@ bool plz_direct_drag_home_hit(const PlzDirectDrag*,int x,int y);
  * denotes no hit. Coordinates are normalized logical pixels (1280x720).
  * Controller directions update slot only AFTER pickup. No model mutation. */
 PlzDirectDragAction plz_direct_drag_step(PlzDirectDrag*,PlzStyle,const PlzLibraryView*,const PlzLibrary*,const size_t*rows,size_t count,const PlzDirectDragInput*);
-PlzResult plz_direct_drag_confirm(PlzDirectDrag*,PlzDirectDropKind,PlzHomePlacement*,PlzStyle,const PlzLibraryView*,PlzLibrary*,const size_t*rows,size_t count);
-PlzResult plz_direct_drag_undo(PlzDirectDrag*,PlzHomePlacement*,PlzStyle,const PlzLibraryView*,PlzLibrary*,const size_t*rows,size_t count);
+PlzResult plz_direct_drag_confirm(PlzDirectDrag*,PlzDirectDropKind,PlzHomePlacement*,PlzStyle,PlzLibraryView*,PlzLibrary*,const size_t*rows,size_t count);
+PlzResult plz_direct_drag_undo(PlzDirectDrag*,PlzHomePlacement*,PlzStyle,PlzLibraryView*,PlzLibrary*,const size_t*rows,size_t count);
 /* Pure presentation geometry. Updates only motion, not the gesture or library. */
 bool plz_direct_drag_preview_rect(PlzDirectDrag*,const PlzMenuLayout*,uint64_t now_ms,unsigned duration_ms,bool reduced,PlzRect*,unsigned*lift);
 /* Painter overlay; caller renders Home normally underneath. */

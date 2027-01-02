@@ -49,6 +49,16 @@ static PlzRect key_rect(size_t i){return (PlzRect){44+(int)(i%KEY_COLS)*82,175+(
 static PlzRect jump_rect(size_t i){return (PlzRect){44+(int)(i%14)*41,574+(int)(i/14)*38,37,34};}
 static PlzRect result_rect(size_t i){return (PlzRect){650,175+(int)i*58,586,53};}
 static bool inside(PlzRect r,int x,int y){return x>=r.x&&y>=r.y&&x<r.x+r.w&&y<r.y+r.h;}
+static const PlzRect pointer_back={650,586,90,36},pointer_prev={748,586,54,36},pointer_next={962,586,54,36},pointer_open={1024,586,212,36};
+PlzSearchPointerAction plz_search_panel_pointer_action(const PlzSearchPanel*p,const PlzLibraryView*v,int x,int y){
+ if(!p||!p->active||!v)return PLZ_SEARCH_POINTER_NONE;
+ if(inside(pointer_back,x,y))return PLZ_SEARCH_POINTER_BACK;
+ size_t start=v->selected/PLZ_SEARCH_PAGE_ROWS*PLZ_SEARCH_PAGE_ROWS;
+ if(start&&inside(pointer_prev,x,y))return PLZ_SEARCH_POINTER_PREV;
+ if(start+PLZ_SEARCH_PAGE_ROWS<v->count&&inside(pointer_next,x,y))return PLZ_SEARCH_POINTER_NEXT;
+ if(p->focus==PLZ_SEARCH_FOCUS_RESULTS&&v->selected<v->count&&inside(pointer_open,x,y))return PLZ_SEARCH_POINTER_OPEN;
+ return PLZ_SEARCH_POINTER_NONE;
+}
 bool plz_search_panel_touch(PlzSearchPanel*p,PlzLibraryView*v,const PlzLibrary*l,int x,int y){
  if(!p||!p->active||!v||!l)return false;
  for(size_t i=0;i<KEY_COUNT;i++)if(inside(key_rect(i),x,y)){p->focus=PLZ_SEARCH_FOCUS_KEYBOARD;p->key=i;(void)type_key(p,v,l);return true;}
@@ -85,7 +95,9 @@ void plz_search_panel_paint(const PlzSearchPanel*s,const PlzLibraryView*v,const 
   const char*kind=app?"Plaza application":f?"Folder":e&&e->kind==PLZ_HOME_BREW?"Homebrew":e&&e->kind==PLZ_INSTALLED_TITLE?"Installed game":"Game inventory";
   char detail[100];snprintf(detail,sizeof detail,"%s%s%s",active?"> ":"",kind,(e&&e->favourite)||(app&&plz_library_view_virtual_favourite(v,app->id))?" | Favourite":"");text(p,(PlzRect){r.x+12,r.y+29,r.w-24,21},15,fg,PLZ_TEXT_LEFT,detail);
  }
- snprintf(stat,sizeof stat,"Page %zu of %zu",v->count?start/PLZ_SEARCH_PAGE_ROWS+1:0,(v->count+PLZ_SEARCH_PAGE_ROWS-1)/PLZ_SEARCH_PAGE_ROWS);text(p,(PlzRect){650,588,586,28},20,fg,PLZ_TEXT_CENTER,stat);
+ snprintf(stat,sizeof stat,"Page %zu of %zu",v->count?start/PLZ_SEARCH_PAGE_ROWS+1:0,(v->count+PLZ_SEARCH_PAGE_ROWS-1)/PLZ_SEARCH_PAGE_ROWS);text(p,(PlzRect){806,588,152,28},16,fg,PLZ_TEXT_CENTER,stat);
+ button(p,pointer_back,false,surface,fg,accent,"Back",17);button(p,pointer_prev,false,surface,start?fg:plz_theme_color(st,pal,PLZ_MUTED),accent,"<",20);button(p,pointer_next,false,surface,start+PLZ_SEARCH_PAGE_ROWS<v->count?fg:plz_theme_color(st,pal,PLZ_MUTED),accent,">",20);
+ bool open=s->focus==PLZ_SEARCH_FOCUS_RESULTS&&v->selected<v->count;button(p,pointer_open,false,open?accent:surface,open?bg:plz_theme_color(st,pal,PLZ_MUTED),accent,"Open selected",17);
  if(s->filter==PLZ_SEARCH_ADDED)text(p,(PlzRect){650,622,586,32},16,fg,PLZ_TEXT_LEFT,"Order first indexed, not installation date.");
  else if(s->filter==PLZ_SEARCH_RECENT)text(p,(PlzRect){650,622,586,32},16,fg,PLZ_TEXT_LEFT,"OS play history, then local launch requests.");
  text(p,(PlzRect){44,668,1192,36},20,fg,PLZ_TEXT_CENTER,"A Select   B Back   Y Focus   X Backspace   + Clear   L/R Page   ZL/ZR Filter");

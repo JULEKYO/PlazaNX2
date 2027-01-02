@@ -50,7 +50,7 @@ int main(void){
  p->jump=12;assert(plz_search_panel_command(p,v,l,PLZ_SEARCH_ACCEPT)==PLZ_SEARCH_STAY&&p->focus==PLZ_SEARCH_FOCUS_RESULTS);result(v,l,hb);
  paint(p,v,l);assert(plz_search_panel_command(p,v,l,PLZ_SEARCH_CANCEL)==PLZ_SEARCH_CANCELLED&&!p->active&&v->kind==PLZ_VIEW_HOME&&v->count==prior);
  assert(plz_search_panel_open(p,v,l));strcpy(p->text,"no match xxxx");assert(plz_library_view_search(v,l,p->text,p->filter)&&v->count==0);paint(p,v,l);
- assert(plz_search_panel_command(p,v,l,PLZ_SEARCH_CLEAR)==PLZ_SEARCH_STAY&&v->count>0);assert(plz_search_panel_touch(p,v,l,660,180)&&p->focus==PLZ_SEARCH_FOCUS_RESULTS);
+ assert(plz_search_panel_command(p,v,l,PLZ_SEARCH_CLEAR)==PLZ_SEARCH_STAY&&v->count>0);assert(plz_search_panel_touch(p,v,l,660,180)&&p->focus==PLZ_SEARCH_FOCUS_RESULTS);assert(plz_search_panel_pointer_action(p,v,1100,600)==PLZ_SEARCH_POINTER_OPEN&&p->active);assert(plz_search_panel_pointer_action(p,v,690,600)==PLZ_SEARCH_POINTER_BACK);
  assert(plz_search_panel_command(p,v,l,PLZ_SEARCH_ACCEPT)==PLZ_SEARCH_OPEN_SELECTED&&!p->active&&v->kind==PLZ_VIEW_SEARCH);
  free(p);free(v);plz_library_free(l);puts("PASS universal Latin/Polish alias/name/folder search, filters/counts, OS/local recency, append order, keyboard/touch/jump and all six theme paints");
 }

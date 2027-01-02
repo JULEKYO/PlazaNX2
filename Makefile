@@ -711,3 +711,20 @@ test: test-update-dashboard
 $(BUILD)/test_update_dashboard: $(LOCAL_UPDATE_CORE) src/platform/local_update_view.c src/ui/menu_view.c tests/test_update_dashboard.c
 	@mkdir -p $(BUILD)
 	$(CC) $(CFLAGS) $(WARN) -pthread -DPLZ_HOST_RECORDING -Itests/native_graphics_stub -Isrc/updates -Isrc/core -Isrc/platform -Isrc/ui $^ -o $@
+
+.PHONY: test-addon-manager
+test-addon-manager: $(BUILD)/test_addon_manager
+	./$(BUILD)/test_addon_manager
+test: test-addon-manager
+$(BUILD)/test_addon_manager: src/platform/store_worker.c src/ui/store_view.c src/addons/addon_package.c src/addons/hpak_catalog.c src/core/sha256.c src/ui/menu_view.c src/ui/raster.c tests/test_addon_manager.c
+	@mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -pthread -D_POSIX_C_SOURCE=200809L -Itests/native_graphics_stub -Itests -Isrc/addons -Isrc/core -Isrc/platform -Isrc/ui $^ -o $@
+
+.PHONY: test-worker-core
+test-worker-core:
+	mkdir -p $(BUILD)
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_WORKER_CORE_TEST -Itests/raster_worker_native_stub -Isrc/platform tests/test_worker_core.c -o $(BUILD)/test_worker_core
+	./$(BUILD)/test_worker_core
+	$(CC) $(CFLAGS) $(WARN) -DPLZ_WORKER_CORE_TEST -DPLZ_GPU_RENDERER -Itests/raster_worker_native_stub -Isrc/platform tests/test_worker_core.c -o $(BUILD)/test_worker_core_gpu
+	./$(BUILD)/test_worker_core_gpu
+test: test-worker-core

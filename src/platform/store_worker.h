@@ -31,6 +31,8 @@ typedef struct {
 typedef struct PlzStoreWorker PlzStoreWorker;
 /* Root paths supplied by trusted launcher; worker owns no external data. */
 PlzStoreWorker *plz_store_worker_new(const char *config_root,const char *addon_root,const char *sdroot);
+/* Data-only manager: no catalog reads or handoff capability. */
+PlzStoreWorker *plz_store_worker_new_addons(const char *config_root,const char *addon_root,const char *sdroot);
 bool plz_store_worker_request(PlzStoreWorker*w,const PlzStoreRequest*r);
 bool plz_store_worker_busy(PlzStoreWorker*w);
 /* Transfer ownership once; no I/O. */

@@ -11,7 +11,8 @@ static const PlzVirtualApp apps[]={
  {PLZ_VAPP_STORE,"store","Homebrew Store","Offline independent and local metadata catalogs",PLZ_VAPP_ROUTE_STORE_CATALOG},
  {PLZ_VAPP_THEMES,"themes","Theme Studio","Live layout previews and local appearance editor",PLZ_VAPP_ROUTE_THEME_ASSETS},
  {PLZ_VAPP_CONTROLLER,"controller","Controller Manager","Read-only controller status and live input test",PLZ_VAPP_ROUTE_CONTROLLER},
- {PLZ_VAPP_UPDATES,"updates","Update Center","Read-only local release metadata and digest review",PLZ_VAPP_ROUTE_UPDATE_INFO}
+ {PLZ_VAPP_UPDATES,"updates","Update Center","Read-only local release metadata and digest review",PLZ_VAPP_ROUTE_UPDATE_INFO},
+ {PLZ_VAPP_ADDONS,"addons","Add-on Manager","Local verified Plaza data packages and inbox",PLZ_VAPP_ROUTE_ADDONS}
 };
 size_t plz_virtual_app_count(void){return sizeof apps/sizeof apps[0];}
 const PlzVirtualApp*plz_virtual_app_at(size_t i){return i<plz_virtual_app_count()?&apps[i]:NULL;}

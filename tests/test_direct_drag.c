@@ -7,6 +7,7 @@
 static void rebuild(PlzHomePlacement*p,PlzLibraryView*v,PlzLibrary*l,size_t*rows,size_t*n){bool changed=false;assert(plz_library_view_rebuild(v,l));assert(plz_home_placement_build(p,PLZ_DS,v,l,rows,n,&changed));}
 static size_t app_slot(PlzLibraryView*v,PlzLibrary*l,size_t*rows,size_t n,const char*path){for(size_t i=0;i<n;i++){const PlzEntry*e=rows[i]==SIZE_MAX?NULL:plz_library_view_entry(v,l,rows[i]);if(e&&!strcmp(e->path,path))return i;}return SIZE_MAX;}
 static size_t folder_slot(PlzLibraryView*v,PlzLibrary*l,size_t*rows,size_t n,uint32_t id){for(size_t i=0;i<n;i++){const PlzFolder*f=rows[i]==SIZE_MAX?NULL:plz_library_view_folder(v,l,rows[i]);if(f&&f->id==id)return i;}return SIZE_MAX;}
+static size_t virtual_slot(PlzLibraryView*v,size_t*rows,size_t n,PlzVirtualAppId id){for(size_t i=0;i<n;i++){const PlzVirtualApp*a=rows[i]==SIZE_MAX?NULL:plz_library_view_virtual(v,rows[i]);if(a&&a->id==id)return i;}return SIZE_MAX;}
 static PlzDirectDragAction step(PlzDirectDrag*d,PlzLibraryView*v,PlzLibrary*l,size_t*rows,size_t n,PlzDirectDragSource source,size_t slot,uint64_t ms,bool press,bool down,bool release,int x,int y,int edge,bool page){
  PlzDirectDragInput in={source,press,down,release,false,slot,x,y,edge,page,ms,source!=PLZ_DRAG_CONTROLLER};return plz_direct_drag_step(d,PLZ_DS,v,l,rows,n,&in);
 }
@@ -99,6 +100,34 @@ int main(void){
  assert(plz_entry_folder(l,a,0)==PLZ_OK);assert(plz_direct_drag_confirm(&d,PLZ_DROP_TO_HOME,p,PLZ_DS,&v,l,rows,n)==PLZ_INVALID);
  assert(plz_library_view_open_folder(&v,l,folder));assert(plz_folder_hidden(l,folder,true)==PLZ_OK&&!plz_direct_drag_scope(&v,l));assert(plz_folder_hidden(l,folder,false)==PLZ_OK);
  assert(plz_library_view_open_folder(&v,l,PLZ_FOLDER_AUTO_SWITCH1)&&!plz_direct_drag_scope(&v,l));
+ /* Typed built-in Home drag, cancel, same ordinary folder, preserved star,
+    exact manual dormant slot, direct folder-to-Home, stale undo rejection. */
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0));v.virtual_enabled=true;
+ assert(plz_library_view_virtual_action(&v,l,PLZ_VAPP_MUSIC,PLZ_VIRTUAL_PIN,0)==PLZ_OK);
+ assert(plz_library_view_virtual_action(&v,l,PLZ_VAPP_MUSIC,PLZ_VIRTUAL_FAVOURITE,0)==PLZ_OK);
+ assert(plz_home_placement_set_mode(p,PLZ_DS,PLZ_HOME_MANUAL,&v,l)==PLZ_OK);rebuild(p,&v,l,rows,&n);
+ size_t music=virtual_slot(&v,rows,n,PLZ_VAPP_MUSIC);fs=folder_slot(&v,l,rows,n,folder);assert(music!=SIZE_MAX&&fs!=SIZE_MAX);
+ pickup(&d,&v,l,rows,n,music,PLZ_DRAG_TOUCH,12000);drop(&d,&v,l,rows,n,fs,PLZ_DRAG_TOUCH,12500);
+ assert(d.can_folder_drop);plz_direct_drag_cancel(&d);assert(v.virtual_home&plz_virtual_app_home_bit(PLZ_VAPP_MUSIC));assert(plz_library_view_virtual_favourite(&v,PLZ_VAPP_MUSIC)&&!plz_library_view_virtual_folder_id(&v,PLZ_VAPP_MUSIC));
+ pickup(&d,&v,l,rows,n,music,PLZ_DRAG_CONTROLLER,13000);drop(&d,&v,l,rows,n,fs,PLZ_DRAG_CONTROLLER,13500);
+ assert(d.can_folder_drop&&plz_direct_drag_confirm(&d,PLZ_DROP_IN_FOLDER,p,PLZ_DS,&v,l,rows,n)==PLZ_OK);
+ assert(!(v.virtual_home&plz_virtual_app_home_bit(PLZ_VAPP_MUSIC))&&plz_library_view_virtual_folder_id(&v,PLZ_VAPP_MUSIC)==folder&&plz_library_view_virtual_favourite(&v,PLZ_VAPP_MUSIC));
+ rebuild(p,&v,l,rows,&n);assert(virtual_slot(&v,rows,n,PLZ_VAPP_MUSIC)==SIZE_MAX);
+ assert(plz_direct_drag_undo(&d,p,PLZ_DS,&v,l,rows,n)==PLZ_OK);rebuild(p,&v,l,rows,&n);assert(virtual_slot(&v,rows,n,PLZ_VAPP_MUSIC)==music);
+ pickup(&d,&v,l,rows,n,music,PLZ_DRAG_TOUCH,14000);drop(&d,&v,l,rows,n,fs,PLZ_DRAG_TOUCH,14500);
+ assert(plz_direct_drag_confirm(&d,PLZ_DROP_IN_FOLDER,p,PLZ_DS,&v,l,rows,n)==PLZ_OK);
+ assert(plz_library_view_open_folder(&v,l,folder));n=v.count;for(size_t i=0;i<n;i++)rows[i]=i;music=virtual_slot(&v,rows,n,PLZ_VAPP_MUSIC);assert(music!=SIZE_MAX);
+ pickup(&d,&v,l,rows,n,music,PLZ_DRAG_TOUCH,15000);drop(&d,&v,l,rows,n,PLZ_DRAG_HOME_ZONE,PLZ_DRAG_TOUCH,15500);plz_direct_drag_cancel(&d);
+ assert(plz_library_view_virtual_folder_id(&v,PLZ_VAPP_MUSIC)==folder);
+ pickup(&d,&v,l,rows,n,music,PLZ_DRAG_CONTROLLER,16000);drop(&d,&v,l,rows,n,PLZ_DRAG_HOME_ZONE,PLZ_DRAG_CONTROLLER,16500);
+ assert(plz_direct_drag_confirm(&d,PLZ_DROP_TO_HOME,p,PLZ_DS,&v,l,rows,n)==PLZ_OK);
+ assert(plz_library_view_virtual_favourite(&v,PLZ_VAPP_MUSIC)&&!plz_library_view_virtual_folder_id(&v,PLZ_VAPP_MUSIC));
+ assert(plz_library_view_select(&v,l,PLZ_VIEW_HOME,0));rebuild(p,&v,l,rows,&n);assert(virtual_slot(&v,rows,n,PLZ_VAPP_MUSIC)!=SIZE_MAX);
+ assert(plz_direct_drag_undo(&d,p,PLZ_DS,&v,l,rows,n)==PLZ_OK&&plz_library_view_virtual_folder_id(&v,PLZ_VAPP_MUSIC)==folder);
+ assert(plz_library_view_virtual_action(&v,l,PLZ_VAPP_MUSIC,PLZ_VIRTUAL_MOVE,0)==PLZ_OK);rebuild(p,&v,l,rows,&n);music=virtual_slot(&v,rows,n,PLZ_VAPP_MUSIC);fs=folder_slot(&v,l,rows,n,folder);
+ pickup(&d,&v,l,rows,n,music,PLZ_DRAG_CONTROLLER,17000);drop(&d,&v,l,rows,n,fs,PLZ_DRAG_CONTROLLER,17500);assert(plz_direct_drag_confirm(&d,PLZ_DROP_IN_FOLDER,p,PLZ_DS,&v,l,rows,n)==PLZ_OK);
+ assert(plz_library_view_virtual_action(&v,l,PLZ_VAPP_MUSIC,PLZ_VIRTUAL_UNPIN,0)==PLZ_OK);assert(plz_direct_drag_undo(&d,p,PLZ_DS,&v,l,rows,n)==PLZ_INVALID);
+ assert(plz_entry_find(l,a)->folder==0&&plz_entry_find(l,g)->folder==folder&&plz_entry_find(l,g)->on_home);
  plz_home_placement_free(p);plz_library_free(l);
- puts("PASS direct tap-release, early swipe, hold-controller/page, pointer edge dwell, cancel no changes, empty cross-page move, folder swap, game folder drop and Undo, stale identity rejection, custom folder direct Home drop/cancel/Undo for HB and pinned game, generated/hidden rejected");
+ puts("PASS direct tap-release, early swipe, hold-controller/page, pointer edge dwell, cancel no changes, empty cross-page move, folder swap, game folder drop and Undo, stale identity rejection, custom folder direct Home drop/cancel/Undo for HB and pinned game, generated/hidden rejected; typed built-in controller/touch, favourite, exact manual slot, cancel/undo and stale rejection");
 }

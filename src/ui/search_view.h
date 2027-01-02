@@ -13,5 +13,8 @@ void plz_search_panel_move(PlzSearchPanel*p,PlzLibraryView*v,int dx,int dy);
 PlzSearchAction plz_search_panel_command(PlzSearchPanel*p,PlzLibraryView*v,const PlzLibrary*l,PlzSearchCommand command);
 /* A tap selects/types only. Launch/open remains an explicit accept. */
 bool plz_search_panel_touch(PlzSearchPanel*p,PlzLibraryView*v,const PlzLibrary*l,int x,int y);
+/* Explicit pointer controls; selecting a result is never itself an open. */
+typedef enum {PLZ_SEARCH_POINTER_NONE,PLZ_SEARCH_POINTER_OPEN,PLZ_SEARCH_POINTER_BACK,PLZ_SEARCH_POINTER_PREV,PLZ_SEARCH_POINTER_NEXT} PlzSearchPointerAction;
+PlzSearchPointerAction plz_search_panel_pointer_action(const PlzSearchPanel*,const PlzLibraryView*,int x,int y);
 void plz_search_panel_paint(const PlzSearchPanel*p,const PlzLibraryView*v,const PlzLibrary*l,const PlzPaint*paint,PlzStyle style,const PlzCustomColors*pal);
 #endif

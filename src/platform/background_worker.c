@@ -3,6 +3,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include "background_worker.h"
 #include "worker_signal.h"
+#include "worker_core.h"
 #include <switch.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -98,7 +99,7 @@ PlzBackgroundWorker *plz_background_worker_open(const char*root,const char*legac
  PlzBackgroundWorker*w=calloc(1,sizeof*w);if(!w)return NULL;
  if(!string_copy(w->root,sizeof w->root,root)||(legacy&&*legacy&&!string_copy(w->legacy,sizeof w->legacy,legacy))){free(w);return NULL;}
  w->bound=NO_SLOT;mutexInit(&w->lock);if(!plz_worker_signal_init(&w->wake)){free(w);return NULL;}
- if(R_FAILED(threadCreate(&w->thread,worker_main,w,NULL,0x20000,0x2e,-2))&&R_FAILED(threadCreate(&w->thread,worker_main,w,NULL,0x20000,0x2d,-2))){plz_worker_signal_drop(&w->wake);free(w);return NULL;}
+ if(R_FAILED(plz_worker_create(&w->thread,worker_main,w,0x20000,0x2e,PLZ_WORKER_WALLPAPER))&&R_FAILED(plz_worker_create(&w->thread,worker_main,w,0x20000,0x2d,PLZ_WORKER_WALLPAPER))){plz_worker_signal_drop(&w->wake);free(w);return NULL;}
  if(R_FAILED(threadStart(&w->thread))){threadClose(&w->thread);plz_worker_signal_drop(&w->wake);free(w);return NULL;}return w;
 }
 bool plz_background_worker_request(PlzBackgroundWorker*w,PlzStyle style,bool custom,const char*relative,unsigned width,unsigned height,bool force){

@@ -92,18 +92,30 @@ static void worker_status(Worker*w,PlzBrowserState*state,PlzBrowserStats*stats){
 static void worker_close(Worker*w){if(!w)return;mutexLock(&w->lock);w->stop=true;w->head=w->count=0;mutexUnlock(&w->lock);(void)threadWaitForExit(&w->thread);(void)threadClose(&w->thread);free(w);}
 #endif
 struct PlzFileBrowser{
- char root[ROOT_CAP],relative[PLZ_PATH_CAP],shown_path[PLZ_PATH_CAP+6],notice[128],discovery[160];bool discovery_action;PlzBrowserRow*rows,info;bool showing_info,sorted;size_t count,selected;PlzBrowserState state;PlzBrowserStats stats;
+ char root[ROOT_CAP],relative[PLZ_PATH_CAP],shown_path[PLZ_PATH_CAP+6],notice[128],discovery[160];bool discovery_action;PlzBrowserRow*rows,info;bool showing_info,sorted,editing;size_t count,selected,view_count,key;uint16_t visible[PLZ_FILE_BROWSER_LIMIT];
+ char query[PLZ_BROWSER_QUERY_CAP],draft[PLZ_BROWSER_QUERY_CAP];PlzBrowserFilter filter;PlzBrowserSort sort;PlzBrowserState state;PlzBrowserStats stats;
 #ifdef PLZ_BROWSER_ASYNC
  Worker*worker;
 #else
  Iterator iter;
 #endif
 };
-static int compare(const void*a,const void*b){const PlzBrowserRow*x=a,*y=b;bool xf=x->kind==PLZ_BROWSER_FILE,yf=y->kind==PLZ_BROWSER_FILE;if(xf!=yf)return xf?1:-1;const unsigned char*p=(const unsigned char*)x->name,*q=(const unsigned char*)y->name;while(*p&&*q){unsigned char u=fold(*p++),v=fold(*q++);if(u!=v)return u<v?-1:1;}return (*p!=0)-(*q!=0);}
-static void finalize(PlzFileBrowser*b){if(b->sorted||b->state==PLZ_BROWSER_LOADING)return;b->sorted=true;if(!b->count)return;char selected[PLZ_FILE_BROWSER_NAME_CAP];strcpy(selected,b->rows[b->selected].name);qsort(b->rows,b->count,sizeof*b->rows,compare);for(size_t i=0;i<b->count;i++)if(!strcmp(b->rows[i].name,selected)){b->selected=i;break;}}
+static int name_compare(const PlzBrowserRow*x,const PlzBrowserRow*y){const unsigned char*p=(const unsigned char*)x->name,*q=(const unsigned char*)y->name;while(*p&&*q){unsigned char u=fold(*p++),v=fold(*q++);if(u!=v)return u<v?-1:1;}int r=(*p!=0)-(*q!=0);return r?r:strcmp(x->name,y->name);}
+static int folders_first(const PlzBrowserRow*x,const PlzBrowserRow*y){bool xf=x->kind==PLZ_BROWSER_FILE,yf=y->kind==PLZ_BROWSER_FILE;return xf!=yf?(xf?1:-1):0;}
+static int compare(const void*a,const void*b){const PlzBrowserRow*x=a,*y=b;int r=folders_first(x,y);return r?r:name_compare(x,y);}
+static int compare_desc(const void*a,const void*b){const PlzBrowserRow*x=a,*y=b;int r=folders_first(x,y);return r?r:name_compare(y,x);}
+static int compare_size(const void*a,const void*b){const PlzBrowserRow*x=a,*y=b;int r=folders_first(x,y);if(r)return r;if(x->kind==PLZ_BROWSER_FILE&&x->bytes!=y->bytes)return x->bytes>y->bytes?-1:1;return name_compare(x,y);}
+static int compare_modified(const void*a,const void*b){const PlzBrowserRow*x=a,*y=b;int r=folders_first(x,y);if(r)return r;if(x->timestamp_known!=y->timestamp_known)return x->timestamp_known?-1:1;if(x->timestamp_known&&x->modified!=y->modified)return x->modified>y->modified?-1:1;return name_compare(x,y);}
+static bool contains_fold(const char*name,const char*query){if(!*query)return true;for(const char*p=name;*p;p++){const char*a=p,*q=query;while(*a&&*q&&fold((unsigned char)*a)==fold((unsigned char)*q)){a++;q++;}if(!*q)return true;}return false;}
+static bool matches(const PlzFileBrowser*b,const PlzBrowserRow*r){return (b->filter==PLZ_BROWSER_FILTER_ALL||(b->filter==PLZ_BROWSER_FILTER_FILES)==(r->kind==PLZ_BROWSER_FILE))&&contains_fold(r->name,b->query);}
+static void selected_name(const PlzFileBrowser*b,char name[PLZ_FILE_BROWSER_NAME_CAP]){name[0]=0;if(b->selected<b->view_count)strcpy(name,b->rows[b->visible[b->selected]].name);}
+static void rebuild(PlzFileBrowser*b,const char*selected){b->view_count=b->selected=0;for(size_t i=0;i<b->count;i++)if(matches(b,&b->rows[i])){if(*selected&&!strcmp(selected,b->rows[i].name))b->selected=b->view_count;b->visible[b->view_count++]=(uint16_t)i;}}
+static void sort_rows(PlzFileBrowser*b){char selected[PLZ_FILE_BROWSER_NAME_CAP];selected_name(b,selected);int(*cmp)(const void*,const void*)=compare;if(b->sort==PLZ_BROWSER_SORT_NAME_DESC)cmp=compare_desc;else if(b->sort==PLZ_BROWSER_SORT_SIZE)cmp=compare_size;else if(b->sort==PLZ_BROWSER_SORT_MODIFIED)cmp=compare_modified;qsort(b->rows,b->count,sizeof*b->rows,cmp);rebuild(b,selected);}
+static void finalize(PlzFileBrowser*b){if(b->sorted||b->state==PLZ_BROWSER_LOADING)return;b->sorted=true;sort_rows(b);}
+static void append_row(PlzFileBrowser*b,const PlzBrowserRow*r){if(b->count>=PLZ_FILE_BROWSER_LIMIT)return;size_t i=b->count++;b->rows[i]=*r;if(matches(b,r))b->visible[b->view_count++]=(uint16_t)i;}
 static bool navigate(PlzFileBrowser*b,const char*rel){
  if(!b||!rel||strlen(rel)>=PLZ_PATH_CAP||protected_path(rel))return false;
- strcpy(b->relative,rel);snprintf(b->shown_path,sizeof b->shown_path,"sdmc:/%s",rel);b->notice[0]=0;b->showing_info=b->sorted=false;b->count=b->selected=0;b->stats=(PlzBrowserStats){0};b->state=PLZ_BROWSER_LOADING;
+ strcpy(b->relative,rel);snprintf(b->shown_path,sizeof b->shown_path,"sdmc:/%s",rel);b->notice[0]=0;b->showing_info=b->sorted=false;b->count=b->view_count=b->selected=0;b->query[0]=b->draft[0]=0;b->editing=false;b->filter=PLZ_BROWSER_FILTER_ALL;b->stats=(PlzBrowserStats){0};b->state=PLZ_BROWSER_LOADING;
 #ifdef PLZ_BROWSER_ASYNC
  if(!b->worker){b->worker=worker_open(b->root);if(!b->worker){b->state=PLZ_BROWSER_UNAVAILABLE;return false;}if(*rel)worker_request(b->worker,rel);}
  else worker_request(b->worker,rel);
@@ -129,10 +141,10 @@ void plz_file_browser_close(PlzFileBrowser*b){if(!b)return;
 void plz_file_browser_tick(PlzFileBrowser*b,unsigned budget){if(!b||b->state!=PLZ_BROWSER_LOADING)return;if(budget>STEP_CAP)budget=STEP_CAP;
 #ifdef PLZ_BROWSER_ASYNC
  if(!b->worker)return;
- PlzBrowserRow row;while(budget--&&worker_pop(b->worker,&row))if(b->count<PLZ_FILE_BROWSER_LIMIT)b->rows[b->count++]=row;
+ PlzBrowserRow row;while(budget--&&worker_pop(b->worker,&row))append_row(b,&row);
  worker_status(b->worker,&b->state,&b->stats);
 #else
- while(budget--&&b->iter.state==PLZ_BROWSER_LOADING){PlzBrowserRow row;if(iter_step(&b->iter,&row)&&b->count<PLZ_FILE_BROWSER_LIMIT)b->rows[b->count++]=row;}
+ while(budget--&&b->iter.state==PLZ_BROWSER_LOADING){PlzBrowserRow row;if(iter_step(&b->iter,&row))append_row(b,&row);}
  b->state=b->iter.state;b->stats=b->iter.stats;
 #endif
  b->stats.listed=b->count;finalize(b);
@@ -141,9 +153,9 @@ PlzBrowserState plz_file_browser_state(const PlzFileBrowser*b){return b?b->state
 PlzBrowserStats plz_file_browser_stats(const PlzFileBrowser*b){return b?b->stats:(PlzBrowserStats){0};}
 const char*plz_file_browser_path(const PlzFileBrowser*b){return b?b->shown_path:"sdmc:/";}
 const char*plz_file_browser_notice(const PlzFileBrowser*b){return b?b->notice:"";}
-size_t plz_file_browser_count(const PlzFileBrowser*b){return b?b->count:0;}
+size_t plz_file_browser_count(const PlzFileBrowser*b){return b?b->view_count:0;}
 size_t plz_file_browser_selected(const PlzFileBrowser*b){return b?b->selected:0;}
-const PlzBrowserRow*plz_file_browser_row(const PlzFileBrowser*b,size_t row){return b&&row<b->count?&b->rows[row]:NULL;}
+const PlzBrowserRow*plz_file_browser_row(const PlzFileBrowser*b,size_t row){return b&&row<b->view_count?&b->rows[b->visible[row]]:NULL;}
 const PlzBrowserRow*plz_file_browser_info(const PlzFileBrowser*b){return b&&b->showing_info?&b->info:NULL;}
 bool plz_file_browser_info_path(const PlzFileBrowser*b,char*out,size_t cap){
  if(!b||!b->showing_info||!out||!cap||!safe_name(b->info.name))return false;
@@ -153,13 +165,33 @@ bool plz_file_browser_info_path(const PlzFileBrowser*b,char*out,size_t cap){
 void plz_file_browser_discovery(PlzFileBrowser*b,const char*status,bool action){if(b&&b->showing_info){snprintf(b->discovery,sizeof b->discovery,"%s",status?status:"");b->discovery_action=action;}}
 const char*plz_file_browser_discovery_status(const PlzFileBrowser*b){return b&&b->showing_info?b->discovery:"";}
 bool plz_file_browser_discovery_action(const PlzFileBrowser*b){return b&&b->showing_info&&b->discovery_action;}
-bool plz_file_browser_choose(PlzFileBrowser*b,size_t row){if(!b||b->showing_info||row>=b->count)return false;b->selected=row;return true;}
-void plz_file_browser_move(PlzFileBrowser*b,int d){if(!b||b->showing_info||!b->count)return;if(d<0&&b->selected)b->selected--;else if(d>0&&b->selected+1<b->count)b->selected++;}
-void plz_file_browser_page(PlzFileBrowser*b,int d){if(!b||b->showing_info||!b->count)return;if(d<0)b->selected=b->selected>=PLZ_FILE_BROWSER_PAGE_ROWS?b->selected-PLZ_FILE_BROWSER_PAGE_ROWS:0;else if(d>0)b->selected=b->selected+PLZ_FILE_BROWSER_PAGE_ROWS<b->count?b->selected+PLZ_FILE_BROWSER_PAGE_ROWS:b->count-1;}
+bool plz_file_browser_choose(PlzFileBrowser*b,size_t row){if(!b||b->showing_info||row>=b->view_count)return false;b->selected=row;return true;}
+void plz_file_browser_move(PlzFileBrowser*b,int d){if(!b||b->showing_info||!b->view_count)return;if(d<0&&b->selected)b->selected--;else if(d>0&&b->selected+1<b->view_count)b->selected++;}
+void plz_file_browser_page(PlzFileBrowser*b,int d){if(!b||b->showing_info||!b->view_count)return;if(d<0)b->selected=b->selected>=PLZ_FILE_BROWSER_PAGE_ROWS?b->selected-PLZ_FILE_BROWSER_PAGE_ROWS:0;else if(d>0)b->selected=b->selected+PLZ_FILE_BROWSER_PAGE_ROWS<b->view_count?b->selected+PLZ_FILE_BROWSER_PAGE_ROWS:b->view_count-1;}
 PlzBrowserAction plz_file_browser_accept(PlzFileBrowser*b){if(!b)return PLZ_BROWSER_STAY;if(b->showing_info){b->showing_info=false;return PLZ_BROWSER_STAY;}const PlzBrowserRow*r=plz_file_browser_row(b,b->selected);if(!r)return PLZ_BROWSER_STAY;
  if(r->kind==PLZ_BROWSER_PROTECTED){snprintf(b->notice,sizeof b->notice,"Protected folder: contents not inspected");return PLZ_BROWSER_BLOCKED;}
  if(r->kind==PLZ_BROWSER_FILE){b->info=*r;b->showing_info=true;b->notice[0]=0;b->discovery[0]=0;b->discovery_action=false;return PLZ_BROWSER_INFO;}
  char next[PLZ_PATH_CAP];if(!combine(next,sizeof next,b->relative,r->name)||!navigate(b,next)){snprintf(b->notice,sizeof b->notice,"Folder unavailable or protected");return PLZ_BROWSER_BLOCKED;}return PLZ_BROWSER_ENTERED;
 }
 bool plz_file_browser_back(PlzFileBrowser*b){if(!b)return false;if(b->showing_info){b->showing_info=false;return true;}if(!b->relative[0])return false;char parent[PLZ_PATH_CAP];strcpy(parent,b->relative);char*slash=strrchr(parent,'/');if(slash)*slash=0;else parent[0]=0;return navigate(b,parent);}
-bool plz_file_browser_refresh(PlzFileBrowser*b){if(!b)return false;char rel[PLZ_PATH_CAP];strcpy(rel,b->relative);return navigate(b,rel);}
+bool plz_file_browser_refresh(PlzFileBrowser*b){if(!b)return false;char rel[PLZ_PATH_CAP],query[PLZ_BROWSER_QUERY_CAP];strcpy(rel,b->relative);strcpy(query,b->query);PlzBrowserFilter f=b->filter;bool ok=navigate(b,rel);strcpy(b->query,query);b->filter=f;return ok;}
+bool plz_file_browser_root(PlzFileBrowser*b){return b&&!b->showing_info&&navigate(b,"");}
+size_t plz_file_browser_listed(const PlzFileBrowser*b){return b?b->count:0;}
+const char*plz_file_browser_query(const PlzFileBrowser*b){return b?b->query:"";}
+bool plz_file_browser_set_query(PlzFileBrowser*b,const char*q){if(!b||!q||b->showing_info||strlen(q)>=PLZ_BROWSER_QUERY_CAP)return false;for(const unsigned char*p=(const unsigned char*)q;*p;p++)if(*p<32||*p==127)return false;char selected[PLZ_FILE_BROWSER_NAME_CAP];selected_name(b,selected);strcpy(b->query,q);rebuild(b,selected);return true;}
+PlzBrowserFilter plz_file_browser_filter(const PlzFileBrowser*b){return b?b->filter:PLZ_BROWSER_FILTER_ALL;}
+PlzBrowserSort plz_file_browser_sort(const PlzFileBrowser*b){return b?b->sort:PLZ_BROWSER_SORT_NAME_ASC;}
+void plz_file_browser_filter_step(PlzFileBrowser*b,int d){if(!b||!d||b->showing_info)return;char selected[PLZ_FILE_BROWSER_NAME_CAP];selected_name(b,selected);b->filter=(PlzBrowserFilter)(((unsigned)b->filter+(d<0?PLZ_BROWSER_FILTER_COUNT-1:1))%PLZ_BROWSER_FILTER_COUNT);rebuild(b,selected);}
+void plz_file_browser_sort_step(PlzFileBrowser*b,int d){if(!b||!d||b->showing_info)return;b->sort=(PlzBrowserSort)(((unsigned)b->sort+(d<0?PLZ_BROWSER_SORT_COUNT-1:1))%PLZ_BROWSER_SORT_COUNT);sort_rows(b);}
+const char*plz_file_browser_filter_name(PlzBrowserFilter f){static const char*const n[]={"All items","Folders","Files"};return (unsigned)f<PLZ_BROWSER_FILTER_COUNT?n[f]:n[0];}
+const char*plz_file_browser_sort_name(PlzBrowserSort f){static const char*const n[]={"Name A-Z","Name Z-A","Largest first","Newest first"};return (unsigned)f<PLZ_BROWSER_SORT_COUNT?n[f]:n[0];}
+static const char*const keys[PLZ_BROWSER_KEY_COUNT]={"A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9",".","_","-","Space","(",")","[","]","'","Clear","Erase","Done"};
+bool plz_file_browser_search_open(PlzFileBrowser*b){if(!b||b->showing_info)return false;b->editing=true;b->key=0;strcpy(b->draft,b->query);return true;}
+bool plz_file_browser_search_active(const PlzFileBrowser*b){return b&&b->editing;}
+size_t plz_file_browser_search_key(const PlzFileBrowser*b){return b?b->key:0;}
+const char*plz_file_browser_search_draft(const PlzFileBrowser*b){return b?b->draft:"";}
+const char*plz_file_browser_key_name(size_t key){return key<PLZ_BROWSER_KEY_COUNT?keys[key]:"";}
+void plz_file_browser_search_move(PlzFileBrowser*b,int dx,int dy){if(!b||!b->editing)return;size_t k=b->key;if(dx<0&&k%PLZ_BROWSER_KEY_COLS)k--;else if(dx>0&&k%PLZ_BROWSER_KEY_COLS+1<PLZ_BROWSER_KEY_COLS)k++;if(dy<0&&k>=PLZ_BROWSER_KEY_COLS)k-=PLZ_BROWSER_KEY_COLS;else if(dy>0&&k+PLZ_BROWSER_KEY_COLS<PLZ_BROWSER_KEY_COUNT)k+=PLZ_BROWSER_KEY_COLS;b->key=k;}
+void plz_file_browser_search_backspace(PlzFileBrowser*b){if(b&&b->editing){size_t n=strlen(b->draft);if(n){do n--;while(n&&((unsigned char)b->draft[n]&0xc0)==0x80);b->draft[n]=0;}}}
+void plz_file_browser_search_done(PlzFileBrowser*b,bool apply){if(b&&b->editing){if(apply)(void)plz_file_browser_set_query(b,b->draft);b->editing=false;}}
+void plz_file_browser_search_press(PlzFileBrowser*b,size_t key){if(!b||!b->editing||key>=PLZ_BROWSER_KEY_COUNT)return;b->key=key;if(key==45)b->draft[0]=0;else if(key==46)plz_file_browser_search_backspace(b);else if(key==47)plz_file_browser_search_done(b,true);else{size_t n=strlen(b->draft);if(n+1<sizeof b->draft){b->draft[n]=key==39?' ':keys[key][0];b->draft[n+1]=0;}}}
